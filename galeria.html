@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Galería de proyectos de Cachas House: cocinas integrales, closets y centros de TV a la medida en Cartagena.">
+  <meta http-equiv="X-Content-Type-Options" content="nosniff">
+  <meta http-equiv="X-Frame-Options" content="SAMEORIGIN">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>galería — cachas house</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<!-- CURSOR -->
+<div id="cur"></div>
+<div id="cur-ring"></div>
+
+<!-- NAV -->
+<nav class="nav on" id="nav">
+  <a href="index.html" class="nav-logo-link">
+    <img src="images/logo/logo-light.png" class="nav-logo-img nav-logo-light" alt="cachas house">
+    <img src="images/logo/logo.png"       class="nav-logo-img nav-logo-dark"  alt="cachas house">
+  </a>
+
+  <ul class="nav-links">
+    <li><a href="galeria.html">galería</a></li>
+    <li><a href="index.html#nosotros">nosotros</a></li>
+    <li><a href="proceso.html">proceso</a></li>
+    <li><a href="seguimiento.html">seguimiento</a></li>
+    <li><a href="index.html#contacto">contacto</a></li>
+  </ul>
+  <a href="index.html#contacto" class="nav-cta">cotizar</a>
+  <button class="nav-burger" id="burger" aria-label="Menú">
+    <span></span><span></span><span></span>
+  </button>
+</nav>
+
+<!-- MOBILE MENU -->
+<div class="mob-menu" id="mob">
+  <a href="galeria.html">galería</a>
+  <a href="index.html#nosotros">nosotros</a>
+  <a href="proceso.html">proceso</a>
+  <a href="seguimiento.html">seguimiento</a>
+  <a href="index.html#contacto">contacto</a>
+</div>
+
+<!-- LIGHTBOX -->
+<div class="lb" id="lb">
+  <button class="lb-close" id="lb-close">
+    <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  </button>
+  <button class="lb-nav lb-prev" id="lb-prev">
+    <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 19l-7-7 7-7"/></svg>
+  </button>
+  <div class="lb-box" id="lb-box">
+    <img class="lb-img" id="lb-img" src="" alt="">
+    <div class="lb-counter" id="lb-counter"></div>
+  </div>
+  <button class="lb-nav lb-next" id="lb-next">
+    <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+  </button>
+</div>
+
+<main class="page-top">
+<!-- ═══════════════ GALLERY ═══════════════ -->
+<section class="gallery" id="galeria">
+  <div class="gal-intro" id="gal-intro">
+    <canvas class="ki-canvas" id="ki-canvas"></canvas>
+    <p class="ki-label" id="ki-label">armando tu cocina…</p>
+  </div>
+  <div class="gallery-content" id="gallery-content">
+    <div class="gallery-head">
+      <span class="s-label rev">portafolio</span>
+      <h2 class="s-title rev" data-d="1">Nuestro <em>trabajo</em></h2>
+    </div>
+    <div class="gcar rev" data-d="3">
+      <div class="gcar-track" id="gcar-track">
+        <!-- slides injected by JS -->
+      </div>
+      <div class="gcar-progress"><div class="gcar-bar" id="gcar-bar"></div></div>
+      <button class="gcar-nav gcar-prev" id="gcar-prev">
+        <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 19l-7-7 7-7"/></svg>
+      </button>
+      <button class="gcar-nav gcar-next" id="gcar-next">
+        <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <span class="gcar-chip" id="gcar-chip"></span>
+      <button class="gcar-expand" id="gcar-expand" aria-label="Ampliar">
+        <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <path d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/>
+        </svg>
+      </button>
+      <span class="gcar-counter" id="gcar-counter"></span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- CTA -->
+<section class="cta-band">
+  <h2 class="s-title rev">¿Hablamos de <em>tu espacio?</em></h2>
+  <a href="index.html#contacto" class="btn btn-primary rev" data-d="1">Cuéntame de tu espacio</a>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <img src="images/LOGO-VERSION1(4).png" alt="cachas house" class="footer-logo-img">
+  <span class="footer-copy">© 2025 cachas house. todos los derechos reservados.</span>
+  <div class="footer-links">
+    <a href="galeria.html">galería</a>
+    <a href="index.html#nosotros">nosotros</a>
+    <a href="index.html#contacto">contacto</a>
+    <a href="constructores.html" style="opacity:.55">equipo</a>
+  </div>
+</footer>
+
+<script src="js/site.js"></script>
+</body>
+</html>

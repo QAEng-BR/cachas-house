@@ -3,3 +3,5 @@
 node_modules/
 *.log
 Costos.xlsx
+_build_*.py
+Claude outputs/
