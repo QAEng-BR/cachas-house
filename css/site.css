@@ -1144,6 +1144,10 @@
     .who-grid { display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(2rem, 5vw, 5rem); align-items: center; }
     .who-card { background: white; border-radius: 24px; padding: clamp(1rem, 2vw, 1.5rem); box-shadow: 0 24px 60px rgba(61,57,53,.12); border: 1px solid var(--bordersub); }
     .who-card img { border-radius: 14px; width: 100%; height: auto; }
+    a.who-card { display: block; transition: transform .35s var(--ease), box-shadow .35s var(--ease); }
+    a.who-card:hover { transform: translateY(-4px); box-shadow: 0 30px 70px rgba(61,57,53,.18); }
+    .who-ig { display: inline-flex; align-items: center; gap: .4rem; margin-top: .9rem; font-weight: 600; font-size: .9rem; color: var(--accentdk); transition: gap .25s var(--ease); }
+    a.who-card:hover .who-ig { gap: .7rem; }
     .who-body { font-size: 1rem; line-height: 1.8; color: var(--text); margin-top: 1.1rem; max-width: 36rem; }
     .who-quote {
       margin-top: 2rem; background: white; border: 1px solid var(--border); border-radius: 20px;
