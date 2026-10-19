@@ -69,6 +69,10 @@ Tokens CSS en `:root`. Están duplicados en las dos páginas, así que cualquier
 
 ## 5. Mapa de `index.html`
 
+> **Actualizado 2026-10-19 (rediseño del inicio):** CSS y JS compartidos ahora viven en `css/site.css` y `js/site.js` (los usan `index.html`, `galeria.html` y `proceso.html`).
+> Inicio = portada (foto `images/inicio/taller-nicolas.jpg`) → cinta → "Lo que hago" (3 tarjetas) → "Quién está detrás" (Nicolás, Instagram @lacachashouse, cita, carrete `images/testimonios/testimonio-N.jpg`) → contadores → contacto.
+> Galería (carrusel + animación 3D) y Proceso son páginas propias. Seguimiento, Proceso y Galería solo se llegan desde el menú. La tabla de abajo describe la versión anterior.
+
 | Ancla / bloque | Contenido | Datos / JS |
 |---|---|---|
 | `nav#nav` + `#mob` | Links, CTA "cotizar", menú móvil (burger) | `.nav.on` pasados 60 px de scroll (logo claro → oscuro) |
