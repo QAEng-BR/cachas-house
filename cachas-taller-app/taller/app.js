@@ -1,0 +1,892 @@
+/* ─── Cachas Taller · proyectos, inventario y costos (taller/index.html) ────────
+   App instalable del taller (carpeta /taller del sitio), pensada para el celular. Usa el mismo Firebase
+   y los mismos usuarios (usuario + PIN), así que se puede juntar con el portal.
+
+   Quién hace qué:
+     · Jefes del taller (JEFES: nicolas, ale, brahian) y admins con Google: crean y editan
+       proyectos, cambian la etapa y ven la pestaña Costos.
+     · Todo el equipo: marca módulos hechos, pone su estimado de días, comenta y maneja el inventario.
+
+   Datos (reglas en firebase/database.rules.json → nodos "taller" y "taller-costos"):
+     cachas-projects/{code}          proyectos (compartido con el portal y el seguimiento del cliente)
+     taller/avance/{code}            { total, hechos, diasNico, diasEquipo, inicio, fin, updatedAt, updatedBy }
+     taller/comentarios/{code}/{id}  { text, authorUid, authorName, createdAt }
+     taller/inventario/{id}          { material: 'Melamina', marca, color, tipo: 'rh', largo (alto), ancho, cantidad, updatedAt, updatedBy }
+     taller/movimientos/{id}         { itemId, tipo, delta, cantidad, desc, nota, proyecto, authorUid, authorName, createdAt }
+     taller-costos/{code}            { valor, updatedAt, updatedBy,
+                                       abonos/{id}: { monto, nota, fecha, autor },
+                                       gastos/{id}: { monto, cat, fecha, nota, autor } }
+   Medidas en milímetros; dinero en pesos; tiempos en días hábiles (lunes a sábado). */
+(function () {
+  const { STAGES, esc } = CH;
+  const app = firebase.apps.find(x => x.name === 'taller') || firebase.initializeApp(CH.firebaseConfig, 'taller');
+  const db = app.database(), auth = app.auth();
+  const TS = firebase.database.ServerValue.TIMESTAMP;
+  const $ = id => document.getElementById(id);
+
+  /* Jefes del taller. Si cambias la lista, cámbiala también en firebase/database.rules.json (nodo taller-costos). */
+  const JEFES = ['nicolas', 'ale', 'brahian'];
+
+  /* Inventario: solo melamina RH. Colores del catálogo de Madecentro (madecentro.com, dic. 2026). */
+  const MATERIAL = 'Melamina';
+  const CATALOGO = {
+    Pelikano: ['Ámbar', 'Artiko', 'Avellana', 'Bardolino', 'Bellota', 'Blanco nevado', 'Burdeos', 'Capri', 'Cartagena', 'Ceniza', 'Duna',
+      'Fresno Europeo', 'Gales', 'Galápagos', 'Inox', 'Macadamia', 'Mamba', 'Milán', 'Nácar', 'Niebla', 'Nogal Europeo', 'Onix',
+      'Plomo', 'Positano', 'Roble negro', 'Rovere', 'Taupe', 'Tívoli', 'Toquilla'],
+    Kronospan: ['Cannolo', 'Cotta', 'Gold', 'Náutico', 'Ristretto'],
+    Primadera: ['Blanco'],
+  };
+  const MEDIDA_STD = [2440, 2150];   // alto × ancho en mm que se propone al crear una tabla
+  const POCAS = 2;                   // "con 2 o menos" = alerta de pocas tablas
+
+  /* Costos: reparto del valor cobrado. Mano de obra va a su propio presupuesto; el resto de gastos, a materiales. */
+  const REPARTO = { ganancia: 0.20, mano: 0.20, materiales: 0.60 };
+  const CATS = { madera: 'Madera', materiales: 'Materiales y herrajes', transporte: 'Transporte', mano: 'Mano de obra', otros: 'Otros' };
+
+  let me = null;                     // { uid, name, username, role }
+  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {};
+  let loaded = { projects: false, inventario: false, movs: false, costos: false };
+  let offs = [];
+  let tab = 'proyectos', current = null;
+  let pFilter = 'activos', hFilter = 'todos', cFilter = 'activos', cView = 'proyectos', gCat = '';
+
+  const isJefe = () => !!me && (me.role === 'admin' || JEFES.includes(String(me.username || '').toLowerCase()));
+  const firstName = () => String(me.name || 'equipo').split(' ')[0];
+  const quien = () => String(me.name || '').slice(0, 60);
+
+  /* ─── utilidades ─── */
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const medida = it => (it.largo || '?') + ' × ' + (it.ancho || '?') + ' mm';
+  const nombre = it => it.color + ' RH';
+  const descItem = it => [nombre(it), it.marca, medida(it)].filter(Boolean).join(' · ');
+  const fecha = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '';
+  const dia = ts => new Date(ts).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  const hora = ts => new Date(ts).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+  const cuando = ts => dia(ts) + ' · ' + hora(ts);
+  const stageOf = p => Math.max(0, Math.min(STAGES.length - 1, parseInt(p && p.status, 10) || 0));
+  const projName = code => (projects[code] && projects[code].project) || code;
+  const pesos = n => (n < 0 ? '−' : '') + '$' + Math.round(Math.abs(n || 0)).toLocaleString('es-CO');
+  const soloNum = s => parseInt(String(s || '').replace(/[^0-9]/g, ''), 10) || 0;
+  const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+  const hoyISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+
+  /* días hábiles (lunes a sábado) entre dos fechas, contando el día de inicio */
+  function habiles(a, b) {
+    const d = new Date(a), end = new Date(b);
+    d.setHours(12, 0, 0, 0); end.setHours(12, 0, 0, 0);
+    let n = 0, guard = 0;
+    while (d <= end && guard++ < 4000) { if (d.getDay() !== 0) n++; d.setDate(d.getDate() + 1); }
+    return Math.max(1, n);
+  }
+  /* tiempos de un proyecto: estimado de Nico, estimado del equipo y tiempo real */
+  function tiempos(code) {
+    const a = avance[code] || {};
+    const base = { nico: a.diasNico || 0, equipo: a.diasEquipo || 0 };
+    if (!a.inicio) return { ...base, st: 'espera' };
+    const real = habiles(a.inicio, a.fin || Date.now());
+    const ref = base.equipo || base.nico;
+    return { ...base, st: a.fin ? 'hecho' : 'armando', real, late: !!(ref && real > ref), inicio: a.inicio, fin: a.fin };
+  }
+  /* comparación con un estimado: en curso dice cuánto queda; terminado dice si sobró o faltó */
+  const difTxt = (real, est, terminado) => !est ? ''
+    : terminado ? (real === est ? 'justo' : real > est ? '+' + plural(real - est, 'día', 'días') : plural(est - real, 'día', 'días') + ' antes')
+    : (real < est ? 'quedan ' + (est - real) : real === est ? 'último día' : 'se pasó ' + plural(real - est, 'día', 'días'));
+
+  /* tono aproximado de cada color (solo para el puntico de la lista) */
+  const SWATCH = [
+    ['blanco', '#F4F2EE'], ['artiko', '#F1EFEA'], ['nacar', '#ECE6DA'], ['niebla', '#CFCCC6'], ['inox', '#B7B9BA'], ['plomo', '#6D6E70'],
+    ['gales', '#8E8B86'], ['onix', '#2E2D2B'], ['mamba', '#4E4A44'], ['roble negro', '#3A322C'], ['taupe', '#8B7D70'], ['ceniza', '#A89F95'],
+    ['duna', '#D8C3A0'], ['toquilla', '#D9C29A'], ['positano', '#D7C2A3'], ['macadamia', '#CFB896'], ['milan', '#C4B8A6'], ['capri', '#B9A58C'],
+    ['fresno', '#CDB291'], ['ambar', '#C8925A'], ['avellana', '#A9805A'], ['bellota', '#B88A5C'], ['rovere', '#B08A62'], ['tivoli', '#A98563'],
+    ['cartagena', '#9C7A5B'], ['bardolino', '#7A5A44'], ['nogal', '#6E4B33'], ['galapagos', '#6F6A5F'], ['burdeos', '#6E2F2F'],
+    ['cannolo', '#E6D6BC'], ['cotta', '#B5643F'], ['gold', '#C79B5B'], ['nautico', '#2E4A6B'], ['ristretto', '#5A3E2B'],
+  ];
+  const swatch = color => { const c = norm(color); const f = SWATCH.find(([k]) => c.includes(k)); return f ? f[1] : '#C9A878'; };
+
+  let toastT;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  const fail = err => { console.warn(err); toast(err && err.code === 'PERMISSION_DENIED' ? 'No tienes permiso para hacer eso.' : 'No se pudo guardar. Revisa tu conexión.'); };
+
+  /* ─── LOGIN ─── */
+  $('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const user = $('login-user').value.trim().toLowerCase();
+    const pin = $('login-pin').value.trim();
+    $('login-err').textContent = '';
+    if (!user || !pin) return;
+    $('login-btn').disabled = true;
+    try {
+      await auth.signInWithEmailAndPassword(user + '@' + CH.TEAM_EMAIL_DOMAIN, pin);
+    } catch (err) {
+      $('login-err').textContent = ['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials', 'auth/invalid-credential', 'auth/invalid-email'].includes(err.code)
+        ? 'Usuario o PIN incorrecto.'
+        : err.code === 'auth/too-many-requests' ? 'Demasiados intentos. Espera unos minutos.'
+        : err.code === 'auth/user-disabled' ? 'Tu acceso está desactivado. Habla con el administrador.'
+        : 'No se pudo entrar. Revisa tu conexión.';
+    } finally { $('login-btn').disabled = false; }
+  });
+  $('login-google').addEventListener('click', async () => {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try { await auth.signInWithPopup(provider); }
+    catch (err) {
+      if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') auth.signInWithRedirect(provider);
+      else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') $('login-err').textContent = 'No se pudo entrar con Google.';
+    }
+  });
+  $('btn-logout').addEventListener('click', () => { if (confirm('¿Salir de Cachas Taller?')) auth.signOut(); });
+
+  auth.onAuthStateChanged(async user => {
+    offs.forEach(f => f()); offs = [];
+    me = null;
+    if (!user) { $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden'); return; }
+    if (CH.isAdminUser(user)) {
+      me = { uid: user.uid, name: user.displayName || 'Admin', username: '', role: 'admin' };
+    } else {
+      try {
+        const p = (await db.ref('users/' + user.uid).get()).val();
+        if (!p || p.active !== true || (p.role !== 'constructor' && p.role !== 'supervisor')) throw new Error('sin-perfil');
+        me = { uid: user.uid, name: p.name || p.username, username: p.username || '', role: p.role };
+      } catch (e) {
+        await auth.signOut();
+        $('login-err').textContent = 'Tu cuenta no tiene acceso al taller. Habla con el administrador.';
+        return;
+      }
+    }
+    document.querySelectorAll('.mgr').forEach(el => el.classList.toggle('hidden', !isJefe()));
+    $('p-add').classList.toggle('hidden', !isJefe());
+    $('tab-costos').classList.toggle('hidden', !isJefe());
+    document.querySelector('.tabbar').classList.toggle('four', isJefe());
+    $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
+    listen(db.ref('cachas-projects'), v => { projects = v || {}; loaded.projects = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
+    listen(db.ref('taller/avance'), v => { avance = v || {}; renderProjects(); if (current) renderDetail(); });
+    listen(db.ref('taller/comentarios'), v => { comentarios = v || {}; renderProjects(); if (current) renderDetail(); });
+    listen(db.ref('taller/inventario'), v => { inventario = v || {}; loaded.inventario = true; renderInv(); });
+    listen(db.ref('taller/movimientos').orderByChild('createdAt').limitToLast(300), v => { movs = v || {}; loaded.movs = true; renderHist(); });
+    /* aviso de conexión: sin señal se puede seguir registrando y se envía al volver */
+    const con = db.ref('.info/connected'); let conTimer;
+    const hc = con.on('value', s => { clearTimeout(conTimer); if (s.val()) $('offline').hidden = true; else conTimer = setTimeout(() => { $('offline').hidden = false; }, 2500); });
+    offs.push(() => con.off('value', hc));
+    if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
+    route();
+  });
+
+  function listen(ref, cb) {
+    const h = ref.on('value', s => cb(s.val()), err => { console.warn(ref.toString(), err.code); if (err.code === 'PERMISSION_DENIED') toast('Sin permiso para leer datos del taller.'); });
+    offs.push(() => ref.off('value', h));
+  }
+
+  /* ─── NAVEGACIÓN (con #hash para que el botón atrás del celular funcione) ─── */
+  const TITLES = { proyectos: 'Proyectos', inventario: 'Inventario', costos: 'Costos', historial: 'Historial' };
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.tab; }));
+  $('p-back').addEventListener('click', () => { if (history.length > 1 && /^#p-/.test(location.hash)) history.back(); else location.hash = 'proyectos'; });
+  window.addEventListener('hashchange', route);
+  function route() {
+    if (!me) return;
+    closeSheets();
+    const h = decodeURIComponent(location.hash.slice(1));
+    current = h.startsWith('p-') ? h.slice(2) : null;
+    tab = current ? 'proyectos' : (TITLES[h] ? h : 'proyectos');
+    if (tab === 'costos' && !isJefe()) tab = 'proyectos';
+    $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
+    $('t-proyecto').classList.toggle('hidden', !current);
+    $('t-inventario').classList.toggle('hidden', tab !== 'inventario');
+    $('t-costos').classList.toggle('hidden', tab !== 'costos');
+    $('t-historial').classList.toggle('hidden', tab !== 'historial');
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    $('top-title').textContent = current ? projName(current) : TITLES[tab];
+    $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
+    if (current) renderDetail();
+    window.scrollTo(0, 0);
+  }
+
+  /* hojas */
+  let costCode = null;
+  function openSheet(id) { closeSheets(); $('sheet-bg').classList.add('open'); $(id).classList.add('open'); }
+  function closeSheets() { costCode = null; $('sheet-bg').classList.remove('open'); document.querySelectorAll('.sheet').forEach(s => s.classList.remove('open')); }
+  $('sheet-bg').addEventListener('click', closeSheets);
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+
+  /* ─── PROYECTOS ─── */
+  $('p-filter').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    pFilter = b.dataset.f; $('p-filter').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    renderProjects();
+  });
+  $('p-search').addEventListener('input', renderProjects);
+  const cmtsOf = code => Object.entries(comentarios[code] || {}).sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+
+  function tiempoChip(code) {
+    const t = tiempos(code);
+    if (t.st === 'espera') return '<span class="tchip">⏱ sin iniciar</span>';
+    if (t.st === 'hecho') return `<span class="tchip ${t.late ? 'late' : 'ok'}">✓ armado en ${plural(t.real, 'día', 'días')}</span>`;
+    const ref = t.equipo || t.nico;
+    return `<span class="tchip ${t.late ? 'late' : 'ok'}">${t.late ? '⚠' : '⏱'} día ${t.real}${ref ? ' de ' + ref : ''}</span>`;
+  }
+
+  /* métricas: Nico vs equipo vs real en proyectos con armado terminado */
+  function renderMetrics() {
+    const done = Object.keys(projects).map(c => tiempos(c)).filter(t => t.st === 'hecho');
+    const el = $('p-metrics');
+    if (!done.length) { el.innerHTML = ''; return; }
+    const avg = arr => arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : 0;
+    const f1 = n => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+    const nico = done.filter(t => t.nico), eq = done.filter(t => t.equipo);
+    const errN = avg(nico.map(t => Math.abs(t.real - t.nico))), errE = avg(eq.map(t => Math.abs(t.real - t.equipo)));
+    const quienAcierta = !nico.length || !eq.length ? '' : errN === errE ? 'Nico y el equipo aciertan igual.'
+      : (errN < errE ? 'Nico' : 'El equipo') + ' se acerca más al tiempo real.';
+    el.innerHTML = `<div class="metrics"><h3>Tiempos de armado · ${plural(done.length, 'proyecto terminado', 'proyectos terminados')}</h3>
+      <div class="mgrid">
+        <div><span>Nico estimó</span><b>${nico.length ? f1(avg(nico.map(t => t.nico))) : '—'}</b><span>días promedio</span></div>
+        <div><span>Equipo estimó</span><b>${eq.length ? f1(avg(eq.map(t => t.equipo))) : '—'}</b><span>días promedio</span></div>
+        <div><span>Real</span><b>${f1(avg(done.map(t => t.real)))}</b><span>días promedio</span></div>
+      </div>
+      <p>Desfase promedio: Nico ${nico.length ? '±' + f1(errN) + ' días' : '—'} · equipo ${eq.length ? '±' + f1(errE) + ' días' : '—'}. ${quienAcierta}</p></div>`;
+  }
+
+  function renderProjects() {
+    if (!loaded.projects) return;
+    renderMetrics();
+    const q = norm($('p-search').value);
+    const list = Object.entries(projects)
+      .filter(([, p]) => pFilter === 'activos' ? stageOf(p) < 6 : stageOf(p) >= 6)
+      .filter(([c, p]) => !q || norm([c, p.project, p.client].join(' ')).includes(q))
+      .sort((a, b) => String(b[1].updatedAt || '').localeCompare(String(a[1].updatedAt || '')));
+    const el = $('p-list');
+    if (!list.length) {
+      el.innerHTML = `<div class="empty"><b>🪵</b>${q ? 'Ningún proyecto coincide.' : pFilter === 'activos'
+        ? 'No hay proyectos en curso.' + (isJefe() ? '<br>Crea el primero con <b style="display:inline;font-size:inherit">+ Nuevo proyecto</b>.' : '')
+        : 'Todavía no hay proyectos entregados.'}</div>`;
+      return;
+    }
+    el.innerHTML = list.map(([code, p]) => {
+      const a = avance[code] || {}, st = stageOf(p), last = cmtsOf(code)[0];
+      return `<button class="pcard" type="button" data-code="${esc(code)}">
+        <div class="pcard-top">
+          <div class="pcard-name">${esc(p.project || 'Proyecto')}</div>
+          ${p.client ? `<div class="pcard-meta">${esc(p.client)}</div>` : ''}
+          <span class="stage ${st >= 6 ? 's6' : ''}">${st + 1}/${STAGES.length} · ${esc(STAGES[st])}</span>${a.total ? tiempoChip(code) : ''}
+        </div>
+        <div class="prog">${a.total
+          ? `<div class="bar"><i style="width:${pct(a.hechos || 0, a.total)}%"></i></div><span>${a.hechos || 0} de ${a.total} módulos</span>`
+          : '<span>Sin número de módulos</span>'}</div>
+        ${last ? `<div class="pcard-note">💬 ${esc(last[1].text)}</div>` : ''}
+      </button>`;
+    }).join('');
+  }
+  $('p-list').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) location.hash = 'p-' + encodeURIComponent(b.dataset.code); });
+
+  /* detalle */
+  $('d-stage-sel').innerHTML = STAGES.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s)}</option>`).join('');
+  function renderDetail() {
+    const p = projects[current];
+    if (!p) { $('d-name').textContent = loaded.projects ? 'Cargando proyecto…' : ''; $('d-meta').textContent = current; ['d-avance', 'd-time', 'd-cmts', 'd-steps', 'd-stage'].forEach(id => { $(id).innerHTML = ''; }); return; }
+    const st = stageOf(p);
+    $('top-title').textContent = p.project || current;
+    $('d-name').textContent = p.project || 'Proyecto';
+    $('d-meta').textContent = [p.client, current, p.deliveryDate ? 'entrega ' + fecha(p.deliveryDate) : ''].filter(Boolean).join(' · ');
+    $('d-steps').innerHTML = STAGES.map((_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('');
+    $('d-stage').innerHTML = `Etapa ${st + 1} de ${STAGES.length}: ${esc(STAGES[st])}` + (p.updatedAt ? ` <small>· desde ${esc(new Date(p.updatedAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }))}</small>` : '');
+    if (document.activeElement !== $('d-stage-sel')) $('d-stage-sel').value = String(st);
+    const ent = st >= STAGES.length - 1;
+    $('d-entregar').textContent = ent ? 'Entregado ✓ · tocar para reabrir' : '✓ Marcar como entregado';
+    $('d-entregar').classList.toggle('reabrir', ent);
+    $('d-entregar').classList.toggle('hidden', !isJefe());
+
+    /* avance de módulos */
+    const a = avance[current] || {}, total = a.total || 0, hechos = a.hechos || 0, faltan = Math.max(0, total - hechos);
+    $('d-av-hint').textContent = total ? pct(hechos, total) + '% listo' : '';
+    $('d-avance').innerHTML = !total
+      ? `<div class="empty" style="padding:1rem">${isJefe() ? 'Este proyecto no tiene número de módulos. Toca <b style="display:inline;font-size:inherit">Editar proyecto</b> para ponerlo.' : 'Nicolás todavía no ha puesto el número de módulos.'}</div>`
+      : `<div class="av-top"><div class="av-num">${hechos} <small>de ${total} hechos</small></div>
+          <div class="av-left ${faltan ? '' : 'ok'}">${faltan ? 'faltan ' + faltan : '¡todos listos!'}</div></div>
+        <div class="bar"><i style="width:${pct(hechos, total)}%"></i></div>
+        <div class="av-btns">
+          <button class="av-minus" type="button" id="av-minus" aria-label="Quitar un módulo hecho" ${hechos ? '' : 'disabled'}>−</button>
+          <button class="btn" type="button" id="av-plus" ${faltan ? '' : 'disabled'}>+ Terminamos un módulo</button>
+        </div>`;
+
+    /* tiempos */
+    const t = tiempos(current), jefe = isJefe();
+    const fila = (label, est, real) => `<div class="trow"><span>${label}</span><b>${est ? plural(est, 'día', 'días') : '—'}</b>${real && est
+      ? `<span class="diff ${real > est ? 'late' : 'ok'}">${esc(difTxt(real, est, t.st === 'hecho'))}</span>` : '<span></span>'}</div>`;
+    let html;
+    if (!total) html = '';
+    else if (t.st === 'espera') {
+      html = `<div class="tcard"><div class="tcard-head"><span class="tbox-ico">⏱</span><div><b>Armado sin iniciar</b>
+        <span>${t.equipo ? 'El equipo estimó ' + plural(t.equipo, 'día', 'días') + '.' : 'Antes de empezar, el equipo pone en cuántos días lo arma.'}</span></div></div>
+        ${jefe && t.nico ? `<div class="trows">${fila('Estimado de Nico', t.nico)}</div>` : ''}
+        <div class="tstart"><div><label for="t-eq">¿En cuántos días lo arma el equipo?</label>
+          <input id="t-eq" type="number" inputmode="numeric" min="1" max="365" value="${t.equipo || ''}" placeholder="Días"></div>
+          <button class="btn btn-dark" type="button" id="t-start">Iniciar armado</button></div></div>`;
+    } else {
+      const head = t.st === 'hecho'
+        ? `<b>Armado en ${plural(t.real, 'día hábil', 'días hábiles')}</b><span>Del ${esc(dia(t.inicio))} al ${esc(dia(t.fin))}</span>`
+        : `<b>${t.late ? 'Atrasado · día ' + t.real : 'Día ' + t.real + ' de armado'}</b><span>Iniciado el ${esc(dia(t.inicio))}</span>`;
+      html = `<div class="tcard ${t.late ? 'late' : 'ok'}"><div class="tcard-head"><span class="tbox-ico">${t.st === 'hecho' ? '✓' : t.late ? '⚠' : '⏱'}</span><div>${head}</div></div>
+        <div class="trows">
+          ${fila('Estimado de Nico', t.nico, t.real)}
+          ${fila('Estimado del equipo', t.equipo, t.real)}
+          <div class="trow"><span>${t.st === 'hecho' ? 'Tiempo real' : 'Llevan'}</span><b>${plural(t.real, 'día', 'días')}</b><span></span></div>
+        </div></div>`;
+    }
+    $('d-time').innerHTML = html;
+
+    const cm = cmtsOf(current);
+    $('d-cmt-count').textContent = cm.length ? plural(cm.length, 'comentario', 'comentarios') : '';
+    $('d-cmts').innerHTML = cm.length ? cm.map(([, c]) => `
+      <div class="cmt"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
+      <div class="cmt-text">${esc(c.text)}</div></div>`).join('')
+      : '<div class="empty" style="padding:1.2rem">Sin comentarios todavía.</div>';
+  }
+
+  /* marcar módulos (transacción: dos personas a la vez no se pisan) */
+  async function cambiarHechos(delta) {
+    const r = await db.ref('taller/avance/' + current).transaction(cur => {
+      if (!cur || !cur.total) return cur;
+      const h = Math.max(0, Math.min(cur.total, (cur.hechos || 0) + delta));
+      if (h === (cur.hechos || 0)) return;
+      const nx = { ...cur, hechos: h, updatedAt: Date.now(), updatedBy: quien() };
+      if (!nx.inicio && delta > 0) nx.inicio = Date.now();
+      if (h === cur.total) nx.fin = Date.now(); else delete nx.fin;
+      return nx;
+    });
+    if (r.committed) {
+      const v = r.snapshot.val() || {};
+      toast(delta > 0 ? (v.hechos === v.total ? '¡Todos los módulos listos!' : 'Módulo marcado · van ' + v.hechos + ' de ' + v.total) : 'Se quitó un módulo · van ' + v.hechos);
+    }
+  }
+  $('d-avance').addEventListener('click', e => {
+    if (e.target.closest('#av-plus')) cambiarHechos(1).catch(fail);
+    else if (e.target.closest('#av-minus')) { if (confirm('¿Quitar un módulo de los hechos?')) cambiarHechos(-1).catch(fail); }
+  });
+  $('d-time').addEventListener('click', e => {
+    if (!e.target.closest('#t-start')) return;
+    const d = parseInt($('t-eq').value, 10);
+    if (!(d >= 1 && d <= 365)) { toast('Escribe en cuántos días lo arma el equipo.'); return; }
+    db.ref('taller/avance/' + current).update({ diasEquipo: d, inicio: TS, updatedAt: TS, updatedBy: quien() })
+      .then(() => toast('Armado iniciado: el equipo estima ' + plural(d, 'día', 'días'))).catch(fail);
+  });
+  $('d-stage-sel').addEventListener('change', e => {
+    if (!current || !isJefe()) return;
+    const status = parseInt(e.target.value, 10);
+    db.ref('cachas-projects/' + current).update({ status, updatedAt: new Date().toISOString() })
+      .then(() => toast('Etapa actualizada: ' + STAGES[status])).catch(err => { fail(err); renderDetail(); });
+  });
+  $('d-entregar').addEventListener('click', () => {
+    const p = projects[current]; if (!p || !isJefe()) return;
+    const ent = stageOf(p) >= STAGES.length - 1;
+    if (!confirm(ent ? '¿Reabrir "' + p.project + '"? Vuelve a la etapa "' + STAGES[STAGES.length - 2] + '".'
+      : '¿Marcar "' + p.project + '" como entregado? Pasa a la lista de Entregados.')) return;
+    const status = ent ? STAGES.length - 2 : STAGES.length - 1;
+    db.ref('cachas-projects/' + current).update({ status, updatedAt: new Date().toISOString() })
+      .then(() => toast(ent ? 'Proyecto reabierto' : '¡Proyecto entregado!')).catch(fail);
+  });
+  $('d-cmt-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = $('d-cmt-input').value.trim(); if (!text || !current) return;
+    db.ref('taller/comentarios/' + current).push({ text: text.slice(0, 1000), authorUid: me.uid, authorName: quien(), createdAt: TS })
+      .then(() => { $('d-cmt-input').value = ''; toast('Comentario publicado'); }).catch(fail);
+  });
+
+  /* ─── NUEVO / EDITAR PROYECTO (jefes) ─── */
+  let editCode = null;
+  function genCode() {
+    const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ', D = '0123456789';
+    let c, n = 0;
+    do {
+      c = '';
+      for (let i = 0; i < 3; i++) c += L[Math.floor(Math.random() * L.length)];
+      c += '-';
+      for (let i = 0; i < 3; i++) c += D[Math.floor(Math.random() * D.length)];
+    } while (projects[c] && n++ < 50);
+    return c;
+  }
+  function openProj(code) {
+    const p = code ? projects[code] || {} : {}, a = code ? avance[code] || {} : {};
+    $('np-title').textContent = code ? 'Editar proyecto' : 'Nuevo proyecto';
+    $('np-save').textContent = code ? 'Guardar cambios' : 'Crear proyecto';
+    $('np-name').value = p.project || '';
+    $('np-mods').value = a.total || (code ? '' : 1);
+    $('np-dias').value = a.diasNico || '';
+    $('np-err').textContent = '';
+    openSheet('s-proj');
+    editCode = code || null;
+  }
+  $('p-add').addEventListener('click', () => openProj(null));
+  $('p-edit').addEventListener('click', () => openProj(current));
+  $('np-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const project = $('np-name').value.trim(), total = parseInt($('np-mods').value, 10), dias = parseInt($('np-dias').value, 10);
+    if (!project) { $('np-err').textContent = 'Escribe el nombre del proyecto.'; return; }
+    if (!(total >= 1 && total <= 500)) { $('np-err').textContent = 'Escribe cuántos módulos son (1 o más).'; return; }
+    const a = editCode ? avance[editCode] || {} : {};
+    if (total < (a.hechos || 0)) { $('np-err').textContent = 'Ya van ' + a.hechos + ' módulos hechos: el total no puede ser menor.'; return; }
+    const code = editCode || genCode(), up = {}, base = 'taller/avance/' + code + '/';
+    if (!editCode) up['cachas-projects/' + code] = { project: project.slice(0, 120), client: '', status: 0, deliveryDate: '', delayReason: '', updatedAt: new Date().toISOString() };
+    else up['cachas-projects/' + code + '/project'] = project.slice(0, 120);
+    up[base + 'total'] = total;
+    up[base + 'diasNico'] = dias >= 1 && dias <= 365 ? dias : null;
+    if (!editCode) up[base + 'hechos'] = 0;
+    else if ((a.hechos || 0) === total && a.inicio && !a.fin) up[base + 'fin'] = TS;
+    else if ((a.hechos || 0) < total && a.fin) up[base + 'fin'] = null;
+    up[base + 'updatedAt'] = TS;
+    up[base + 'updatedBy'] = quien();
+    $('np-save').disabled = true; $('np-err').textContent = '';
+    try {
+      await db.ref().update(up);
+      const nuevo = !editCode;
+      closeSheets(); toast(nuevo ? 'Proyecto creado' : 'Proyecto actualizado');
+      if (nuevo) location.hash = 'p-' + code;
+    } catch (err) {
+      $('np-err').textContent = err && err.code === 'PERMISSION_DENIED' ? 'Tu usuario no puede crear proyectos: en el panel de administración debe estar como ★ jefe.' : 'No se pudo guardar. Revisa tu conexión.';
+    } finally { $('np-save').disabled = false; }
+  });
+
+  /* ─── COSTOS (jefes) ─── */
+  $('c-view').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    cView = b.dataset.v; $('c-view').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    $('c-proyectos').classList.toggle('hidden', cView !== 'proyectos');
+    $('c-gastos').classList.toggle('hidden', cView !== 'gastos');
+    renderCostos();
+  });
+  $('c-filter').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    cFilter = b.dataset.f; $('c-filter').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    renderCostos();
+  });
+  $('g-cats').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { gCat = b.dataset.c; renderCostos(); } });
+
+  function cuentas(code) {
+    const c = costos[code] || {}, valor = c.valor || 0;
+    const recaudado = Object.values(c.abonos || {}).reduce((s, a) => s + (a.monto || 0), 0);
+    const gastos = Object.values(c.gastos || {});
+    const mano = gastos.filter(g => g.cat === 'mano').reduce((s, g) => s + (g.monto || 0), 0);
+    const mat = gastos.filter(g => g.cat !== 'mano').reduce((s, g) => s + (g.monto || 0), 0);
+    const gastado = mano + mat;
+    return {
+      valor, recaudado, pendiente: Math.max(0, valor - recaudado), gastado, mano, mat,
+      presMano: valor * REPARTO.mano, presMat: valor * REPARTO.materiales, ganEsperada: valor * REPARTO.ganancia,
+      ganReal: valor - gastado, caja: recaudado - gastado, tiene: valor > 0, nGastos: gastos.length,
+    };
+  }
+  const enFiltro = p => cFilter === 'todos' || (cFilter === 'activos' ? stageOf(p) < 6 : stageOf(p) >= 6);
+  function ganChip(k) {
+    if (!k.tiene) return '';
+    const r = k.ganReal / k.valor;
+    const cls = r >= REPARTO.ganancia - 0.005 ? 'ok' : r > 0 ? 'mid' : 'bad';
+    return `<span class="ganchip ${cls}">ganancia ${Math.round(r * 100)}%</span>`;
+  }
+
+  function renderCostos() {
+    if (!isJefe() || !loaded.costos || !loaded.projects) return;
+    $('c-reparto').textContent = `Reparto esperado del valor cobrado: ${REPARTO.materiales * 100}% materiales y gastos · ${REPARTO.mano * 100}% mano de obra · ${REPARTO.ganancia * 100}% ganancia.`;
+    const list = Object.entries(projects).filter(([, p]) => enFiltro(p))
+      .map(([code, p]) => ({ code, p, k: cuentas(code) }))
+      .sort((a, b) => (b.k.tiene - a.k.tiene) || (b.k.pendiente - a.k.pendiente) || String(a.p.project).localeCompare(String(b.p.project)));
+    const t = list.reduce((s, x) => { ['valor', 'recaudado', 'pendiente', 'gastado', 'ganReal', 'ganEsperada'].forEach(k => { s[k] += x.k[k]; }); return s; },
+      { valor: 0, recaudado: 0, pendiente: 0, gastado: 0, ganReal: 0, ganEsperada: 0 });
+    const sinValor = list.filter(x => !x.k.tiene).length;
+    $('c-sum').innerHTML = `
+      <div class="money-hero"><span>Pendiente por cobrar</span><b>${pesos(t.pendiente)}</b>
+        <div class="bar"><i style="width:${pct(t.recaudado, t.valor)}%"></i></div>
+        <small>Recaudado ${pct(t.recaudado, t.valor)}% de ${pesos(t.valor)}${sinValor ? ' · ' + plural(sinValor, 'proyecto sin valor', 'proyectos sin valor') : ''}</small></div>
+      <div class="money-grid">
+        <div class="money"><span>Valor cobrado</span><b>${pesos(t.valor)}</b></div>
+        <div class="money"><span>Recaudado</span><b>${pesos(t.recaudado)}</b></div>
+        <div class="money"><span>Gastado</span><b style="color:var(--warn)">${pesos(t.gastado)}</b></div>
+        <div class="money g"><span>Ganancia real</span><b style="${t.ganReal < t.ganEsperada ? 'color:var(--warn)' : ''}">${pesos(t.ganReal)}</b><span>esperada (${REPARTO.ganancia * 100}%) ${pesos(t.ganEsperada)}</span></div>
+      </div>`;
+    $('c-list').innerHTML = list.length ? list.map(({ code, p, k }) => {
+      if (!k.tiene) return `
+      <button class="crow nov" type="button" data-cost="${esc(code)}">
+        <div class="crow-top"><span class="crow-name">${esc(p.project || code)}</span><span class="crow-val" style="color:var(--accentdk)">+ poner valor</span></div>
+        ${k.gastado ? `<div class="crow-meta"><span>Gastado ${pesos(k.gastado)}</span></div>` : ''}
+      </button>`;
+      const pres = k.presMat + k.presMano, over = k.gastado > pres;
+      return `
+      <button class="crow" type="button" data-cost="${esc(code)}">
+        <div class="crow-top"><span class="crow-name">${esc(p.project || code)}</span><span class="crow-val">${pesos(k.valor)}</span></div>
+        <div class="crow-meta"><span>Gastado ${pesos(k.gastado)} de ${pesos(pres)}</span>${ganChip(k)}</div>
+        <div class="bar"><i style="width:${Math.min(100, pct(k.gastado, pres))}%;${over ? 'background:var(--warn)' : ''}"></i></div>
+        <div class="crow-meta"><span>Recaudado ${pesos(k.recaudado)}</span><span class="${k.pendiente ? 'due' : ''}">${k.pendiente ? 'debe ' + pesos(k.pendiente) : 'pagado ✓'}</span></div>
+      </button>`;
+    }).join('') : '<div class="empty">No hay proyectos en este filtro.</div>';
+
+    /* vista de gastos: lista de todos los gastos con totales */
+    const gastos = [];
+    list.forEach(({ code }) => Object.entries((costos[code] || {}).gastos || {}).forEach(([id, g]) => gastos.push({ id, code, ...g })));
+    const porCat = {}; Object.keys(CATS).forEach(c => { porCat[c] = 0; });
+    gastos.forEach(g => { porCat[g.cat] = (porCat[g.cat] || 0) + (g.monto || 0); });
+    const totalG = gastos.reduce((s, g) => s + (g.monto || 0), 0);
+    const hoy = new Date(), ini = new Date(hoy.getFullYear(), hoy.getMonth(), 1).getTime();
+    const esteMes = gastos.filter(g => g.fecha >= ini).reduce((s, g) => s + (g.monto || 0), 0);
+    $('g-sum').innerHTML = `<div class="money-hero"><span>Total gastado</span><b>${pesos(totalG)}</b>
+        <small>${plural(gastos.length, 'gasto', 'gastos')} · este mes ${pesos(esteMes)}</small></div>`;
+    $('g-cats').innerHTML = `<button type="button" class="chip ${gCat === '' ? 'on' : ''}" data-c="">Todos</button>` +
+      Object.entries(CATS).map(([k, v]) => `<button type="button" class="chip ${gCat === k ? 'on' : ''}" data-c="${k}">${esc(v)} · ${pesos(porCat[k])}</button>`).join('');
+    const vis = gastos.filter(g => !gCat || g.cat === gCat).sort((a, b) => (b.fecha || 0) - (a.fecha || 0));
+    let prev = '';
+    $('g-list').innerHTML = vis.length ? vis.map(g => {
+      const k = new Date(g.fecha).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+      const head = k !== prev ? `<div class="day">${esc(k)}</div>` : ''; prev = k;
+      return head + `<div class="gasto"><b>${pesos(g.monto)}</b><div><i>${esc(projName(g.code))}${g.nota ? ' · ' + esc(g.nota) : ''}</i>
+        ${esc(dia(g.fecha))} · <span class="gchip ${g.cat === 'mano' ? 'mano' : ''}">${esc(CATS[g.cat] || g.cat)}</span> · ${esc(g.autor || '')}</div>
+        <button class="mod-x" type="button" data-del-g="${esc(g.code)}|${esc(g.id)}" aria-label="Borrar gasto">×</button></div>`;
+    }).join('') : '<div class="empty">Todavía no hay gastos. Toca <b style="display:inline;font-size:inherit">+ Gasto</b> para registrar el primero.</div>';
+  }
+  $('c-list').addEventListener('click', e => { const b = e.target.closest('[data-cost]'); if (b) openCost(b.dataset.cost); });
+  function borrarGasto(code, id) {
+    const g = ((costos[code] || {}).gastos || {})[id]; if (!g) return;
+    if (confirm('¿Borrar el gasto de ' + pesos(g.monto) + ' (' + (CATS[g.cat] || g.cat) + ')?')) db.ref('taller-costos/' + code + '/gastos/' + id).remove().then(() => toast('Gasto borrado')).catch(fail);
+  }
+  $('g-list').addEventListener('click', e => { const b = e.target.closest('[data-del-g]'); if (b) { const [c, i] = b.dataset.delG.split('|'); borrarGasto(c, i); } });
+
+  /* hoja de costos de un proyecto */
+  const fmtInput = el => { const n = soloNum(el.value); el.value = n ? pesos(n) : ''; };
+  ['co-valor', 'co-monto', 'ga-monto'].forEach(id => $(id).addEventListener('blur', () => fmtInput($(id))));
+  function barra(label, gastado, pres) {
+    const over = pres && gastado > pres;
+    return `<div class="rep"><div class="rep-top"><b>${label}</b><span>${pesos(gastado)} de ${pesos(pres)}</span></div>
+      <div class="bar"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, pct(gastado, pres))}%"></i></div>
+      <small class="${over ? 'late' : pres ? 'ok' : ''}">${!pres ? 'Pon el valor del proyecto para ver el presupuesto.' : over ? 'Te pasaste ' + pesos(gastado - pres) : 'Quedan ' + pesos(pres - gastado)}</small></div>`;
+  }
+  function renderCostSheet() {
+    const c = costos[costCode] || {}, k = cuentas(costCode);
+    const r = k.valor ? k.ganReal / k.valor : 0;
+    $('co-reparto').innerHTML = barra(`Materiales y gastos (${REPARTO.materiales * 100}%)`, k.mat, k.presMat)
+      + barra(`Mano de obra (${REPARTO.mano * 100}%)`, k.mano, k.presMano)
+      + `<div class="rep"><div class="rep-top"><b>Ganancia (${REPARTO.ganancia * 100}% esperado)</b><span>${pesos(k.ganReal)} de ${pesos(k.ganEsperada)}</span></div>
+        <small class="${!k.valor ? '' : r >= REPARTO.ganancia - 0.005 ? 'ok' : 'late'}">${!k.valor ? 'Pon el valor del proyecto para ver la ganancia.'
+          : 'Ganancia real hoy: ' + Math.round(r * 100) + '% (valor − gastos). ' + (k.ganReal >= k.ganEsperada ? 'Vas bien.' : 'Faltan ' + pesos(k.ganEsperada - k.ganReal) + ' para el ' + REPARTO.ganancia * 100 + '%.')}</small></div>
+      <div class="calc" style="margin-top:.5rem"><div><span>Recaudado</span><b>${pesos(k.recaudado)}</b></div><div><span>Pendiente por cobrar</span><b style="color:var(--warn)">${pesos(k.pendiente)}</b></div>
+        <div><span>Caja (recaudado − gastado)</span><b style="${k.caja < 0 ? 'color:var(--warn)' : ''}">${pesos(k.caja)}</b></div><div><span>Gastos registrados</span><b>${k.nGastos}</b></div></div>`;
+    const gs = Object.entries(c.gastos || {}).sort((a, b) => (b[1].fecha || 0) - (a[1].fecha || 0));
+    $('co-gtot').textContent = pesos(k.gastado);
+    $('co-gastos').innerHTML = gs.length ? gs.map(([id, g]) => `
+      <div class="gasto"><b>${pesos(g.monto)}</b><div><i>${esc(g.nota || CATS[g.cat] || '')}</i>${esc(dia(g.fecha))} · <span class="gchip ${g.cat === 'mano' ? 'mano' : ''}">${esc(CATS[g.cat] || g.cat)}</span></div>
+        <button class="mod-x" type="button" data-del-g="${esc(costCode)}|${esc(id)}" aria-label="Borrar gasto">×</button></div>`).join('')
+      : '<div class="empty" style="padding:.8rem">Sin gastos todavía.</div>';
+    const ab = Object.entries(c.abonos || {}).sort((a, b) => (b[1].fecha || 0) - (a[1].fecha || 0));
+    $('co-atot').textContent = pesos(k.recaudado);
+    $('co-abonos').innerHTML = ab.length ? ab.map(([id, a]) => `
+      <div class="abono"><b>${pesos(a.monto)}</b><div>${esc(dia(a.fecha))} · ${esc(a.autor || '')}${a.nota ? `<i>${esc(a.nota)}</i>` : ''}</div>
+        <button class="mod-x" type="button" data-del-ab="${esc(id)}" aria-label="Borrar abono">×</button></div>`).join('')
+      : '<div class="empty" style="padding:.8rem">Todavía no hay abonos.</div>';
+  }
+  function openCost(code) {
+    const p = projects[code] || {}, c = costos[code] || {};
+    $('co-title').textContent = p.project || code;
+    $('co-sub').textContent = [p.client, code].filter(Boolean).join(' · ');
+    $('co-valor').value = c.valor ? pesos(c.valor) : '';
+    $('co-monto').value = ''; $('co-nota').value = '';
+    openSheet('s-cost');
+    costCode = code;
+    renderCostSheet();
+  }
+  $('co-save').addEventListener('click', () => {
+    const valor = soloNum($('co-valor').value);
+    if (!valor) { toast('Escribe el valor del proyecto.'); return; }
+    db.ref('taller-costos/' + costCode).update({ valor, updatedAt: TS, updatedBy: quien() }).then(() => { $('co-valor').value = pesos(valor); toast('Valor guardado'); }).catch(fail);
+  });
+  $('co-add').addEventListener('click', () => {
+    const monto = soloNum($('co-monto').value);
+    if (!monto) { toast('Escribe el monto del abono.'); return; }
+    db.ref('taller-costos/' + costCode + '/abonos').push({ monto, nota: $('co-nota').value.trim().slice(0, 200), fecha: TS, autor: quien() })
+      .then(() => { $('co-monto').value = ''; $('co-nota').value = ''; toast('Abono de ' + pesos(monto) + ' registrado'); }).catch(fail);
+  });
+  $('co-abonos').addEventListener('click', e => {
+    const b = e.target.closest('[data-del-ab]'); if (!b) return;
+    const a = ((costos[costCode] || {}).abonos || {})[b.dataset.delAb]; if (!a) return;
+    if (confirm('¿Borrar el abono de ' + pesos(a.monto) + '?')) db.ref('taller-costos/' + costCode + '/abonos/' + b.dataset.delAb).remove().catch(fail);
+  });
+  $('co-gastos').addEventListener('click', e => { const b = e.target.closest('[data-del-g]'); if (b) { const [c, i] = b.dataset.delG.split('|'); borrarGasto(c, i); } });
+
+  /* hoja de gasto (desde un proyecto o desde el botón + Gasto) */
+  let gaCat = 'madera', gaVolver = null;
+  $('ga-cat').innerHTML = Object.entries(CATS).map(([k, v]) => `<button type="button" class="chip" data-c="${k}">${esc(v)}</button>`).join('');
+  const pickCat = c => { gaCat = c; $('ga-cat').querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === c)); };
+  $('ga-cat').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) pickCat(b.dataset.c); });
+  function openGasto(code) {
+    $('ga-proj').value = code || '';
+    $('ga-monto').value = ''; $('ga-nota').value = ''; $('ga-err').textContent = '';
+    $('ga-fecha').value = hoyISO(); $('ga-fecha').max = hoyISO();
+    pickCat(gaCat);
+    openSheet('s-gasto');
+    gaVolver = code || null;
+  }
+  $('g-add').addEventListener('click', () => openGasto(null));
+  $('co-gadd').addEventListener('click', () => openGasto(costCode));
+  $('ga-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = $('ga-proj').value, monto = soloNum($('ga-monto').value), f = $('ga-fecha').value;
+    if (!code) { $('ga-err').textContent = 'Elige el proyecto.'; return; }
+    if (!monto) { $('ga-err').textContent = 'Escribe el valor del gasto.'; return; }
+    if (!f) { $('ga-err').textContent = 'Elige la fecha.'; return; }
+    $('ga-save').disabled = true;
+    try {
+      await db.ref('taller-costos/' + code + '/gastos').push({ monto, cat: gaCat, fecha: new Date(f + 'T12:00:00').getTime(), nota: $('ga-nota').value.trim().slice(0, 200), autor: quien() });
+      toast('Gasto de ' + pesos(monto) + ' registrado');
+      if (gaVolver) openCost(gaVolver); else closeSheets();
+    } catch (err) { fail(err); } finally { $('ga-save').disabled = false; }
+  });
+
+  function fillProjSelects() {
+    const all = Object.entries(projects).sort((a, b) => ((stageOf(a[1]) >= 6) - (stageOf(b[1]) >= 6)) || String(a[1].project).localeCompare(String(b[1].project)));
+    const act = all.filter(([, p]) => stageOf(p) < 6);
+    $('m-proj').innerHTML = '<option value="">— Ninguno —</option>' + act.map(([c, p]) => `<option value="${esc(c)}">${esc(p.project || c)}</option>`).join('');
+    $('ga-proj').innerHTML = '<option value="">Elige el proyecto…</option>' + all.map(([c, p]) => `<option value="${esc(c)}">${esc(p.project || c)}${stageOf(p) >= 6 ? ' (entregado)' : ''}</option>`).join('');
+  }
+
+  /* ─── INVENTARIO (solo melamina RH) ─── */
+  $('i-search').addEventListener('input', renderInv);
+  const items = () => Object.entries(inventario).map(([id, it]) => ({ id, ...it }));
+  /* lista agrupada por color: al tocar un color se despliegan todas sus tablas (medidas y cantidades) */
+  const abiertos = new Set();
+  const colorDe = it => norm(it.marca) + '|' + norm(it.color);
+  function renderInv() {
+    if (!loaded.inventario) return;
+    const all = items();
+    $('i-total').textContent = all.reduce((s, it) => s + (it.cantidad || 0), 0).toLocaleString('es-CO');
+    $('i-refs').textContent = new Set(all.map(colorDe)).size;
+    $('i-low').textContent = all.filter(it => (it.cantidad || 0) <= POCAS).length;
+    const q = norm($('i-search').value);
+    const el = $('i-list');
+    if (!all.length) { el.innerHTML = '<div class="empty"><b>📦</b>El inventario está vacío.<br>Toca <b style="display:inline;font-size:inherit">+ Nueva tabla</b> para registrar las tablas del taller.</div>'; return; }
+    const grupos = {};
+    all.filter(it => !q || norm(it.color + ' ' + (it.marca || '')).includes(q)).forEach(it => (grupos[colorDe(it)] = grupos[colorDe(it)] || []).push(it));
+    const lista = Object.entries(grupos).sort((a, b) => a[1][0].color.localeCompare(b[1][0].color));
+    if (!lista.length) { el.innerHTML = '<div class="empty">Ningún color coincide.</div>'; return; }
+    const solo = q && lista.length === 1;   // si la búsqueda deja un solo color, se abre solo
+    el.innerHTML = `<div class="group-h" style="margin-top:1rem"><span>Melamina RH · toca un color</span><span>${lista.reduce((s, [, arr]) => s + arr.reduce((t, it) => t + (it.cantidad || 0), 0), 0)} tablas</span></div>` +
+      lista.map(([key, arr]) => {
+        const f = arr[0], tot = arr.reduce((s, it) => s + (it.cantidad || 0), 0), open = solo || abiertos.has(key);
+        arr.sort((a, b) => (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0));
+        return `<div class="cgroup ${open ? 'open' : ''} ${!tot ? 'zero' : tot <= POCAS ? 'low' : ''}">
+          <button class="cg-head" type="button" data-color="${esc(key)}" aria-expanded="${open}">
+            <span class="sw" style="background:${swatch(f.color)}"></span>
+            <span class="item-main"><span class="item-name">${esc(f.color)}</span>
+              <span class="item-dim">${f.marca ? esc(f.marca) + ' · ' : ''}${plural(arr.length, 'medida', 'medidas')}</span></span>
+            <span class="cg-tot">${tot}<small>tablas</small></span><span class="cg-chev" aria-hidden="true">›</span>
+          </button>
+          ${open ? `<div class="cg-body">${arr.map(it => `
+            <div class="item sub ${!it.cantidad ? 'zero' : it.cantidad <= POCAS ? 'low' : ''}">
+              <button class="item-main" type="button" data-open="${esc(it.id)}">
+                <div class="item-name">${esc(medida(it))}</div>
+              </button>
+              <div class="stepper">
+                <button type="button" data-q="out" data-id="${esc(it.id)}" aria-label="Sacar">−</button>
+                <span class="qty">${it.cantidad || 0}</span>
+                <button type="button" class="plus" data-q="in" data-id="${esc(it.id)}" aria-label="Entrar">+</button>
+              </div>
+            </div>`).join('')}
+            <button class="cg-add" type="button" data-addcolor="${esc(key)}">+ Otra medida de ${esc(f.color)}</button></div>` : ''}
+        </div>`;
+      }).join('');
+  }
+  $('i-list').addEventListener('click', e => {
+    const q = e.target.closest('[data-q]'); if (q) { openMove(q.dataset.id, q.dataset.q); return; }
+    const o = e.target.closest('[data-open]'); if (o) { openMove(o.dataset.open, 'out'); return; }
+    const a = e.target.closest('[data-addcolor]');
+    if (a) { const it = items().find(x => colorDe(x) === a.dataset.addcolor); if (it) openItem(null, { marca: it.marca, color: it.color }); return; }
+    const c = e.target.closest('[data-color]');
+    if (c) { abiertos.has(c.dataset.color) ? abiertos.delete(c.dataset.color) : abiertos.add(c.dataset.color); renderInv(); }
+  });
+
+  /* sacar / entrar tablas */
+  let mvId = null, mvMode = 'out';
+  function setMode(mode) {
+    mvMode = mode;
+    document.querySelectorAll('#s-move [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+    $('m-proj-f').classList.toggle('hidden', mode !== 'out');
+    $('m-save').textContent = mode === 'out' ? 'Sacar del inventario' : 'Entrar al inventario';
+  }
+  function openMove(id, mode) {
+    const it = inventario[id]; if (!it) return;
+    mvId = id;
+    $('m-title').textContent = nombre(it);
+    $('m-sub').textContent = [it.marca, medida(it)].filter(Boolean).join(' · ') + ' · hay ' + plural(it.cantidad || 0, 'tabla', 'tablas');
+    $('m-qty').value = 1; $('m-note').value = ''; $('m-proj').value = '';
+    setMode(mode);
+    openSheet('s-move');
+  }
+  document.querySelectorAll('#s-move [data-m]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  const qtyVal = () => Math.max(1, parseInt($('m-qty').value, 10) || 1);
+  $('m-minus').addEventListener('click', () => { $('m-qty').value = Math.max(1, qtyVal() - 1); });
+  $('m-plus').addEventListener('click', () => { $('m-qty').value = qtyVal() + 1; });
+  $('m-edit').addEventListener('click', () => openItem(mvId));
+
+  /* cambio de cantidad con transacción (dos personas a la vez no se pisan) + registro en el historial */
+  async function moveQty(id, delta, tipo, extra) {
+    const ref = db.ref('taller/inventario/' + id);
+    let short = null;
+    const r = await ref.transaction(cur => {
+      if (cur === null) return cur;
+      const now = (cur.cantidad || 0) + delta;
+      if (now < 0) { short = cur.cantidad || 0; return; }
+      return { ...cur, cantidad: now, updatedAt: Date.now(), updatedBy: quien() };
+    });
+    if (!r.committed) { if (short !== null) toast('Solo hay ' + plural(short, 'tabla.', 'tablas.')); return false; }
+    await logMove(id, r.snapshot.val(), delta, tipo, extra);
+    return true;
+  }
+  function logMove(id, it, delta, tipo, extra = {}) {
+    return db.ref('taller/movimientos').push({
+      itemId: id, tipo, delta, cantidad: it ? (it.cantidad || 0) : 0, desc: it ? descItem(it).slice(0, 120) : '',
+      nota: (extra.nota || '').slice(0, 300), proyecto: extra.proyecto || '',
+      authorUid: me.uid, authorName: quien(), createdAt: TS,
+    });
+  }
+  $('m-save').addEventListener('click', async () => {
+    const n = qtyVal(), out = mvMode === 'out';
+    $('m-save').disabled = true;
+    try {
+      const ok = await moveQty(mvId, out ? -n : n, out ? 'salida' : 'entrada', { nota: $('m-note').value.trim(), proyecto: out ? $('m-proj').value : '' });
+      if (ok) { closeSheets(); toast((out ? 'Salieron ' : 'Entraron ') + plural(n, 'tabla', 'tablas')); }
+    } catch (err) { fail(err); } finally { $('m-save').disabled = false; }
+  });
+
+  /* nueva / editar tabla: color, alto y ancho */
+  let itId = null;
+  const colorKey = (marca, color) => (marca || 'otro') + '|' + color;
+  $('it-color').innerHTML = '<option value="">Elige un color…</option>' +
+    Object.entries(CATALOGO).map(([marca, cs]) => `<optgroup label="${esc(marca)}">${cs.map(c => `<option value="${esc(colorKey(marca, c))}">${esc(c)}</option>`).join('')}</optgroup>`).join('') +
+    '<option value="otro">Otro color…</option>';
+  $('it-color').addEventListener('change', () => $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro'));
+
+  function openItem(id, preset) {
+    const it = id ? inventario[id] : null;
+    $('it-title').textContent = it ? 'Editar tabla' : 'Nueva tabla';
+    $('it-sub').textContent = it ? 'Corrige los datos o la cantidad real (por ejemplo, después de contar).' : 'Melamina RH. Si ya existe una igual (color y medidas), se suma a esa.';
+    $('it-err').textContent = '';
+    const src = it || preset;
+    const enCatalogo = src && src.marca && (CATALOGO[src.marca] || []).includes(src.color);
+    $('it-color').value = !src ? '' : enCatalogo ? colorKey(src.marca, src.color) : 'otro';
+    $('it-color-other').value = src && !enCatalogo ? src.color : '';
+    $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro');
+    $('it-alto').value = it ? it.largo : MEDIDA_STD[0];
+    $('it-ancho').value = it ? it.ancho : MEDIDA_STD[1];
+    $('it-qty').value = it ? (it.cantidad || 0) : 1;
+    $('it-qty').min = it ? 0 : 1;
+    $('it-note').value = '';
+    $('it-note-f').classList.toggle('hidden', !it);
+    $('it-del').classList.toggle('hidden', !it);
+    $('it-save').textContent = it ? 'Guardar cambios' : 'Agregar al inventario';
+    openSheet('s-item');
+    itId = id || null;
+  }
+  $('i-add').addEventListener('click', () => openItem(null));
+
+  function readItemForm() {
+    const cv = $('it-color').value;
+    let marca = '', color = '';
+    if (cv === 'otro') color = $('it-color-other').value.trim().replace(/\s+/g, ' ');
+    else if (cv) [marca, color] = cv.split('|');
+    const largo = parseInt($('it-alto').value, 10), ancho = parseInt($('it-ancho').value, 10);
+    const cantidad = parseInt($('it-qty').value, 10);
+    if (!color) return cv === 'otro' ? 'Escribe el color.' : 'Elige el color.';
+    if (!(largo > 0 && largo <= 10000)) return 'Revisa el alto (en milímetros).';
+    if (!(ancho > 0 && ancho <= 10000)) return 'Revisa el ancho (en milímetros).';
+    if (!(cantidad >= (itId ? 0 : 1) && cantidad <= 100000)) return itId ? 'La cantidad no puede ser negativa.' : 'La cantidad debe ser 1 o más.';
+    return { material: MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, cantidad };
+  }
+  const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho;
+
+  $('it-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const d = readItemForm();
+    if (typeof d === 'string') { $('it-err').textContent = d; return; }
+    $('it-save').disabled = true;
+    try {
+      if (!itId) {
+        const dup = items().find(x => sameItem(x, d));
+        if (dup) {
+          await moveQty(dup.id, d.cantidad, 'entrada', { nota: 'Agregada como tabla nueva' });
+          toast('Ya existía: se sumaron ' + d.cantidad + ' a ' + dup.color);
+        } else {
+          const ref = db.ref('taller/inventario').push();
+          await ref.set({ ...d, updatedAt: TS, updatedBy: quien() });
+          await logMove(ref.key, d, d.cantidad, 'nuevo');
+          abiertos.add(colorDe(d));
+          toast('Tabla agregada al inventario');
+        }
+      } else {
+        const old = inventario[itId]; if (!old) throw new Error('no-existe');
+        const dup = items().find(x => x.id !== itId && sameItem(x, d));
+        if (dup) { $('it-err').textContent = 'Ya existe otra tabla igual (' + dup.color + '). Cambia algún dato o ajusta esa.'; return; }
+        const { cantidad, ...datos } = d;
+        await db.ref('taller/inventario/' + itId).update({ ...datos, grosor: null, updatedAt: TS, updatedBy: quien() });
+        const delta = cantidad - (old.cantidad || 0);
+        if (delta) await moveQty(itId, delta, 'ajuste', { nota: $('it-note').value.trim() || 'Corrección de cantidad' });
+        toast('Cambios guardados');
+      }
+      closeSheets();
+    } catch (err) { fail(err); } finally { $('it-save').disabled = false; }
+  });
+
+  $('it-del').addEventListener('click', async () => {
+    const it = inventario[itId]; if (!it) return;
+    if (!confirm('¿Eliminar "' + nombre(it) + ' · ' + medida(it) + '" del inventario? Quedará registrado en el historial.')) return;
+    try {
+      await db.ref('taller/inventario/' + itId).remove();
+      await logMove(itId, { ...it, cantidad: 0 }, -(it.cantidad || 0), 'borrado', { nota: 'Referencia eliminada' });
+      closeSheets(); toast('Tabla eliminada');
+    } catch (err) { fail(err); }
+  });
+
+  /* ─── HISTORIAL ─── */
+  $('h-filter').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    hFilter = b.dataset.f; $('h-filter').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    renderHist();
+  });
+  const TIPO = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste', nuevo: 'Nueva tabla', borrado: 'Eliminada' };
+  function renderHist() {
+    if (!loaded.movs) return;
+    const list = Object.values(movs).filter(x => hFilter === 'todos' || (hFilter === 'in' ? x.delta > 0 : x.delta < 0))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const el = $('h-list');
+    if (!list.length) { el.innerHTML = '<div class="empty"><b>🕑</b>Aquí aparece cada tabla que entra o sale del taller.</div>'; return; }
+    const hoy = new Date(); const ayer = new Date(Date.now() - 864e5);
+    const dayKey = ts => new Date(ts).toDateString();
+    const dayLabel = ts => dayKey(ts) === hoy.toDateString() ? 'Hoy' : dayKey(ts) === ayer.toDateString() ? 'Ayer'
+      : new Date(ts).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short' });
+    let prev = '';
+    el.innerHTML = list.map(x => {
+      const k = dayKey(x.createdAt || Date.now()); const head = k !== prev ? `<div class="day">${esc(dayLabel(x.createdAt || Date.now()))}</div>` : ''; prev = k;
+      const cls = x.tipo === 'ajuste' ? 'adj' : x.delta > 0 ? 'in' : 'out';
+      const n = (x.delta > 0 ? '+' : x.delta < 0 ? '−' : '') + Math.abs(x.delta || 0);
+      return head + `<div class="mv"><span class="mv-n ${cls}">${n}</span><div class="mv-main">
+        <div class="mv-desc">${esc(x.desc || 'Tabla')}</div>
+        <div class="mv-meta">${esc(TIPO[x.tipo] || x.tipo)} · ${esc(x.authorName || '')} · ${esc(hora(x.createdAt || Date.now()))}${x.proyecto ? ' · ' + esc(projName(x.proyecto)) : ''} · quedan ${x.cantidad || 0}</div>
+        ${x.nota ? `<div class="mv-note">${esc(x.nota)}</div>` : ''}</div></div>`;
+    }).join('');
+  }
+
+  /* ─── APP INSTALABLE Y ACTUALIZACIONES ───
+     · sw.js guarda la app para abrirla sin señal y siempre busca la última versión.
+     · version.json: al publicar un cambio, sube el número de "version". Quien tenga la app
+       abierta ve el aviso "Hay una versión nueva · Actualizar"; quien la abra de nuevo ya la ve nueva. */
+  let versionCargada = null;
+  async function revisarVersion() {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = (await r.json()).version;
+      if (!versionCargada) { versionCargada = v; $('app-ver').textContent = 'Cachas Taller · versión ' + v; return; }
+      if (v && v !== versionCargada) $('update').hidden = false;
+    } catch (e) { /* sin internet: se revisa en la próxima */ }
+  }
+  $('update-btn').addEventListener('click', () => location.reload());
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('service worker', err));
+  }
+  revisarVersion();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
+  setInterval(revisarVersion, 15 * 60 * 1000);
+})();
