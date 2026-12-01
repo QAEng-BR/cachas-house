@@ -847,7 +847,8 @@
           <button class="trk-btn-notify adm-user-wa" data-uid="${esc(uid)}" title="Enviar acceso por WhatsApp">WhatsApp</button>
           <button class="trk-btn-logout adm-user-reset" data-uid="${esc(uid)}">nuevo PIN</button>
         </td>
-        <td><button class="trk-btn-logout adm-user-toggle" data-uid="${esc(uid)}">${off ? 'activar' : 'desactivar'}</button></td>`;
+        <td style="white-space:nowrap"><button class="trk-btn-logout adm-user-toggle" data-uid="${esc(uid)}">${off ? 'activar' : 'desactivar'}</button>
+          <button class="trk-btn-logout adm-user-del" data-uid="${esc(uid)}" title="Borrar la cuenta" style="color:#B4532A;border-color:rgba(180,83,42,.4)">borrar</button></td>`;
       if (!t.pin) tr.querySelector('.adm-pin').textContent = '—';
       usersTbody.appendChild(tr);
     });
@@ -888,6 +889,29 @@
       db.ref('users/' + uid + '/active').set(activar).catch(err => alert('No se pudo cambiar el estado (' + err.code + ').'));
       return;
     }
+    if (el.classList.contains('adm-user-del')) {                  // borrar cuenta
+      const nom = u.name || u.username;
+      if (!confirm('¿Borrar la cuenta de ' + nom + ' (usuario "' + u.username + '")? No podrá volver a entrar y no se puede deshacer. Lo que haya registrado en proyectos e inventario se conserva.')) return;
+      el.disabled = true;
+      let authBorrada = false;
+      try {
+        if (t.pin) {                                                 // con el PIN guardado se borra también la cuenta de acceso
+          const a = await secondaryAuth();
+          const cred = await a.signInWithEmailAndPassword(teamEmail(u.username), t.pin);
+          await cred.user.delete();
+          authBorrada = true;
+        }
+      } catch (err) { console.warn('borrar acceso', err); }
+      try {
+        await db.ref().update({ ['users/' + uid]: null, ['team-private/' + uid]: null });
+        alert(authBorrada ? nom + ' fue borrado.'
+          : nom + ' fue borrado del equipo y ya no puede entrar. Para volver a usar el usuario "' + u.username + '", bórralo también en Firebase → Authentication.');
+      } catch (err) {
+        alert('No se pudo borrar (' + (err.code || err.message) + ').');
+        el.disabled = false;
+      }
+      return;
+    }
     if (el.classList.contains('adm-user-wa')) {                   // enviar acceso por WhatsApp
       let phone = (t.phone || '').replace(/[^0-9]/g, '');
       if (!phone) {
@@ -896,9 +920,9 @@
         phone = p.replace(/[^0-9]/g, '');
         db.ref('team-private/' + uid + '/phone').set(p.trim());
       }
-      const msg = 'Hola ' + (u.name || '').split(' ')[0] + ', este es tu acceso al portal de Cachas House:\n\n' +
-        PORTAL_URL + '\n\n*Usuario:* ' + u.username + '\n*PIN:* ' + (t.pin || '(pídelo al admin)') +
-        '\n\nTip: ábrelo en el celular y usa "Agregar a pantalla de inicio" para tenerlo como app.';
+      const msg = 'Hola ' + (u.name || '').split(' ')[0] + ', este es tu acceso a la app del taller de Cachas House:\n\n' +
+        CH.SITE_URL + '/taller/\n\n*Usuario:* ' + u.username + '\n*PIN:* ' + (t.pin || '(pídelo al admin)') +
+        '\n\nInstálala en el celular: en Android menú ⋮ → "Instalar app"; en iPhone (Safari) Compartir → "Agregar a inicio".';
       window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
       return;
     }

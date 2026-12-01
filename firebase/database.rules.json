@@ -291,8 +291,8 @@
       }
     },
     "taller-costos": {
-      ".read": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/username').val() === 'nicolas' || root.child('users/' + auth.uid + '/username').val() === 'ale' || root.child('users/' + auth.uid + '/username').val() === 'brahian'))",
-      ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/active').val() === true && (root.child('users/' + auth.uid + '/username').val() === 'nicolas' || root.child('users/' + auth.uid + '/username').val() === 'ale' || root.child('users/' + auth.uid + '/username').val() === 'brahian'))",
+      ".read": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
+      ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
       "$code": {
         "valor": {
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000"

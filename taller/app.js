@@ -3,7 +3,7 @@
    y los mismos usuarios (usuario + PIN), así que se puede juntar con el portal.
 
    Quién hace qué:
-     · Jefes del taller (JEFES: nicolas, ale, brahian) y admins con Google: crean y editan
+     · Jefes del taller (rol ★ jefe en el panel admin) y admins con Google: crean y editan
        proyectos, cambian la etapa y ven la pestaña Costos.
      · Todo el equipo: marca módulos hechos, pone su estimado de días, comenta y maneja el inventario.
 
@@ -24,8 +24,6 @@
   const TS = firebase.database.ServerValue.TIMESTAMP;
   const $ = id => document.getElementById(id);
 
-  /* Jefes del taller. Si cambias la lista, cámbiala también en firebase/database.rules.json (nodo taller-costos). */
-  const JEFES = ['nicolas', 'ale', 'brahian'];
 
   /* Inventario: solo melamina RH. Colores del catálogo de Madecentro (madecentro.com, dic. 2026). */
   const MATERIAL = 'Melamina';
@@ -50,7 +48,7 @@
   let tab = 'proyectos', current = null;
   let pFilter = 'activos', hFilter = 'todos', cFilter = 'activos', cView = 'proyectos', gCat = '';
 
-  const isJefe = () => !!me && (me.role === 'admin' || JEFES.includes(String(me.username || '').toLowerCase()));
+  const isJefe = () => !!me && (me.role === 'admin' || me.role === 'supervisor');   // ★ jefe en el panel admin
   const firstName = () => String(me.name || 'equipo').split(' ')[0];
   const quien = () => String(me.name || '').slice(0, 60);
 
