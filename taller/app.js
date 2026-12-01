@@ -109,7 +109,7 @@
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
   }
-  const fail = err => { console.warn(err); toast(err && err.code === 'PERMISSION_DENIED' ? 'No tienes permiso para hacer eso.' : 'No se pudo guardar. Revisa tu conexión.'); };
+  const fail = err => { console.warn(err); toast(err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para guardar. Revisa que las reglas de Firebase estén publicadas.' : 'No se pudo guardar. Revisa tu conexión.'); };
 
   /* ─── LOGIN ─── */
   $('login-form').addEventListener('submit', async e => {
@@ -300,15 +300,16 @@
     /* avance de módulos */
     const a = avance[current] || {}, total = a.total || 0, hechos = a.hechos || 0, faltan = Math.max(0, total - hechos);
     $('d-av-hint').textContent = total ? pct(hechos, total) + '% listo' : '';
+    const addBtn = isJefe() ? `<button class="av-add" type="button" id="av-add">+ Agregar módulo al proyecto</button>` : '';
     $('d-avance').innerHTML = !total
-      ? `<div class="empty" style="padding:1rem">${isJefe() ? 'Este proyecto no tiene número de módulos. Toca <b style="display:inline;font-size:inherit">Editar proyecto</b> para ponerlo.' : 'Nicolás todavía no ha puesto el número de módulos.'}</div>`
+      ? `<div class="empty" style="padding:1rem">${isJefe() ? 'Este proyecto todavía no tiene módulos.' : 'Nicolás todavía no ha puesto el número de módulos.'}</div>${addBtn}`
       : `<div class="av-top"><div class="av-num">${hechos} <small>de ${total} hechos</small></div>
           <div class="av-left ${faltan ? '' : 'ok'}">${faltan ? 'faltan ' + faltan : '¡todos listos!'}</div></div>
         <div class="bar"><i style="width:${pct(hechos, total)}%"></i></div>
         <div class="av-btns">
           <button class="av-minus" type="button" id="av-minus" aria-label="Quitar un módulo hecho" ${hechos ? '' : 'disabled'}>−</button>
           <button class="btn" type="button" id="av-plus" ${faltan ? '' : 'disabled'}>+ Terminamos un módulo</button>
-        </div>`;
+        </div>${addBtn}`;
 
     /* tiempos */
     const t = tiempos(current), jefe = isJefe();
@@ -360,7 +361,21 @@
       toast(delta > 0 ? (v.hechos === v.total ? '¡Todos los módulos listos!' : 'Módulo marcado · van ' + v.hechos + ' de ' + v.total) : 'Se quitó un módulo · van ' + v.hechos);
     }
   }
+  /* jefes: sumar un módulo al total del proyecto */
+  async function agregarModulo() {
+    if (!isJefe() || !current) return;
+    const r = await db.ref('taller/avance/' + current).transaction(cur => {
+      const c = cur || { hechos: 0 };
+      const total = (c.total || 0) + 1;
+      if (total > 500) return;
+      const nx = { ...c, total, hechos: c.hechos || 0, updatedAt: Date.now(), updatedBy: quien() };
+      if (nx.fin && nx.hechos < total) delete nx.fin;
+      return nx;
+    });
+    if (r.committed) { const v = r.snapshot.val() || {}; toast('Módulo agregado · ahora son ' + v.total); }
+  }
   $('d-avance').addEventListener('click', e => {
+    if (e.target.closest('#av-add')) { agregarModulo().catch(fail); return; }
     if (e.target.closest('#av-plus')) cambiarHechos(1).catch(fail);
     else if (e.target.closest('#av-minus')) { if (confirm('¿Quitar un módulo de los hechos?')) cambiarHechos(-1).catch(fail); }
   });
@@ -443,7 +458,7 @@
       closeSheets(); toast(nuevo ? 'Proyecto creado' : 'Proyecto actualizado');
       if (nuevo) location.hash = 'p-' + code;
     } catch (err) {
-      $('np-err').textContent = err && err.code === 'PERMISSION_DENIED' ? 'Tu usuario no puede crear proyectos: en el panel de administración debe estar como ★ jefe.' : 'No se pudo guardar. Revisa tu conexión.';
+      $('np-err').textContent = err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para guardar. Revisa que las reglas de Firebase estén publicadas y que tu usuario esté como ★ jefe.' : 'No se pudo guardar. Revisa tu conexión.';
     } finally { $('np-save').disabled = false; }
   });
 
