@@ -187,6 +187,21 @@ Tokens CSS en `:root`. Están duplicados en las dos páginas, así que cualquier
 - **Emojis en JS**: usa `String.fromCodePoint(0x…)`. Nunca pegues el emoji literal: ya hubo problemas de encoding con eso.
 - **Publicar un archivo nuevo que no debe verse en el sitio**: agrégalo a `exclude` en `_config.yml`.
 
+## 10b. App Cachas Taller (carpeta `taller/`)
+
+- App instalable del taller, en su propia carpeta: **cachashouse.com/taller/**. Es una web app (PWA): se instala desde el navegador en Android y iPhone ("Agregar a pantalla de inicio"), sin tiendas.
+  - `taller/index.html` (página y estilos), `taller/app.js` (lógica), `taller/config.js` (copia de `js/cachas-firebase.js`: si cambias la config o los admins, cambia los dos), `taller/manifest.webmanifest`, `taller/sw.js` (service worker), `taller/version.json`, `taller/img/` (íconos; el logo se toma de `images/logo/logo-light.png`).
+  - `taller.html` en la raíz solo redirige a `taller/` (enlaces viejos).
+  - Rutas por hash: `#proyectos`, `#inventario`, `#costos`, `#historial`, `#p-CODIGO`.
+- **Actualizaciones**: `sw.js` carga primero de la red (siempre la última versión publicada) y guarda copia para abrir sin señal. **Al publicar un cambio de la app, sube el número en `taller/version.json`**: quien la tenga abierta ve "Hay una versión nueva · Actualizar"; quien la abra de nuevo ya la ve nueva. Si cambias la lista de archivos de la app, actualiza `SHELL` en `sw.js` y cambia `CACHE` (p. ej. `cachas-taller-v2`).
+- **Datos**: todo en Firebase, en vivo para todos. Sin señal la app abre y muestra "Sin conexión"; lo que se registre se envía al volver la conexión (mientras la app siga abierta).
+- Entrada: usuario + PIN del equipo (mismos usuarios del portal) o Google para admins. Usa una app de Firebase con nombre `taller`, así su sesión no se cruza con el portal ni con el panel admin.
+- **Jefes del taller** (`JEFES` en `taller/app.js`: `nicolas`, `ale`, `brahian`) y admins: crean/editan proyectos (nombre, número de módulos y estimado de días de Nico), cambian la etapa y ven **Costos**. La lista también está en la regla de `taller-costos`: cambiar ambas. Crear proyectos y cambiar etapa escribe en `cachas-projects`, así que los jefes deben tener rol ★ jefe (supervisor) en el panel admin.
+- **Resto del equipo**: marca módulos hechos (+ / −), pone el estimado del equipo al tocar "Iniciar armado", comenta y maneja el inventario.
+- **Tiempos** (`taller/avance/{code}`: `total, hechos, diasNico, diasEquipo, inicio, fin`): días hábiles lunes a sábado contando el día de inicio. `inicio` = cuando el equipo inicia (o al marcar el primer módulo); `fin` = cuando hechos llega al total. La lista de proyectos muestra métricas de Nico vs equipo vs real en los proyectos terminados. (El nodo `taller/modulos` de la versión anterior ya no se usa.)
+- **Inventario**: solo melamina RH. Color (lista `CATALOGO` de Madecentro), alto y ancho en mm (2440 × 2150 por defecto) y cantidad. La lista se agrupa por color; al tocar un color se despliegan todas sus medidas. Cada cambio de cantidad usa transacción y deja registro en el historial.
+- **Costos** (`taller-costos/{code}`: `valor`, `abonos/{id}`, `gastos/{id}` con `monto, cat, fecha, nota, autor`): reparto fijo `REPARTO` = 60 % materiales y gastos, 20 % mano de obra, 20 % ganancia. Categorías de gasto en `CATS` (madera, materiales, transporte, mano, otros; solo `mano` cuenta como mano de obra). Ganancia real = valor − gastos.
+
 ## 11. Roadmap
 
 1. **Portal de constructores**: acceso a los proyectos en curso, fotos y novedades con aprobación del admin. Ver `docs/plan-portal-constructores.md`.
