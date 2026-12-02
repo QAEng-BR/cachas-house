@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#3D3935">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Cachas Taller">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="img/icon-180.png">
@@ -42,7 +42,7 @@
     .muted { color: var(--muted); }
 
     /* ── Login ── */
-    .login { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 2rem 1.4rem calc(2rem + env(safe-area-inset-bottom)); background: var(--dark); color: var(--cream); }
+    .login { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: max(2rem, calc(env(safe-area-inset-top) + 1.2rem)) 1.4rem calc(2rem + env(safe-area-inset-bottom)); background: var(--dark); color: var(--cream); }
     .login-box { width: 100%; max-width: 400px; margin: 0 auto; }
     .login img { height: 44px; margin-bottom: 2.2rem; }
     .login h1 { font-size: 2rem; font-weight: 800; line-height: 1.1; color: var(--cream); }
@@ -193,7 +193,7 @@
     /* ── Hoja inferior (formularios) ── */
     .sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(46,43,40,.5); opacity: 0; pointer-events: none; transition: opacity .25s; }
     .sheet-bg.open { opacity: 1; pointer-events: auto; }
-    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 92vh; overflow-y: auto; background: var(--bg); border-radius: 24px 24px 0 0; padding: .6rem 1.1rem calc(1.3rem + env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform .3s cubic-bezier(.2,.8,.2,1); max-width: 640px; margin: 0 auto; }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 88vh; max-height: calc(100svh - env(safe-area-inset-top) - 1.5rem); overflow-y: auto; background: var(--bg); border-radius: 24px 24px 0 0; padding: .6rem 1.1rem calc(1.3rem + env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform .3s cubic-bezier(.2,.8,.2,1); max-width: 640px; margin: 0 auto; }
     .sheet.open { transform: none; }
     .grab { width: 44px; height: 5px; border-radius: 99px; background: var(--faint); margin: 0 auto .9rem; }
     .sheet h3 { font-size: 1.2rem; font-weight: 800; color: var(--dark); }
@@ -358,6 +358,14 @@
     .update button { background: var(--accent); color: var(--dark); font-weight: 700; border-radius: 11px; padding: .5rem .9rem; }
     .ver { text-align: center; margin-top: 1.2rem !important; font-size: .72rem; color: rgba(235,231,223,.35) !important; }
 
+    /* avisos de comentarios */
+    .tabbar button { position: relative; }
+    .tab-badge { position: absolute; top: 8px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: #C0392B; color: white; font-size: .68rem; font-weight: 800; line-height: 18px; text-align: center; }
+    .tab-badge[hidden] { display: none; }
+    .pcard-note b.nuevo { display: inline-block; background: #C0392B; color: white; font-size: .7rem; border-radius: 99px; padding: 0 .45rem; margin-right: .2rem; }
+    .avisos { display: block; width: 100%; margin-top: .75rem; min-height: 46px; border-radius: 14px; background: white; border: 2px dashed var(--accent); color: var(--accentdk); font-weight: 700; font-size: .9rem; }
+    .btn-wa { background: #25D366; color: #0b3d1f; margin-top: .6rem; text-decoration: none; }
+
     .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 66px); transform: translate(-50%, -12px); z-index: 60; background: var(--dark2); color: var(--cream); padding: .7rem 1.1rem; border-radius: 14px; font-size: .9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100% - 2rem); text-align: center; }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     .loading { text-align: center; color: var(--muted); padding: 3rem 0; }
@@ -407,6 +415,7 @@
         <button type="button" data-f="entregados">Entregados</button>
       </div>
       <input class="search" id="p-search" type="search" placeholder="Buscar proyecto">
+      <div id="p-avisos"></div>
       <div id="p-metrics"></div>
       <div id="p-list"><div class="loading">Cargando…</div></div>
       <button class="fab hidden" id="p-add" type="button"><span>+</span> Nuevo proyecto</button>
@@ -438,6 +447,7 @@
         <textarea class="cbox" id="d-cmt-input" maxlength="1000" placeholder="¿Cómo va el armado? Novedades, faltantes, problemas…"></textarea>
         <button class="btn btn-dark" type="submit" style="margin-top:.5rem">Publicar comentario</button>
       </form>
+      <div id="d-cmt-wa"></div>
       <div id="d-cmts"></div>
     </section>
 

@@ -43,7 +43,7 @@
 
   let me = null;                     // { uid, name, username, role }
   let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {};
-  let loaded = { projects: false, inventario: false, movs: false, costos: false };
+  let loaded = { projects: false, avance: false, comentarios: false, inventario: false, movs: false, costos: false };
   let offs = [];
   let tab = 'proyectos', current = null;
   let pFilter = 'activos', hFilter = 'todos', cFilter = 'activos', cView = 'proyectos', gCat = '';
@@ -63,6 +63,9 @@
   const cuando = ts => dia(ts) + ' · ' + hora(ts);
   const stageOf = p => Math.max(0, Math.min(STAGES.length - 1, parseInt(p && p.status, 10) || 0));
   const projName = code => (projects[code] && projects[code].project) || code;
+  /* El taller solo muestra los proyectos creados en la app (los que tienen taller/avance).
+     Los proyectos viejos de cachas-projects siguen existiendo para el seguimiento del cliente. */
+  const delTaller = () => Object.entries(projects).filter(([c]) => avance[c]);
   const pesos = n => (n < 0 ? '−' : '') + '$' + Math.round(Math.abs(n || 0)).toLocaleString('es-CO');
   const soloNum = s => parseInt(String(s || '').replace(/[^0-9]/g, ''), 10) || 0;
   const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
@@ -160,9 +163,10 @@
     $('tab-costos').classList.toggle('hidden', !isJefe());
     document.querySelector('.tabbar').classList.toggle('four', isJefe());
     $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
+    cargarVisto(); avisadoHasta = Date.now();
     listen(db.ref('cachas-projects'), v => { projects = v || {}; loaded.projects = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
-    listen(db.ref('taller/avance'), v => { avance = v || {}; renderProjects(); if (current) renderDetail(); });
-    listen(db.ref('taller/comentarios'), v => { comentarios = v || {}; renderProjects(); if (current) renderDetail(); });
+    listen(db.ref('taller/avance'), v => { avance = v || {}; loaded.avance = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
+    listen(db.ref('taller/comentarios'), v => { comentarios = v || {}; avisarComentarios(); loaded.comentarios = true; renderProjects(); if (current) renderDetail(); });
     listen(db.ref('taller/inventario'), v => { inventario = v || {}; loaded.inventario = true; renderInv(); });
     listen(db.ref('taller/movimientos').orderByChild('createdAt').limitToLast(300), v => { movs = v || {}; loaded.movs = true; renderHist(); });
     /* aviso de conexión: sin señal se puede seguir registrando y se envía al volver */
@@ -198,7 +202,7 @@
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     $('top-title').textContent = current ? projName(current) : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
-    if (current) renderDetail();
+    if (current) renderDetail(); else if (tab === 'proyectos') renderProjects();
     window.scrollTo(0, 0);
   }
 
@@ -228,7 +232,7 @@
 
   /* métricas: Nico vs equipo vs real en proyectos con armado terminado */
   function renderMetrics() {
-    const done = Object.keys(projects).map(c => tiempos(c)).filter(t => t.st === 'hecho');
+    const done = delTaller().map(([c]) => tiempos(c)).filter(t => t.st === 'hecho');
     const el = $('p-metrics');
     if (!done.length) { el.innerHTML = ''; return; }
     const avg = arr => arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : 0;
@@ -247,10 +251,10 @@
   }
 
   function renderProjects() {
-    if (!loaded.projects) return;
-    renderMetrics();
+    if (!loaded.projects || !loaded.avance) return;
+    renderMetrics(); renderAvisosCard(); renderBadge();
     const q = norm($('p-search').value);
-    const list = Object.entries(projects)
+    const list = delTaller()
       .filter(([, p]) => pFilter === 'activos' ? stageOf(p) < 6 : stageOf(p) >= 6)
       .filter(([c, p]) => !q || norm([c, p.project, p.client].join(' ')).includes(q))
       .sort((a, b) => String(b[1].updatedAt || '').localeCompare(String(a[1].updatedAt || '')));
@@ -272,7 +276,7 @@
         <div class="prog">${a.total
           ? `<div class="bar"><i style="width:${pct(a.hechos || 0, a.total)}%"></i></div><span>${a.hechos || 0} de ${a.total} módulos</span>`
           : '<span>Sin número de módulos</span>'}</div>
-        ${last ? `<div class="pcard-note">💬 ${esc(last[1].text)}</div>` : ''}
+        ${last ? `<div class="pcard-note">${nuevos(code) ? `<b class="nuevo">${plural(nuevos(code), 'nuevo', 'nuevos')}</b> ` : '💬 '}${esc(last[1].authorName ? last[1].authorName.split(' ')[0] + ': ' : '')}${esc(last[1].text)}</div>` : ''}
       </button>`;
     }).join('');
   }
@@ -336,6 +340,9 @@
     $('d-time').innerHTML = html;
 
     const cm = cmtsOf(current);
+    marcarVisto(current);
+    $('d-cmt-wa').innerHTML = ultimoComentario && ultimoComentario.code === current
+      ? `<a class="btn btn-wa" href="${esc(waEquipo(ultimoComentario))}" target="_blank" rel="noopener" id="d-cmt-wa-btn">Avisar al grupo por WhatsApp</a>` : '';
     $('d-cmt-count').textContent = cm.length ? plural(cm.length, 'comentario', 'comentarios') : '';
     $('d-cmts').innerHTML = cm.length ? cm.map(([, c]) => `
       <div class="cmt"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
@@ -402,8 +409,64 @@
   $('d-cmt-form').addEventListener('submit', e => {
     e.preventDefault();
     const text = $('d-cmt-input').value.trim(); if (!text || !current) return;
-    db.ref('taller/comentarios/' + current).push({ text: text.slice(0, 1000), authorUid: me.uid, authorName: quien(), createdAt: TS })
-      .then(() => { $('d-cmt-input').value = ''; toast('Comentario publicado'); }).catch(fail);
+    const code = current;
+    db.ref('taller/comentarios/' + code).push({ text: text.slice(0, 1000), authorUid: me.uid, authorName: quien(), createdAt: TS })
+      .then(() => { $('d-cmt-input').value = ''; ultimoComentario = { code, text }; renderDetail(); toast('Comentario publicado: el equipo lo verá en la app'); }).catch(fail);
+  });
+  $('d-cmt-wa').addEventListener('click', e => { if (e.target.closest('#d-cmt-wa-btn')) setTimeout(() => { ultimoComentario = null; renderDetail(); }, 500); });
+
+  /* ─── AVISOS DE COMENTARIOS ───
+     · Contador de comentarios nuevos (de otras personas) en la pestaña Proyectos y en cada tarjeta.
+       Lo leído se guarda en este celular.
+     · Con la app abierta o en segundo plano: aviso dentro de la app y, si se dio permiso, notificación del celular.
+     · Con la app cerrada no llegan avisos (eso requiere el plan de pago de Firebase); se ven al abrirla.
+     · Después de comentar, botón para avisar al grupo por WhatsApp. */
+  let visto = null, ultimoComentario = null, avisadoHasta = Date.now();
+  const lsKey = () => 'cachas-taller:visto:' + me.uid;
+  function cargarVisto() {
+    try { visto = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { visto = null; }
+    if (!visto || typeof visto !== 'object') { visto = { _desde: Date.now() }; guardarVisto(); }
+  }
+  function guardarVisto() { try { localStorage.setItem(lsKey(), JSON.stringify(visto)); } catch (e) { /* sin almacenamiento */ } }
+  const desde = code => (visto && (visto[code] || visto._desde)) || Date.now();
+  const nuevos = code => !visto ? 0 : Object.values(comentarios[code] || {}).filter(c => c.authorUid !== me.uid && (c.createdAt || 0) > desde(code)).length;
+  function marcarVisto(code) {
+    if (!visto || !loaded.comentarios || $('t-proyecto').classList.contains('hidden')) return;
+    const ult = Math.max(0, ...Object.values(comentarios[code] || {}).map(c => c.createdAt || 0));
+    if (ult > desde(code)) { visto[code] = ult; guardarVisto(); renderBadge(); }
+  }
+  function renderBadge() {
+    const n = delTaller().reduce((s, [c]) => s + nuevos(c), 0);
+    const b = document.querySelector('[data-tab="proyectos"]');
+    let dot = b.querySelector('.tab-badge');
+    if (!dot) { dot = document.createElement('span'); dot.className = 'tab-badge'; b.appendChild(dot); }
+    dot.textContent = n > 9 ? '9+' : n; dot.hidden = !n;
+  }
+  function avisarComentarios() {
+    if (!me) return;
+    const nuevosAhora = [];
+    Object.entries(comentarios).forEach(([code, m]) => Object.values(m || {}).forEach(c => {
+      if (c.authorUid !== me.uid && (c.createdAt || 0) > avisadoHasta && avance[code]) nuevosAhora.push({ code, ...c });
+    }));
+    if (!nuevosAhora.length) return;
+    avisadoHasta = Math.max(avisadoHasta, ...nuevosAhora.map(c => c.createdAt || 0));
+    const c = nuevosAhora.sort((a, b) => b.createdAt - a.createdAt)[0];
+    const titulo = '💬 ' + String(c.authorName || 'Equipo').split(' ')[0] + ' · ' + projName(c.code);
+    if (!(current === c.code && document.visibilityState === 'visible')) toast(titulo + ': ' + c.text.slice(0, 80));
+    if (document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+      navigator.serviceWorker.ready.then(reg => reg.showNotification(titulo, { body: c.text.slice(0, 140), tag: 'cmt-' + c.code, icon: 'img/icon-192.png', badge: 'img/icon-192.png', data: { url: './#p-' + c.code } })).catch(() => {});
+    }
+  }
+  const waEquipo = c => 'https://wa.me/?text=' + encodeURIComponent('💬 ' + projName(c.code) + '\n' + String(quien()).split(' ')[0] + ': ' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
+  function renderAvisosCard() {
+    const el = $('p-avisos'); if (!el) return;
+    const puede = 'Notification' in window && 'serviceWorker' in navigator && Notification.permission === 'default';
+    el.innerHTML = puede ? '<button class="avisos" type="button" id="avisos-on">🔔 Activar avisos de comentarios en este celular</button>' : '';
+  }
+  $('p-avisos').addEventListener('click', async e => {
+    if (!e.target.closest('#avisos-on')) return;
+    try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Listo: te avisaremos de comentarios nuevos.' : 'No se activaron los avisos.'); } catch (err) { /* no soportado */ }
+    renderAvisosCard();
   });
 
   /* ─── NUEVO / EDITAR PROYECTO (jefes) ─── */
@@ -497,9 +560,9 @@
   }
 
   function renderCostos() {
-    if (!isJefe() || !loaded.costos || !loaded.projects) return;
+    if (!isJefe() || !loaded.costos || !loaded.projects || !loaded.avance) return;
     $('c-reparto').textContent = `Reparto esperado del valor cobrado: ${REPARTO.materiales * 100}% materiales y gastos · ${REPARTO.mano * 100}% mano de obra · ${REPARTO.ganancia * 100}% ganancia.`;
-    const list = Object.entries(projects).filter(([, p]) => enFiltro(p))
+    const list = delTaller().filter(([, p]) => enFiltro(p))
       .map(([code, p]) => ({ code, p, k: cuentas(code) }))
       .sort((a, b) => (b.k.tiene - a.k.tiene) || (b.k.pendiente - a.k.pendiente) || String(a.p.project).localeCompare(String(b.p.project)));
     const t = list.reduce((s, x) => { ['valor', 'recaudado', 'pendiente', 'gastado', 'ganReal', 'ganEsperada'].forEach(k => { s[k] += x.k[k]; }); return s; },
@@ -650,7 +713,7 @@
   });
 
   function fillProjSelects() {
-    const all = Object.entries(projects).sort((a, b) => ((stageOf(a[1]) >= 6) - (stageOf(b[1]) >= 6)) || String(a[1].project).localeCompare(String(b[1].project)));
+    const all = delTaller().sort((a, b) => ((stageOf(a[1]) >= 6) - (stageOf(b[1]) >= 6)) || String(a[1].project).localeCompare(String(b[1].project)));
     const act = all.filter(([, p]) => stageOf(p) < 6);
     $('m-proj').innerHTML = '<option value="">— Ninguno —</option>' + act.map(([c, p]) => `<option value="${esc(c)}">${esc(p.project || c)}</option>`).join('');
     $('ga-proj').innerHTML = '<option value="">Elige el proyecto…</option>' + all.map(([c, p]) => `<option value="${esc(c)}">${esc(p.project || c)}${stageOf(p) >= 6 ? ' (entregado)' : ''}</option>`).join('');
