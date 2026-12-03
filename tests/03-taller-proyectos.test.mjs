@@ -91,6 +91,9 @@ describe('Taller · proyectos', () => {
   });
 });
 
+/* quién terminó cada módulo se guarda en taller/modulos/term_{code} (nodo ya permitido por las reglas publicadas) */
+const terminados = async (page, code) => Object.values((await db(page, 'taller/modulos/term_' + code)) || {}).map(t => ({ n: t.order, nombres: t.name, por: t.updatedBy, done: t.done }));
+
 describe('Taller · quién terminó cada módulo', () => {
   const chips = page => page.$$eval('#q-list .q-chip', e => e.map(x => [x.textContent.replace('✓ ', '').trim(), x.classList.contains('on')]));
 
@@ -110,8 +113,8 @@ describe('Taller · quién terminó cada módulo', () => {
     await page.click('#q-list [data-q="Tomás"]'); await espera(page);
     await page.click('#q-save'); await espera(page, 400);
     assert.equal(await db(page, 'taller/avance/KTR-482/hechos'), 6);
-    const [t] = Object.values(await db(page, 'taller/avance/KTR-482/terminados'));
-    assert.deepEqual([t.n, t.nombres, t.por], [6, 'Tomás y Wilmer', 'Wilmer']);
+    const [t] = await terminados(page, 'KTR-482');
+    assert.deepEqual([t.n, t.nombres, t.por, t.done], [6, 'Tomás y Wilmer', 'Wilmer', true]);
     assert.match(await texto(page, '.term'), /Quién terminó cada módulo\s*6 Tomás y Wilmer\s*\d+ de \w+ · [^·]+$/);
     assert.deepEqual(errores, []);
     await ctx.close();
@@ -130,7 +133,7 @@ describe('Taller · quién terminó cada módulo', () => {
     await page.fill('#q-otro', '  Jhon   Pérez ');
     await page.click('#q-list [data-q="Nicolás"]');
     await page.click('#q-save'); await espera(page, 400);
-    const [t] = Object.values(await db(page, 'taller/avance/KTR-482/terminados'));
+    const [t] = await terminados(page, 'KTR-482');
     assert.deepEqual([t.nombres, t.por], ['Nicolás y Jhon Pérez', 'Ale']);
     assert.match(await texto(page, '.term-row'), /Nicolás y Jhon Pérez.* · registró Ale$/);
     await ctx.close();
@@ -141,11 +144,11 @@ describe('Taller · quién terminó cada módulo', () => {
     await entrar(page, 'tomas');
     await page.click('[data-code="KTR-482"]'); await espera(page);
     for (let i = 0; i < 2; i++) { await page.click('#av-plus'); await espera(page, 250); await page.click('#q-save'); await espera(page, 300); }
-    assert.deepEqual(Object.values(await db(page, 'taller/avance/KTR-482/terminados')).map(t => t.n).sort(), [6, 7]);
+    assert.deepEqual((await terminados(page, 'KTR-482')).map(t => t.n).sort(), [6, 7]);
     assert.deepEqual(await page.$$eval('.term-n', e => e.map(x => x.textContent)), ['7', '6']);
     assert.doesNotMatch(await texto(page, '.term'), /registró/, 'Tomás se marcó a sí mismo');
     await page.click('#av-minus'); await espera(page, 400);
-    assert.deepEqual(Object.values(await db(page, 'taller/avance/KTR-482/terminados')).map(t => t.n), [6]);
+    assert.deepEqual((await terminados(page, 'KTR-482')).map(t => t.n), [6]);
     assert.deepEqual(await page.$$eval('.term-n', e => e.map(x => x.textContent)), ['6']);
     await ctx.close();
   });
@@ -175,10 +178,11 @@ describe('Taller · editar y eliminar proyectos', () => {
     await c.ctx.close();
   });
 
-  it('eliminar borra el proyecto, su avance, comentarios, costos y WhatsApp (el historial del inventario queda)', async () => {
+  it('eliminar quita el proyecto del taller y borra avance, comentarios, costos, WhatsApp y marcas (el historial queda)', async () => {
     const s = conProyectos();
     s['taller-costos'] = { 'KTR-482': { valor: 5000000, abonos: { a1: { monto: 3000000, fecha: Date.now() } }, gastos: { g1: { monto: 1000000, cat: 'madera', fecha: Date.now() } } } };
     s.taller.movimientos = { m1: { itemId: 'x', tipo: 'salida', delta: -2, cantidad: 3, desc: 'Blanco RH', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: Date.now() } };
+    s.taller.modulos = { 'term_KTR-482': { t1: { name: 'Wilmer', done: true, order: 5 } }, 'ok_KTR-482': { c1: { name: 'Ale', done: true } } };
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
     const dialogos = [];
     page.removeAllListeners('dialog');
@@ -193,8 +197,9 @@ describe('Taller · editar y eliminar proyectos', () => {
     assert.ok(await db(page, 'cachas-projects/KTR-482'));
     // 2º: aceptar elimina todo
     await page.click('#np-del'); await espera(page, 400);
-    for (const r of ['cachas-projects/KTR-482', 'taller/avance/KTR-482', 'taller/comentarios/KTR-482', 'taller-costos/KTR-482', 'cachas-private/KTR-482'])
+    for (const r of ['taller/avance/KTR-482', 'taller/comentarios/KTR-482', 'taller-costos/KTR-482', 'cachas-private/KTR-482', 'taller/modulos/term_KTR-482', 'taller/modulos/ok_KTR-482'])
       assert.equal(await db(page, r), null, r);
+    assert.ok(await db(page, 'cachas-projects/KTR-482'), 'el seguimiento del cliente solo lo borra un admin (reglas publicadas)');
     assert.ok(await db(page, 'taller/movimientos/m1'), 'el historial del inventario se conserva');
     assert.equal(await page.evaluate(() => location.hash), '#proyectos');
     assert.match(await texto(page, '#toast'), /Proyecto eliminado/);
@@ -204,11 +209,23 @@ describe('Taller · editar y eliminar proyectos', () => {
     await ctx.close();
   });
 
+  it('un admin con Google borra también el seguimiento del cliente', async () => {
+    const google = { uid: 'g-admin', email: 'brahianrinconsanchez01@gmail.com', emailVerified: true, displayName: 'Brahian' };
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos(), google });
+    await page.click('#login-google'); await espera(page, 500);
+    await page.click('[data-code="MNB-215"]'); await espera(page);
+    await page.click('#p-edit'); await espera(page, 300);
+    await page.click('#np-del'); await espera(page, 400);
+    assert.equal(await db(page, 'cachas-projects/MNB-215'), null);
+    assert.equal(await db(page, 'taller/avance/MNB-215'), null);
+    await ctx.close();
+  });
+
   it('si otro jefe lo elimina mientras lo ves, avisa que ya no existe', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'tomas');
     await page.click('[data-code="MNB-215"]'); await espera(page);
-    await page.evaluate(() => { window.__mockDB.set('cachas-projects/MNB-215', null); window.__mockDB.set('taller/avance/MNB-215', null); });
+    await page.evaluate(() => window.__mockDB.set('taller/avance/MNB-215', null));
     await espera(page, 300);
     assert.equal(await texto(page, '#d-name'), 'Este proyecto ya no existe');
     await ctx.close();

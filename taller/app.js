@@ -41,7 +41,12 @@
   const CATS = { madera: 'Madera', materiales: 'Materiales y herrajes', transporte: 'Transporte', mano: 'Mano de obra', otros: 'Otros' };
 
   let me = null;                     // { uid, name, username, role }
-  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {};
+  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {}, marcas = {};
+  /* marcas = taller/modulos (nodo de la primera versión, ya permitido en las reglas publicadas; se reusa para no tocar Firebase):
+     · term_{code}/{id} = quién terminó cada módulo: { name: nombres, done: true, order: número de módulo, updatedBy: quién registró, updatedAt }
+     · ok_{code}/{idComentario} = comentario solucionado: { name: quién, done: true, updatedBy: quién, updatedAt } */
+  const terminadosDe = code => Object.entries(marcas['term_' + code] || {}).map(([id, t]) => ({ id, n: t.order || 0, nombres: t.name || '', por: t.updatedBy || '', fecha: t.updatedAt || 0 }));
+  const resueltoDe = (code, id) => { const x = (marcas['ok_' + code] || {})[id]; return x ? { por: x.updatedBy || x.name || '', at: x.updatedAt || 0 } : null; };
   let loaded = { projects: false, avance: false, comentarios: false, inventario: false, movs: false, costos: false };
   let offs = [];
   let tab = 'proyectos', current = null, editEq = false;   // editEq: editando el estimado del equipo
@@ -173,6 +178,7 @@
     const hc = con.on('value', s => { clearTimeout(conTimer); if (s.val()) $('offline').hidden = true; else conTimer = setTimeout(() => { $('offline').hidden = false; }, 2500); });
     offs.push(() => con.off('value', hc));
     listen(db.ref('config'), v => { config = v || {}; });
+    listen(db.ref('taller/modulos'), v => { marcas = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     route();
@@ -293,7 +299,7 @@
   $('d-stage-sel').innerHTML = STAGES.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s)}</option>`).join('');
   function renderDetail() {
     const p = projects[current];
-    if (!p) { $('d-name').textContent = loaded.projects ? 'Este proyecto ya no existe' : 'Cargando proyecto…'; $('d-meta').textContent = current; ['d-avance', 'd-time', 'd-cmts', 'd-steps', 'd-stage'].forEach(id => { $(id).innerHTML = ''; }); return; }
+    if (!p || (loaded.avance && !avance[current])) { $('d-name').textContent = loaded.projects && loaded.avance ? 'Este proyecto ya no existe' : 'Cargando proyecto…'; $('d-meta').textContent = current; ['d-avance', 'd-time', 'd-cmts', 'd-steps', 'd-stage'].forEach(id => { $(id).innerHTML = ''; }); return; }
     const st = stageOf(p);
     $('top-title').textContent = p.project || current;
     $('d-name').textContent = p.project || 'Proyecto';
@@ -318,7 +324,7 @@
         <div class="av-btns">
           <button class="av-minus" type="button" id="av-minus" aria-label="Quitar un módulo hecho" ${hechos ? '' : 'disabled'}>−</button>
           <button class="btn" type="button" id="av-plus" ${faltan ? '' : 'disabled'}>+ Terminamos un módulo</button>
-        </div>${addBtn}${terminadosHtml(a)}`;
+        </div>${addBtn}${terminadosHtml(current, a)}`;
 
     /* tiempos */
     const t = tiempos(current), jefe = isJefe();
@@ -355,13 +361,13 @@
     $('d-cmt-wa').innerHTML = ultimoComentario && ultimoComentario.code === current
       ? `<div class="wa-row">${!isJefe() && jefeTel ? `<a class="btn btn-wa" href="${esc(waJefe(ultimoComentario, jefeTel))}" target="_blank" rel="noopener" data-wa-cmt>Avisar a ${esc(jefeNom)} por WhatsApp</a>` : ''}
           <a class="btn btn-wa" href="${esc(waEquipo(ultimoComentario))}" target="_blank" rel="noopener" data-wa-cmt id="d-cmt-wa-btn">Avisar al grupo por WhatsApp</a></div>` : '';
-    const pend = cm.filter(([, c]) => !c.resuelto).length;
+    const pend = cm.filter(([id]) => !resueltoDe(current, id)).length;
     $('d-cmt-count').textContent = cm.length ? plural(cm.length, 'comentario', 'comentarios') + (pend ? ' · ' + plural(pend, 'pendiente', 'pendientes') : ' · todo ok') : '';
-    $('d-cmts').innerHTML = cm.length ? cm.map(([id, c]) => `
-      <div class="cmt ${c.resuelto ? 'resuelto' : ''}"><div class="cmt-top"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
-        <button class="cmt-ok ${c.resuelto ? 'on' : ''}" type="button" data-ok="${esc(id)}" aria-label="${c.resuelto ? 'Marcar como pendiente' : 'Marcar como solucionado'}">${c.resuelto ? '✓ Ok' : 'Ok'}</button></div>
+    $('d-cmts').innerHTML = cm.length ? cm.map(([id, c]) => ({ id, c, ok: resueltoDe(current, id) })).map(({ id, c, ok }) => `
+      <div class="cmt ${ok ? 'resuelto' : ''}"><div class="cmt-top"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
+        <button class="cmt-ok ${ok ? 'on' : ''}" type="button" data-ok="${esc(id)}" aria-label="${ok ? 'Marcar como pendiente' : 'Marcar como solucionado'}">${ok ? '✓ Ok' : 'Ok'}</button></div>
       <div class="cmt-text">${esc(c.text)}</div>
-      ${c.resuelto ? `<div class="cmt-res">✓ Solucionado por ${esc(String(c.resuelto.por || '').split(' ')[0])} · ${esc(cuando(c.resuelto.at))}</div>` : ''}</div>`).join('')
+      ${ok ? `<div class="cmt-res">✓ Solucionado por ${esc(String(ok.por).split(' ')[0])} · ${esc(cuando(ok.at))}</div>` : ''}</div>`).join('')
       : '<div class="empty" style="padding:1.2rem">Sin comentarios todavía.</div>';
   }
 
@@ -414,19 +420,19 @@
     });
     if (r.committed) {
       const v = r.snapshot.val() || {};
-      const tref = db.ref('taller/avance/' + current + '/terminados');
+      const tref = db.ref('taller/modulos/term_' + current);
       if (delta > 0 && gente && gente.length) {
-        await tref.push({ n: v.hechos, nombres: nombresTxt(gente).slice(0, 200), por: quien().slice(0, 60), fecha: TS });
+        await tref.push({ name: nombresTxt(gente).slice(0, 80), done: true, order: v.hechos, updatedBy: quien().slice(0, 60), updatedAt: TS });
       } else if (delta < 0) {   // quitar un módulo borra el registro de quién lo terminó
         const up = {};
-        Object.entries(v.terminados || {}).forEach(([id, t]) => { if ((t.n || 0) > v.hechos) up[id] = null; });
+        terminadosDe(current).forEach(t => { if (t.n > v.hechos) up[t.id] = null; });
         if (Object.keys(up).length) await tref.update(up);
       }
       toast(delta > 0 ? (v.hechos === v.total ? '¡Todos los módulos listos!' : 'Módulo marcado · van ' + v.hechos + ' de ' + v.total) : 'Se quitó un módulo · van ' + v.hechos);
     }
   }
-  function terminadosHtml(a) {
-    const l = Object.values(a.terminados || {}).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (y.n || 0) - (x.n || 0) || (y.fecha || 0) - (x.fecha || 0));
+  function terminadosHtml(code, a) {
+    const l = terminadosDe(code).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (y.n || 0) - (x.n || 0) || (y.fecha || 0) - (x.fecha || 0));
     if (!l.length) return '';
     return `<div class="term"><h5>Quién terminó cada módulo</h5>${l.map(t => `<div class="term-row"><span class="term-n">${t.n}</span>
       <div><b>${esc(t.nombres || '')}</b><small>${esc(dia(t.fecha || Date.now()))} · ${esc(hora(t.fecha || Date.now()))}${t.por && !norm(t.nombres).includes(norm(String(t.por).split(' ')[0])) ? ' · registró ' + esc(String(t.por).split(' ')[0]) : ''}</small></div></div>`).join('')}</div>`;
@@ -524,9 +530,9 @@
   $('d-cmts').addEventListener('click', e => {
     const b = e.target.closest('[data-ok]'); if (!b || !current) return;
     const id = b.dataset.ok, c = (comentarios[current] || {})[id]; if (!c) return;
-    const ref = db.ref('taller/comentarios/' + current + '/' + id + '/resuelto');
-    if (c.resuelto) { if (confirm('¿Marcar este comentario como pendiente otra vez?')) ref.remove().catch(fail); return; }
-    ref.set({ por: quien().slice(0, 60), uid: me.uid, at: TS }).then(() => toast('Comentario marcado como solucionado ✓')).catch(fail);
+    const ref = db.ref('taller/modulos/ok_' + current + '/' + id);
+    if (resueltoDe(current, id)) { if (confirm('¿Marcar este comentario como pendiente otra vez?')) ref.remove().catch(fail); return; }
+    ref.set({ name: quien().slice(0, 80), done: true, updatedBy: quien().slice(0, 60), updatedAt: TS }).then(() => toast('Comentario marcado como solucionado ✓')).catch(fail);
   });
   $('d-cmt-wa').addEventListener('click', e => { if (e.target.closest('[data-wa-cmt]')) setTimeout(() => { ultimoComentario = null; renderDetail(); }, 500); });
 
@@ -612,16 +618,20 @@
     openSheet('s-proj');
     editCode = code || null;
   }
-  /* eliminar un proyecto del taller (jefes): borra seguimiento, módulos, tiempos, comentarios, costos y WhatsApp.
-     El historial del inventario se conserva. Las reglas solo dejan borrar proyectos creados en el taller. */
+  /* eliminar un proyecto del taller (jefes): borra módulos, tiempos, comentarios, costos, WhatsApp y marcas.
+     El proyecto sale del taller (solo se ven los que tienen taller/avance). Con las reglas publicadas, el registro de
+     seguimiento del cliente (cachas-projects) solo lo puede borrar un admin con Google; si es admin, se borra también.
+     El historial del inventario se conserva. */
   $('np-del').addEventListener('click', async () => {
     const code = editCode; if (!code || !isJefe()) return;
     const p = projects[code] || {}, c = costos[code] || {};
     const nAb = Object.keys(c.abonos || {}).length, nGa = Object.keys(c.gastos || {}).length;
     const dinero = nAb || nGa ? `\n\nTambién se borran ${plural(nAb, 'abono', 'abonos')} y ${plural(nGa, 'gasto', 'gastos')} de Costos.` : '';
-    if (!confirm(`¿Eliminar "${p.project || code}" (${code})?\n\nSe borran sus módulos, tiempos, comentarios y el seguimiento del cliente.${dinero}\n\nNo se puede deshacer.`)) return;
+    if (!confirm(`¿Eliminar "${p.project || code}" (${code})?\n\nSe borran sus módulos, tiempos y comentarios.${dinero}\n\nNo se puede deshacer.`)) return;
     const up = {};
-    ['cachas-projects/', 'taller/avance/', 'taller/comentarios/', 'cachas-private/', 'taller-costos/'].forEach(r => { up[r + code] = null; });
+    ['taller/avance/', 'taller/comentarios/', 'taller-costos/', 'taller/modulos/term_', 'taller/modulos/ok_'].forEach(r => { up[r + code] = null; });
+    if ((privados[code] || {}).phone) up['cachas-private/' + code + '/phone'] = null;
+    if (me.role === 'admin') up['cachas-projects/' + code] = null;
     $('np-del').disabled = true;
     try {
       await db.ref().update(up);
@@ -629,7 +639,7 @@
       location.hash = 'proyectos';
       toast('Proyecto eliminado');
     } catch (err) {
-      $('np-err').textContent = err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para eliminar. Revisa que las reglas de Firebase estén publicadas.' : 'No se pudo eliminar. Revisa tu conexión.';
+      $('np-err').textContent = err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para eliminar. Revisa que tu usuario esté como ★ jefe.' : 'No se pudo eliminar. Revisa tu conexión.';
     } finally { $('np-del').disabled = false; }
   });
   $('p-add').addEventListener('click', () => openProj(null));
@@ -920,7 +930,7 @@
     L.push('');
     L.push(filaCSV(['MÓDULOS TERMINADOS']));
     L.push(filaCSV(['Módulo', 'Quién lo terminó', 'Fecha', 'Registró']));
-    Object.values(a.terminados || {}).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (x.n || 0) - (y.n || 0)).forEach(t => L.push(filaCSV([t.n, t.nombres || '', fechaCSV(t.fecha), t.por || ''])));
+    terminadosDe(code).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (x.n || 0) - (y.n || 0)).forEach(t => L.push(filaCSV([t.n, t.nombres || '', fechaCSV(t.fecha), t.por || ''])));
     L.push('');
     L.push(filaCSV(['ABONOS DEL CLIENTE']));
     L.push(filaCSV(['Fecha', 'Monto', 'Nota', 'Registró']));
@@ -936,8 +946,8 @@
     L.push('');
     L.push(filaCSV(['COMENTARIOS']));
     L.push(filaCSV(['Fecha', 'Autor', 'Comentario', 'Estado']));
-    Object.values(comentarios[code] || {}).sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)).forEach(x => L.push(filaCSV([fechaCSV(x.createdAt), x.authorName || '', x.text || '',
-      x.resuelto ? 'Solucionado por ' + (x.resuelto.por || '') + ' el ' + fechaCSV(x.resuelto.at) : 'Pendiente'])));
+    Object.entries(comentarios[code] || {}).sort(([, x], [, y]) => (x.createdAt || 0) - (y.createdAt || 0)).forEach(([id, x]) => { const ok = resueltoDe(code, id);
+      L.push(filaCSV([fechaCSV(x.createdAt), x.authorName || '', x.text || '', ok ? 'Solucionado por ' + ok.por + ' el ' + fechaCSV(ok.at) : 'Pendiente'])); });
 
     const slug = norm(p.project || 'proyecto').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     const nombreArchivo = 'cachas-taller_' + code + '_' + slug + '_' + hoyISO() + '.csv';

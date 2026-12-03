@@ -15,7 +15,9 @@ export function iniciarServidor() {
     let ruta = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
     if (ruta === '/__test__/mock-firebase.js') {
       res.setHeader('content-type', TIPOS['.js']);
-      return res.end(fs.readFileSync(path.join(AQUI, 'mock-firebase.js')));
+      // las reglas reales del repo (firebase/database.rules.json) van dentro del simulador: las escrituras se validan como en Firebase
+      const reglas = fs.readFileSync(path.join(RAIZ, 'firebase', 'database.rules.json'), 'utf8');
+      return res.end('window.__CH_RULES__ = ' + reglas + ';\n' + fs.readFileSync(path.join(AQUI, 'reglas.js'), 'utf8') + '\n' + fs.readFileSync(path.join(AQUI, 'mock-firebase.js'), 'utf8'));
     }
     if (ruta.endsWith('/')) ruta += 'index.html';
     const archivo = path.join(RAIZ, ruta);

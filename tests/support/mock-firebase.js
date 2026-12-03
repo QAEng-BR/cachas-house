@@ -4,7 +4,9 @@
    · Admin con Google: window.__CH_GOOGLE__ = { uid, email, emailVerified, displayName }.
    · Las pruebas leen y escriben la base con window.__mockDB.get(ruta) / .set(ruta, valor) / .push(ruta, valor)
      y simulan la señal con window.__mockDB.conectado(false | true).
-   No aplica las reglas de seguridad: esas se revisan aparte. */
+   · Aplica las reglas reales de firebase/database.rules.json (support/reglas.js): lo que Firebase rechazaría,
+     aquí también falla con PERMISSION_DENIED. Así las pruebas detectan si la app necesita cambiar las reglas.
+     window.__mockDB.* escribe directo (sin reglas), para preparar escenarios. */
 (function () {
   const TS = { '.sv': 'timestamp' };
   const clone = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -29,14 +31,33 @@
     for (const k of Object.keys(o)) { limpiar(o[k]); if (o[k] && typeof o[k] === 'object' && !Object.keys(o[k]).length) delete o[k]; }
     return o;
   }
-  function setAt(p, v) {
+  function aplicar(base, p, v) {   // pone v en la ruta p dentro de base (lo modifica)
     const ks = parts(p); v = resolve(v);
-    if (!ks.length) { data = v || {}; return; }
-    let o = data;
+    if (!ks.length) return v || {};
+    let o = base;
     for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null || typeof o[ks[i]] !== 'object') o[ks[i]] = {}; o = o[ks[i]]; }
     if (v === null || v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = v;
-    limpiar(data);
+    return limpiar(base);
   }
+  function setAt(p, v) { data = aplicar(data, p, v); }
+  /* escritura con reglas: cambios = { ruta: valor } (varias rutas = update atómico) */
+  const RULES = window.__CH_RULES__ && window.__CH_RULES__.rules, R = window.__CH_REGLAS__;
+  const denegado = (donde) => { const e = new Error('PERMISSION_DENIED: Permission denied (' + donde + ')'); e.code = 'PERMISSION_DENIED'; return e; };
+  const authDe = getAuth => { const u = getAuth && getAuth(); return u ? { uid: u.uid, token: { email: u.email || null, email_verified: !!u.emailVerified } } : null; };
+  window.__mockDB_rechazos = [];
+  function escribir(cambios, getAuth) {
+    let nuevo = clone(data) || {};
+    for (const p in cambios) nuevo = aplicar(nuevo, p, cambios[p]);
+    if (RULES && R) {
+      const auth = authDe(getAuth);
+      for (const p in cambios) {
+        const r = R.puedeEscribir(RULES, auth, data, nuevo, p);
+        if (r !== true) { window.__mockDB_rechazos.push(r); console.warn('[reglas] rechazado:', r); throw denegado(r); }
+      }
+    }
+    data = nuevo; fire();
+  }
+  function puedeLeer(path, getAuth) { return !(RULES && R) || path === '.info/connected' || R.puedeLeer(RULES, authDe(getAuth), data, path); }
   function snap(path, q) {
     let v = clone(getAt(path));
     if (q && v && typeof v === 'object') {
@@ -51,30 +72,35 @@
   const fire = () => setTimeout(() => listeners.slice().forEach(l => l.cb(snap(l.path, l.q))), 0);
   let pushN = 0;
   const pushKey = () => '-T' + Date.now().toString(36) + String(pushN++).padStart(4, '0');
-  function ref(path = '', q) {
+  const unir = (a, b) => (a ? a + '/' : '') + b;
+  function ref(path = '', q, getAuth) {
+    const leerONo = () => { if (!puedeLeer(path, getAuth)) throw denegado('read ' + path); };
     const r = {
       key: parts(path).pop() || null,
       toString: () => 'mock://' + path,
-      child: c => ref(path + '/' + c),
-      orderByChild: child => ref(path, { ...(q || {}), child }),
-      equalTo: val => ref(path, { ...(q || {}), equalTo: val }),
-      limitToLast: limit => ref(path, { ...(q || {}), limit }),
-      on(ev, cb) { const l = { path, q, cb }; listeners.push(l); setTimeout(() => cb(snap(path, q)), 20); return cb; },
+      child: c => ref(unir(path, c), undefined, getAuth),
+      orderByChild: child => ref(path, { ...(q || {}), child }, getAuth),
+      equalTo: val => ref(path, { ...(q || {}), equalTo: val }, getAuth),
+      limitToLast: limit => ref(path, { ...(q || {}), limit }, getAuth),
+      on(ev, cb, errCb) {
+        if (!puedeLeer(path, getAuth)) { setTimeout(() => errCb && errCb(denegado('read ' + path)), 20); return cb; }
+        const l = { path, q, cb }; listeners.push(l); setTimeout(() => cb(snap(path, q)), 20); return cb;
+      },
       off(ev, cb) { const i = listeners.findIndex(l => l.cb === cb); if (i >= 0) listeners.splice(i, 1); },
-      once: async () => snap(path, q),
-      get: async () => snap(path, q),
-      set: async v => { setAt(path, v); fire(); },
-      update: async o => { for (const k in o) setAt(path + '/' + k, o[k]); fire(); },
-      remove: async () => { setAt(path, null); fire(); },
+      once: async () => { leerONo(); return snap(path, q); },
+      get: async () => { leerONo(); return snap(path, q); },
+      set: async v => { escribir({ [path]: v }, getAuth); },
+      update: async o => { const c = {}; for (const k in o) c[unir(path, k)] = o[k]; escribir(c, getAuth); },
+      remove: async () => { escribir({ [path]: null }, getAuth); },
       push(v) {
-        const c = ref(path + '/' + pushKey());
+        const c = ref(unir(path, pushKey()), undefined, getAuth);
         if (v !== undefined) { const p = c.set(v); c.then = p.then.bind(p); c.catch = p.catch.bind(p); }
         return c;
       },
       async transaction(fn) {
         const nv = fn(clone(getAt(path)));
         if (nv === undefined) return { committed: false, snapshot: snap(path) };
-        setAt(path, nv); fire();
+        escribir({ [path]: nv }, getAuth);
         return { committed: true, snapshot: snap(path) };
       },
     };
@@ -117,7 +143,8 @@
   const apps = [];
   function initializeApp(cfg, name = '[DEFAULT]') {
     const ex = apps.find(a => a.name === name); if (ex) return ex;
-    const a = { name, options: cfg, _auth: crearAuth(), database: () => ({ ref }), auth() { return this._auth; } };
+    const a = { name, options: cfg, _auth: crearAuth(), auth() { return this._auth; } };
+    a.database = () => ({ ref: p => ref(p || '', undefined, () => a._auth.currentUser) });
     apps.push(a); return a;
   }
   const defApp = () => apps.find(a => a.name === '[DEFAULT]') || initializeApp({});
@@ -126,7 +153,7 @@
     apps,
     initializeApp,
     app: (n = '[DEFAULT]') => apps.find(a => a.name === n),
-    database: Object.assign(app => ({ ref }), { ServerValue: { TIMESTAMP: TS } }),
+    database: Object.assign(app => (app || defApp()).database(), { ServerValue: { TIMESTAMP: TS } }),
     auth: Object.assign(app => (app || defApp()).auth(), { GoogleAuthProvider, Auth: { Persistence: { NONE: 'none', LOCAL: 'local', SESSION: 'session' } } }),
   };
   window.__mockDB = {
@@ -134,6 +161,7 @@
     set: (p, v) => { setAt(p, v); fire(); },
     push: (p, v) => { const k = pushKey(); setAt(p + '/' + k, v); fire(); return k; },
     cuentas: () => clone(cuentas),
+    rechazos: () => window.__mockDB_rechazos.slice(),   // escrituras que las reglas habrían rechazado
     conectado: v => { conectado = !!v; fire(); },   // simula perder / recuperar la señal
   };
 })();

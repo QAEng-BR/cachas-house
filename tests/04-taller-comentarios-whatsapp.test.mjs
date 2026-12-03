@@ -88,17 +88,26 @@ describe('Taller · comentarios solucionados (Ok) y campo compacto', () => {
     await page.click('[data-code="KTR-482"]'); await espera(page);
     assert.equal(await texto(page, '#d-cmt-count'), '1 comentario · 1 pendiente');
     await page.click('[data-ok=c1]'); await espera(page, 300);
-    const r = await db(page, 'taller/comentarios/KTR-482/c1/resuelto');
-    assert.deepEqual([r.por, r.uid, r.at > 0], ['Nicolás Rincón', 'u-nico', true]);
+    const r = await db(page, 'taller/modulos/ok_KTR-482/c1');   // nodo ya permitido por las reglas publicadas
+    assert.deepEqual([r.name, r.done, r.updatedBy, r.updatedAt > 0], ['Nicolás Rincón', true, 'Nicolás Rincón', true]);
     assert.equal(await texto(page, '#d-cmt-count'), '1 comentario · todo ok');
     assert.ok(await page.$eval('.cmt', e => e.classList.contains('resuelto')));
     assert.match(await texto(page, '.cmt-res'), /^✓ Solucionado por Nicolás · /);
     assert.equal(await texto(page, '[data-ok=c1]'), '✓ Ok');
     assert.equal(await db(page, 'taller/comentarios/KTR-482/c1/text'), 'Llegaron las bisagras.', 'el comentario no cambia');
     await page.click('[data-ok=c1]'); await espera(page, 300);
-    assert.equal(await db(page, 'taller/comentarios/KTR-482/c1/resuelto'), null);
+    assert.equal(await db(page, 'taller/modulos/ok_KTR-482/c1'), null);
     assert.equal(await texto(page, '#d-cmt-count'), '1 comentario · 1 pendiente');
     assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('un constructor también puede dar Ok', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'wilmer');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    await page.click('[data-ok=c1]'); await espera(page, 300);
+    assert.equal(await db(page, 'taller/modulos/ok_KTR-482/c1/updatedBy'), 'Wilmer');
     await ctx.close();
   });
 
@@ -106,7 +115,7 @@ describe('Taller · comentarios solucionados (Ok) y campo compacto', () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'tomas');
     await page.click('[data-code="KTR-482"]'); await espera(page);
-    await page.evaluate(() => window.__mockDB.set('taller/comentarios/KTR-482/c1/resuelto', { por: 'Wilmer', uid: 'u-wil', at: Date.now() }));
+    await page.evaluate(() => window.__mockDB.set('taller/modulos/ok_KTR-482/c1', { name: 'Wilmer', done: true, updatedBy: 'Wilmer', updatedAt: Date.now() }));
     await espera(page, 300);
     assert.match(await texto(page, '.cmt-res'), /Solucionado por Wilmer/);
     await ctx.close();

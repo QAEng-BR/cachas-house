@@ -21,8 +21,8 @@ const datos = () => {
     m1: { itemId: 'n1', tipo: 'salida', delta: -3, cantidad: 2, desc: 'Nogal Europeo RH · Pelikano · 2440 × 2150 mm', nota: '', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: t - 3 * DIA },
     m2: { itemId: 'b1', tipo: 'salida', delta: -1, cantidad: 9, desc: 'Blanco RH · Primadera · 2440 × 1830 mm', nota: '', proyecto: 'MNB-215', authorName: 'Tomás', createdAt: t - DIA },
   };
-  s.taller.avance['KTR-482'].terminados = { t1: { n: 5, nombres: 'Wilmer y Tomás Sánchez', uids: 'u-wil,u-tom', por: 'Wilmer', fecha: t - DIA } };
-  s.taller.comentarios['KTR-482'].c1.resuelto = { por: 'Nicolás Rincón', uid: 'u-nico', at: t - 3600e3 };
+  s.taller.modulos = { 'term_KTR-482': { t1: { name: 'Wilmer y Tomás Sánchez', done: true, order: 5, updatedBy: 'Wilmer', updatedAt: t - DIA } },
+    'ok_KTR-482': { c1: { name: 'Nicolás Rincón', done: true, updatedBy: 'Nicolás Rincón', updatedAt: t - 3600e3 } } };
   s.taller.comentarios['KTR-482'].c2 = { text: '=SUMA(A1)', authorUid: 'u-tom', authorName: 'Tomás Sánchez', createdAt: t - DIA };
   return s;
 };

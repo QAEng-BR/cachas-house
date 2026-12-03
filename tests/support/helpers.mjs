@@ -22,7 +22,15 @@ export async function abrir(env, ruta, { seed = {}, viewport = CEL, google = nul
   const errores = [];
   page.on('pageerror', e => errores.push(e.message));
   page.on('dialog', d => d.accept());
+  page.on('console', m => { if (m.text().startsWith('[reglas]')) errores.push(m.text()); });
   await page.goto(env.srv.url + ruta);
+  /* al cerrar, la prueba falla si la app intentó algo que las reglas reales de Firebase rechazan */
+  const cerrar = ctx.close.bind(ctx);
+  ctx.close = async () => {
+    const r = await page.evaluate(() => window.__mockDB_rechazos || []).catch(() => []);
+    await cerrar();
+    if (r.length) throw new Error('Firebase rechazaría estas escrituras con las reglas publicadas: ' + r.join(' | '));
+  };
   return { page, ctx, errores };
 }
 
