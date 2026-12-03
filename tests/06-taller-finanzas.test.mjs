@@ -166,22 +166,26 @@ describe('Finanzas · abonos y reparto 60 / 20 / 20', () => {
 });
 
 describe('Finanzas · gastos, presupuesto, ganancia y caja', () => {
-  it('cada gasto mueve su barra (materiales o mano de obra), la ganancia real y la caja', async () => {
+  it('"Quedan" = lo cobrado para esa parte − lo gastado: se mueve con cada abono y cada gasto', async () => {
     const s = conProyectos();
     s['taller-costos'] = { 'KTR-482': { valor: 10 * M, abonos: { a1: { monto: 6 * M, fecha: Date.now(), autor: 'Nicolás Rincón' } } } };
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
     await aCostos(page);
     await abrirCosto(page, 'KTR-482');
+    // con el anticipo de 6 M: materiales tiene 6 M cobrados; mano de obra todavía nada
     let p = await presupuesto(page);
-    assert.deepEqual(p.map(x => [x.valor, x.de]), [[0, 6 * M], [0, 2 * M], [10 * M, 2 * M]]);
+    assert.deepEqual(p.map(x => [x.valor, x.de]), [[0, 6 * M], [0, 0], [10 * M, 2 * M]]);
+    assert.equal(p[0].nota, 'Quedan ' + $$(6 * M));
+    assert.equal(p[1].nota, 'Quedan $0 (falta cobrar ' + $$(2 * M) + ')');
 
+    // gastos: materiales 5,5 M y mano de obra 1,2 M
     await gastar(page, 'madera', 4 * M, '12 láminas Blanco RH');
     assert.ok(await page.isVisible('#s-cost'), 'vuelve a la hoja de costos del proyecto');
     await gastar(page, 'materiales', 1.5 * M, 'Bisagras y correderas');
     await gastar(page, 'mano', 1.2 * M, 'Semana de armado');
     p = await presupuesto(page);
-    assert.deepEqual([p[0].valor, p[0].nota], [5.5 * M, 'Quedan ' + $$(0.5 * M)]);
-    assert.deepEqual([p[1].valor, p[1].nota], [1.2 * M, 'Quedan ' + $$(0.8 * M)]);
+    assert.deepEqual([p[0].valor, p[0].de, p[0].over, p[0].nota], [5.5 * M, 6 * M, false, 'Quedan ' + $$(0.5 * M)]);
+    assert.deepEqual([p[1].valor, p[1].de, p[1].over, p[1].nota], [1.2 * M, 0, true, 'Te pasaste ' + $$(1.2 * M) + ' (falta cobrar ' + $$(2 * M) + ')']);
     assert.equal(p[2].valor, 3.3 * M, 'ganancia real = 10 M − 6,7 M');
     assert.match(p[2].nota, /Ganancia real hoy: 33% \(valor − gastos\)\. Vas bien\./);
     let k = await calc(page);
@@ -190,21 +194,35 @@ describe('Finanzas · gastos, presupuesto, ganancia y caja', () => {
     assert.match(await page.$eval('#co-reparto .calc > div:nth-child(3) b', e => e.textContent), /^−\$700\.000$/);
     assert.equal(await texto(page, '#co-gtot'), $$(6.7 * M));
 
-    // transporte y otros también cuentan como materiales y gastos → se pasa del 60%
+    // abono de 1 M → va a mano de obra: el "Te pasaste" baja a 200 mil
+    await abonar(page, 1 * M);
+    p = await presupuesto(page);
+    assert.deepEqual([p[1].de, p[1].over, p[1].nota], [1 * M, true, 'Te pasaste ' + $$(0.2 * M) + ' (falta cobrar ' + $$(1 * M) + ')']);
+    assert.equal(p[0].nota, 'Quedan ' + $$(0.5 * M), 'materiales no cambia: el anticipo ya estaba completo');
+    assert.equal((await calc(page))['Caja (recaudado − gastado)'], 0.3 * M);
+
+    // abono de 2 M → completa mano de obra (1 M) y 1 M a ganancia: ahora quedan 800 mil
+    await abonar(page, 2 * M);
+    p = await presupuesto(page);
+    assert.deepEqual([p[1].de, p[1].over, p[1].nota], [2 * M, false, 'Quedan ' + $$(0.8 * M)]);
+    assert.equal(p[2].valor, 3.3 * M, 'la ganancia real solo cambia con gastos');
+    assert.equal((await calc(page))['Caja (recaudado − gastado)'], 2.3 * M);
+
+    // transporte y otros cuentan como materiales y gastos → se pasa del anticipo cobrado y del 60 %
     await gastar(page, 'transporte', 0.3 * M, 'Flete');
     await gastar(page, 'otros', 0.4 * M);
     p = await presupuesto(page);
-    assert.deepEqual([p[0].valor, p[0].over, p[0].nota], [6.2 * M, true, 'Te pasaste ' + $$(0.2 * M)]);
+    assert.deepEqual([p[0].valor, p[0].over, p[0].nota], [6.2 * M, true, 'Te pasaste ' + $$(0.2 * M) + ' (pasó el presupuesto de ' + $$(6 * M) + ')']);
     assert.equal(p[2].valor, 2.6 * M);
 
-    // más mano de obra: se pasa del 20% y la ganancia queda por debajo del 20%
+    // más mano de obra: se pasa y la ganancia queda por debajo del 20 %
     await gastar(page, 'mano', 1.5 * M);
     p = await presupuesto(page);
-    assert.deepEqual([p[1].valor, p[1].over, p[1].nota], [2.7 * M, true, 'Te pasaste ' + $$(0.7 * M)]);
+    assert.deepEqual([p[1].valor, p[1].over, p[1].nota], [2.7 * M, true, 'Te pasaste ' + $$(0.7 * M) + ' (pasó el presupuesto de ' + $$(2 * M) + ')']);
     assert.equal(p[2].valor, 1.1 * M);
     assert.match(p[2].nota, new RegExp('Ganancia real hoy: 11% .*Faltan \\' + $$(0.9 * M) + ' para el 20%'));
     k = await calc(page);
-    assert.equal(k['Caja (recaudado − gastado)'], 6 * M - 8.9 * M);
+    assert.equal(k['Caja (recaudado − gastado)'], 9 * M - 8.9 * M);
     assert.equal(k['Gastos registrados'], 6);
 
     // en la base quedan con su tipo, fecha de hoy y autor
@@ -212,12 +230,17 @@ describe('Finanzas · gastos, presupuesto, ganancia y caja', () => {
     assert.deepEqual(gs.map(g => g.cat).sort(), ['madera', 'mano', 'mano', 'materiales', 'otros', 'transporte']);
     assert.ok(gs.every(g => g.autor === 'Nicolás Rincón' && new Date(g.fecha).toDateString() === new Date().toDateString()));
 
-    // borrar un gasto de mano de obra lo devuelve
+    // borrar el gasto de mano de obra de 1,5 M lo devuelve
     const idMano = Object.entries(await db(page, 'taller-costos/KTR-482/gastos')).find(([, g]) => g.cat === 'mano' && g.monto === 1.5 * M)[0];
     await page.click(`#co-gastos [data-del-g="KTR-482|${idMano}"]`); await espera(page, 300);
     p = await presupuesto(page);
-    assert.deepEqual([p[1].valor, p[1].over], [1.2 * M, false]);
+    assert.deepEqual([p[1].valor, p[1].over, p[1].nota], [1.2 * M, false, 'Quedan ' + $$(0.8 * M)]);
     assert.equal(p[2].valor, 2.6 * M);
+    // y borrar un abono vuelve a dejar la mano de obra en rojo
+    const idAb = Object.entries(await db(page, 'taller-costos/KTR-482/abonos')).find(([, a]) => a.monto === 2 * M)[0];
+    await page.click(`#co-abonos [data-del-ab="${idAb}"]`); await espera(page, 300);
+    p = await presupuesto(page);
+    assert.deepEqual([p[1].de, p[1].nota], [1 * M, 'Te pasaste ' + $$(0.2 * M) + ' (falta cobrar ' + $$(1 * M) + ')']);
     assert.deepEqual(errores, []);
     await ctx.close();
   });

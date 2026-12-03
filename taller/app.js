@@ -679,11 +679,17 @@
   /* hoja de costos de un proyecto */
   const fmtInput = el => { const n = soloNum(el.value); el.value = n ? pesos(n) : ''; };
   ['co-valor', 'co-monto', 'ga-monto'].forEach(id => $(id).addEventListener('blur', () => fmtInput($(id))));
-  function barra(label, gastado, pres) {
-    const over = pres && gastado > pres;
-    return `<div class="rep"><div class="rep-top"><b>${label}</b><span>${pesos(gastado)} de ${pesos(pres)}</span></div>
-      <div class="bar"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, pct(gastado, pres))}%"></i></div>
-      <small class="${over ? 'late' : pres ? 'ok' : ''}">${!pres ? 'Pon el valor del proyecto para ver el presupuesto.' : over ? 'Te pasaste ' + pesos(gastado - pres) : 'Quedan ' + pesos(pres - gastado)}</small></div>`;
+  /* barra de una parte del reparto: lo gastado contra lo que el cliente ya pagó para esa parte.
+     "Quedan" = cobrado − gastado, así se mueve con cada abono y con cada gasto. */
+  function barra(label, gastado, cobrado, esperado) {
+    if (!esperado) return `<div class="rep"><div class="rep-top"><b>${label}</b><span>${pesos(gastado)}</span></div>
+      <small>Pon el valor del proyecto para ver el presupuesto.</small></div>`;
+    const over = gastado > cobrado, falta = Math.max(0, esperado - cobrado);
+    const ancho = cobrado ? Math.min(100, pct(gastado, cobrado)) : gastado ? 100 : 0;
+    const extra = [falta ? 'falta cobrar ' + pesos(falta) : '', gastado > esperado ? 'pasó el presupuesto de ' + pesos(esperado) : ''].filter(Boolean).join(' · ');
+    return `<div class="rep"><div class="rep-top"><b>${label}</b><span>${pesos(gastado)} de ${pesos(cobrado)} cobrado</span></div>
+      <div class="bar"><i class="${over ? 'over' : ''}" style="width:${ancho}%"></i></div>
+      <small class="${over ? 'late' : 'ok'}">${over ? 'Te pasaste ' + pesos(gastado - cobrado) : 'Quedan ' + pesos(cobrado - gastado)}${extra ? ' (' + extra + ')' : ''}</small></div>`;
   }
   /* reparto de lo cobrado: anticipo (materiales) → mano de obra → ganancia */
   function cobrosHtml(k) {
@@ -706,8 +712,8 @@
     $('co-max').textContent = !k.valor ? 'Pon el valor del proyecto para poder registrar abonos.' : falta ? 'Máximo para este abono: ' + pesos(falta) + ' (lo que falta por cobrar).' : 'El proyecto ya está pagado completo.';
     $('co-add').disabled = !k.valor || !falta;
     const r = k.valor ? k.ganReal / k.valor : 0;
-    $('co-reparto').innerHTML = barra(`Materiales y gastos (${REPARTO.materiales * 100}%)`, k.mat, k.presMat)
-      + barra(`Mano de obra (${REPARTO.mano * 100}%)`, k.mano, k.presMano)
+    $('co-reparto').innerHTML = barra(`Materiales y gastos (${REPARTO.materiales * 100}%)`, k.mat, k.cobros.cobMat, k.presMat)
+      + barra(`Mano de obra (${REPARTO.mano * 100}%)`, k.mano, k.cobros.cobMano, k.presMano)
       + `<div class="rep"><div class="rep-top"><b>Ganancia (${REPARTO.ganancia * 100}% esperado)</b><span>${pesos(k.ganReal)} de ${pesos(k.ganEsperada)}</span></div>
         <small class="${!k.valor ? '' : r >= REPARTO.ganancia - 0.005 ? 'ok' : 'late'}">${!k.valor ? 'Pon el valor del proyecto para ver la ganancia.'
           : 'Ganancia real hoy: ' + Math.round(r * 100) + '% (valor − gastos). ' + (k.ganReal >= k.ganEsperada ? 'Vas bien.' : 'Faltan ' + pesos(k.ganEsperada - k.ganReal) + ' para el ' + REPARTO.ganancia * 100 + '%.')}</small></div>
