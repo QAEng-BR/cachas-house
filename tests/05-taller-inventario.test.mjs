@@ -71,7 +71,7 @@ describe('Taller · inventario', () => {
     assert.equal(await texto(page, '#i-total'), '17');
     const [m] = await movsDe(page, 'n1');
     assert.deepEqual([m.tipo, m.delta, m.cantidad, m.proyecto, m.nota, m.authorName], ['salida', -2, 1, 'KTR-482', 'Torre de horno', 'Wilmer']);
-    await page.click('.tabbar [data-tab=historial]'); await espera(page);
+    await page.click('#i-view [data-v=historial]'); await espera(page);
     const primero = await texto(page, '#h-list .mv');
     assert.match(primero, /^−2 Nogal Europeo RH · Pelikano · 2440 × 2150 mm Salida · Wilmer/);
     assert.match(primero, /Cocina Serena del Mar · quedan 1 Torre de horno/);
@@ -231,13 +231,30 @@ describe('Taller · formulario de tabla: buscar color, medidas vacías y grosor'
 });
 
 describe('Taller · historial', () => {
+  it('el historial está dentro de Inventario (Tablas | Historial) y #historial abre ahí', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    assert.equal(await page.locator('.tabbar [data-tab=historial]').count(), 0, 'ya no es una pestaña aparte');
+    assert.ok(await page.isVisible('#i-list')); assert.ok(await page.isHidden('#h-list'));
+    await page.click('#i-view [data-v=historial]'); await espera(page);
+    assert.equal(await page.evaluate(() => location.hash), '#historial');
+    assert.ok(await page.isVisible('#h-list')); assert.ok(await page.isHidden('#i-list')); assert.ok(await page.isHidden('#i-add'));
+    assert.match(await texto(page, '.tabbar .on'), /Inventario/);
+    assert.equal(await texto(page, '#top-title'), 'Inventario');
+    await page.goBack(); await espera(page);
+    assert.ok(await page.isVisible('#i-list'), 'el botón atrás vuelve a las tablas');
+    await page.goto(env.srv.url + '/taller/#historial'); await espera(page, 600);
+    assert.ok(await page.isVisible('#h-list'), 'un enlace viejo a #historial sigue funcionando');
+    await ctx.close();
+  });
+
   it('filtra entradas y salidas', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
     await alInventario(page);
     await page.click(grupo('Nogal Europeo')); await espera(page);
     await page.click('[data-q=out][data-id=n1]'); await espera(page, 300);
     await page.click('#m-save'); await espera(page, 300);
-    await page.click('.tabbar [data-tab=historial]'); await espera(page);
+    await page.click('#i-view [data-v=historial]'); await espera(page);
     const n = () => page.$$eval('#h-list .mv-n', e => e.map(x => x.textContent));
     assert.deepEqual(await n(), ['−1', '+6']);
     assert.match(await texto(page, '#h-list .day'), /^Hoy$/);

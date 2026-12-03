@@ -27,10 +27,10 @@ describe('Taller · acceso', () => {
     await ctx.close();
   });
 
-  it('un jefe ve las 4 pestañas y puede crear proyectos', async () => {
+  it('un jefe ve 3 pestañas (Historial va dentro de Inventario) y puede crear proyectos', async () => {
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'nicolas');
-    assert.deepEqual(await pestanas(page), ['Proyectos', 'Inventario', 'Costos', 'Historial']);
+    assert.deepEqual(await pestanas(page), ['Proyectos', 'Inventario', 'Costos']);
     assert.ok(await page.isVisible('#p-add'));
     assert.deepEqual(errores, []);
     await ctx.close();
@@ -43,10 +43,10 @@ describe('Taller · acceso', () => {
     await ctx.close();
   });
 
-  it('un constructor ve 3 pestañas, sin Costos ni botones de jefe', async () => {
+  it('un constructor ve 2 pestañas, sin Costos ni botones de jefe', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'tomas');
-    assert.deepEqual(await pestanas(page), ['Proyectos', 'Inventario', 'Historial']);
+    assert.deepEqual(await pestanas(page), ['Proyectos', 'Inventario']);
     assert.ok(await page.isHidden('#p-add'));
     await page.click('[data-code="KTR-482"]'); await espera(page);
     for (const sel of ['#p-edit', '#d-stage-sel', '#d-entregar', '#d-csv', '#av-add']) assert.ok(!(await page.isVisible(sel)), sel + ' oculto');

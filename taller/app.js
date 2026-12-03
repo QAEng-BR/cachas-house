@@ -184,10 +184,11 @@
   }
 
   /* ─── NAVEGACIÓN (con #hash para que el botón atrás del celular funcione) ─── */
-  const TITLES = { proyectos: 'Proyectos', inventario: 'Inventario', costos: 'Costos', historial: 'Historial' };
+  const TITLES = { proyectos: 'Proyectos', inventario: 'Inventario', costos: 'Costos' };
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.tab; }));
   $('p-back').addEventListener('click', () => { if (history.length > 1 && /^#p-/.test(location.hash)) history.back(); else location.hash = 'proyectos'; });
   window.addEventListener('hashchange', route);
+  $('i-view').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) location.hash = b.dataset.v; });
   function route() {
     if (!me) return;
     closeSheets();
@@ -195,13 +196,16 @@
     current = h.startsWith('p-') ? h.slice(2) : null;
     if (avisoEtapa && avisoEtapa.code !== current) avisoEtapa = null;
     editEq = false;
-    tab = current ? 'proyectos' : (TITLES[h] ? h : 'proyectos');
+    const verHist = h === 'historial';   // el historial vive dentro de Inventario (#historial)
+    tab = current ? 'proyectos' : verHist ? 'inventario' : (TITLES[h] ? h : 'proyectos');
     if (tab === 'costos' && !isJefe()) tab = 'proyectos';
     $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
     $('t-proyecto').classList.toggle('hidden', !current);
     $('t-inventario').classList.toggle('hidden', tab !== 'inventario');
     $('t-costos').classList.toggle('hidden', tab !== 'costos');
-    $('t-historial').classList.toggle('hidden', tab !== 'historial');
+    $('i-tablas').classList.toggle('hidden', verHist);
+    $('i-hist').classList.toggle('hidden', !verHist);
+    $('i-view').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (verHist ? 'historial' : 'inventario')));
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     $('top-title').textContent = current ? projName(current) : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
