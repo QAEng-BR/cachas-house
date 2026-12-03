@@ -379,6 +379,8 @@
     #co-max.err { color: var(--warn); font-weight: 600; }
     .cob-nota { font-size: .76rem; color: var(--muted); margin-top: .6rem; line-height: 1.45; }
 
+    .csv-btn { font-size: .95rem; }
+
     .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 66px); transform: translate(-50%, -12px); z-index: 60; background: var(--dark2); color: var(--cream); padding: .7rem 1.1rem; border-radius: 14px; font-size: .9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100% - 2rem); text-align: center; }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     .loading { text-align: center; color: var(--muted); padding: 3rem 0; }
@@ -462,6 +464,7 @@
       </form>
       <div id="d-cmt-wa"></div>
       <div id="d-cmts"></div>
+      <button class="btn btn-ghost csv-btn mgr hidden" type="button" id="d-csv" style="margin-top:1.4rem">⬇ Descargar CSV del proyecto</button>
     </section>
 
     <!-- INVENTARIO -->
@@ -610,7 +613,8 @@
   <p class="cob-nota" id="co-max" style="margin:0 0 .5rem"></p>
   <button class="btn" type="button" id="co-add">Registrar abono</button>
   <div id="co-abonos"></div>
-  <button class="btn btn-ghost" type="button" data-close style="margin-top:1rem">Cerrar</button>
+  <button class="btn btn-ghost csv-btn" type="button" id="co-csv" style="margin-top:1rem">⬇ Descargar CSV del proyecto</button>
+  <button class="btn btn-ghost" type="button" data-close style="margin-top:.6rem">Cerrar</button>
 </div>
 
 <!-- ═══ HOJA: gasto ═══ -->
