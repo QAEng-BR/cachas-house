@@ -653,8 +653,13 @@
       ${c.sobra ? `<p class="cob-nota">El cliente pagó ${pesos(c.sobra)} más que el valor del proyecto.</p>` : ''}
       <p class="cob-nota">Todo lo que el cliente pague por encima del anticipo se descuenta primero de la mano de obra y después de la ganancia.</p></div>`;
   }
+  function aviso(msg) { $('co-max').textContent = msg; $('co-max').classList.add('err'); toast(msg); }
   function renderCostSheet() {
     const c = costos[costCode] || {}, k = cuentas(costCode);
+    const falta = Math.max(0, k.valor - k.recaudado);
+    $('co-max').classList.remove('err');
+    $('co-max').textContent = !k.valor ? 'Pon el valor del proyecto para poder registrar abonos.' : falta ? 'Máximo para este abono: ' + pesos(falta) + ' (lo que falta por cobrar).' : 'El proyecto ya está pagado completo.';
+    $('co-add').disabled = !k.valor || !falta;
     const r = k.valor ? k.ganReal / k.valor : 0;
     $('co-reparto').innerHTML = barra(`Materiales y gastos (${REPARTO.materiales * 100}%)`, k.mat, k.presMat)
       + barra(`Mano de obra (${REPARTO.mano * 100}%)`, k.mano, k.presMano)
@@ -690,11 +695,18 @@
   $('co-save').addEventListener('click', () => {
     const valor = soloNum($('co-valor').value);
     if (!valor) { toast('Escribe el valor del proyecto.'); return; }
+    const ya = cuentas(costCode).recaudado;
+    if (valor < ya) { toast('El valor no puede ser menor a lo que el cliente ya abonó (' + pesos(ya) + ').'); return; }
     db.ref('taller-costos/' + costCode).update({ valor, updatedAt: TS, updatedBy: quien() }).then(() => { $('co-valor').value = pesos(valor); toast('Valor guardado'); }).catch(fail);
   });
+  /* ningún abono puede hacer que lo cobrado pase del valor del proyecto */
   $('co-add').addEventListener('click', () => {
-    const monto = soloNum($('co-monto').value);
-    if (!monto) { toast('Escribe el monto del abono.'); return; }
+    const monto = soloNum($('co-monto').value), k = cuentas(costCode);
+    if (!k.valor) { aviso('Primero pon y guarda el valor del proyecto.'); return; }
+    if (!monto) { aviso('Escribe el monto del abono.'); return; }
+    const falta = k.valor - k.recaudado;
+    if (falta <= 0) { aviso('Este proyecto ya está pagado completo.'); return; }
+    if (monto > falta) { aviso('El abono no puede pasar del total del proyecto. Solo falta por cobrar ' + pesos(falta) + '.'); return; }
     db.ref('taller-costos/' + costCode + '/abonos').push({ monto, nota: $('co-nota').value.trim().slice(0, 200), fecha: TS, autor: quien() })
       .then(() => { $('co-monto').value = ''; $('co-nota').value = ''; toast('Abono de ' + pesos(monto) + ' registrado'); }).catch(fail);
   });

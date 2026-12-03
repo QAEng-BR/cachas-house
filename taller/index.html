@@ -376,6 +376,7 @@
     .cob-row .bar i { background: var(--ok); }
     .cob-row small { display: block; margin-top: .25rem; font-size: .76rem; color: var(--warn); font-weight: 600; }
     .cob-row small.ok { color: var(--ok); }
+    #co-max.err { color: var(--warn); font-weight: 600; }
     .cob-nota { font-size: .76rem; color: var(--muted); margin-top: .6rem; line-height: 1.45; }
 
     .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 66px); transform: translate(-50%, -12px); z-index: 60; background: var(--dark2); color: var(--cream); padding: .7rem 1.1rem; border-radius: 14px; font-size: .9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100% - 2rem); text-align: center; }
@@ -606,6 +607,7 @@
     <div class="f"><label for="co-monto">Nuevo abono</label><input id="co-monto" inputmode="numeric" placeholder="$ 0"></div>
     <div class="f"><label for="co-nota">Nota (opcional)</label><input id="co-nota" maxlength="200" placeholder="Ej. anticipo 50%"></div>
   </div>
+  <p class="cob-nota" id="co-max" style="margin:0 0 .5rem"></p>
   <button class="btn" type="button" id="co-add">Registrar abono</button>
   <div id="co-abonos"></div>
   <button class="btn btn-ghost" type="button" data-close style="margin-top:1rem">Cerrar</button>
