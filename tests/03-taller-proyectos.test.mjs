@@ -91,6 +91,70 @@ describe('Taller · proyectos', () => {
   });
 });
 
+describe('Taller · editar y eliminar proyectos', () => {
+  it('el botón Editar está visible y centrado debajo del nombre (solo jefes)', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    assert.ok(await page.isVisible('#p-edit'));
+    assert.equal(await texto(page, '#p-edit'), '✏️ Editar proyecto');
+    const [b, h] = await Promise.all([page.locator('#p-edit').boundingBox(), page.locator('.phead').boundingBox()]);
+    assert.ok(Math.abs((b.x + b.width / 2) - (h.x + h.width / 2)) < 3, 'centrado en la tarjeta del proyecto');
+    assert.ok(b.height >= 44, 'fácil de tocar');
+    await page.click('#p-edit'); await espera(page, 300);
+    assert.equal(await page.inputValue('#np-name'), 'Cocina Serena del Mar');
+    assert.ok(await page.isVisible('#np-del'), 'al editar sale Eliminar');
+    await page.click('#s-proj [data-close]'); await espera(page, 300);
+    await page.click('#p-back'); await page.click('#p-add'); await espera(page, 300);
+    assert.ok(await page.isHidden('#np-del'), 'en un proyecto nuevo no sale Eliminar');
+    await ctx.close();
+    const c = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(c.page, 'wilmer');
+    await c.page.click('[data-code="KTR-482"]'); await espera(c.page);
+    assert.equal(await c.page.isVisible('#p-edit'), false, 'el equipo no lo ve');
+    await c.ctx.close();
+  });
+
+  it('eliminar borra el proyecto, su avance, comentarios, costos y WhatsApp (el historial del inventario queda)', async () => {
+    const s = conProyectos();
+    s['taller-costos'] = { 'KTR-482': { valor: 5000000, abonos: { a1: { monto: 3000000, fecha: Date.now() } }, gastos: { g1: { monto: 1000000, cat: 'madera', fecha: Date.now() } } } };
+    s.taller.movimientos = { m1: { itemId: 'x', tipo: 'salida', delta: -2, cantidad: 3, desc: 'Blanco RH', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: Date.now() } };
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
+    const dialogos = [];
+    page.removeAllListeners('dialog');
+    page.on('dialog', d => { dialogos.push(d.message()); dialogos.length === 1 ? d.dismiss() : d.accept(); });
+    await entrar(page, 'ale');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    await page.click('#p-edit'); await espera(page, 300);
+    // 1º: cancelar no borra nada
+    await page.click('#np-del'); await espera(page, 300);
+    assert.match(dialogos[0], /Eliminar "Cocina Serena del Mar" \(KTR-482\)/);
+    assert.match(dialogos[0], /1 abono y 1 gasto de Costos/);
+    assert.ok(await db(page, 'cachas-projects/KTR-482'));
+    // 2º: aceptar elimina todo
+    await page.click('#np-del'); await espera(page, 400);
+    for (const r of ['cachas-projects/KTR-482', 'taller/avance/KTR-482', 'taller/comentarios/KTR-482', 'taller-costos/KTR-482', 'cachas-private/KTR-482'])
+      assert.equal(await db(page, r), null, r);
+    assert.ok(await db(page, 'taller/movimientos/m1'), 'el historial del inventario se conserva');
+    assert.equal(await page.evaluate(() => location.hash), '#proyectos');
+    assert.match(await texto(page, '#toast'), /Proyecto eliminado/);
+    assert.deepEqual(await nombres(page), ['Closets Crespo']);
+    assert.ok(await db(page, 'cachas-projects/OLD-001'), 'los demás no se tocan');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('si otro jefe lo elimina mientras lo ves, avisa que ya no existe', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    await page.click('[data-code="MNB-215"]'); await espera(page);
+    await page.evaluate(() => { window.__mockDB.set('cachas-projects/MNB-215', null); window.__mockDB.set('taller/avance/MNB-215', null); });
+    await espera(page, 300);
+    assert.equal(await texto(page, '#d-name'), 'Este proyecto ya no existe');
+    await ctx.close();
+  });
+});
+
 describe('Taller · tiempos de armado', () => {
   it('el equipo pone su estimado al iniciar; el de Nico se le muestra después', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });

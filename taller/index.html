@@ -117,6 +117,11 @@
     .phead { background: var(--dark); color: var(--cream); border-radius: 22px; padding: 1.2rem 1.15rem; }
     .phead h1 { font-size: 1.4rem; font-weight: 800; line-height: 1.15; }
     .phead p { font-size: .85rem; color: rgba(235,231,223,.65); margin-top: .2rem; }
+    /* botón Editar (jefes): grande y centrado debajo del nombre */
+    .edit-btn { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .85rem auto .2rem; min-height: 44px; padding: .5rem 1.3rem;
+      border-radius: 999px; background: var(--accent); color: var(--dark); font-weight: 700; font-size: .95rem; }
+    .edit-btn:active { transform: scale(.97); }
+    .edit-btn.hidden { display: none; }
     .steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 1rem; }
     .steps i { height: 6px; border-radius: 99px; background: rgba(235,231,223,.15); }
     .steps i.on { background: var(--accent); }
@@ -447,11 +452,11 @@
     <section id="t-proyecto" class="hidden">
       <div class="back-row">
         <button class="back" type="button" id="p-back">← Proyectos</button>
-        <button class="back mgr hidden" type="button" id="p-edit">Editar proyecto</button>
       </div>
       <div class="phead">
         <h1 id="d-name"></h1>
         <p id="d-meta"></p>
+        <button class="edit-btn mgr hidden" type="button" id="p-edit">✏️ Editar proyecto</button>
         <div class="steps" id="d-steps"></div>
         <div class="stage-now" id="d-stage"></div>
         <select class="stage-sel mgr hidden" id="d-stage-sel" aria-label="Cambiar etapa"></select>
@@ -603,6 +608,7 @@
       <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
       <button class="btn" type="submit" id="np-save">Crear proyecto</button>
     </div>
+      <button class="btn btn-danger btn-sm hidden" type="button" id="np-del" style="margin:1.1rem auto 0">🗑 Eliminar este proyecto</button>
   </form>
 </div>
 

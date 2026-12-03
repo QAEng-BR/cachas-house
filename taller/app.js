@@ -289,7 +289,7 @@
   $('d-stage-sel').innerHTML = STAGES.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s)}</option>`).join('');
   function renderDetail() {
     const p = projects[current];
-    if (!p) { $('d-name').textContent = loaded.projects ? 'Cargando proyecto…' : ''; $('d-meta').textContent = current; ['d-avance', 'd-time', 'd-cmts', 'd-steps', 'd-stage'].forEach(id => { $(id).innerHTML = ''; }); return; }
+    if (!p) { $('d-name').textContent = loaded.projects ? 'Este proyecto ya no existe' : 'Cargando proyecto…'; $('d-meta').textContent = current; ['d-avance', 'd-time', 'd-cmts', 'd-steps', 'd-stage'].forEach(id => { $(id).innerHTML = ''; }); return; }
     const st = stageOf(p);
     $('top-title').textContent = p.project || current;
     $('d-name').textContent = p.project || 'Proyecto';
@@ -531,9 +531,30 @@
     $('np-client').value = p.client || '';
     $('np-phone').value = code ? ((privados[code] || {}).phone || '') : '';
     $('np-err').textContent = '';
+    $('np-del').classList.toggle('hidden', !code);
     openSheet('s-proj');
     editCode = code || null;
   }
+  /* eliminar un proyecto del taller (jefes): borra seguimiento, módulos, tiempos, comentarios, costos y WhatsApp.
+     El historial del inventario se conserva. Las reglas solo dejan borrar proyectos creados en el taller. */
+  $('np-del').addEventListener('click', async () => {
+    const code = editCode; if (!code || !isJefe()) return;
+    const p = projects[code] || {}, c = costos[code] || {};
+    const nAb = Object.keys(c.abonos || {}).length, nGa = Object.keys(c.gastos || {}).length;
+    const dinero = nAb || nGa ? `\n\nTambién se borran ${plural(nAb, 'abono', 'abonos')} y ${plural(nGa, 'gasto', 'gastos')} de Costos.` : '';
+    if (!confirm(`¿Eliminar "${p.project || code}" (${code})?\n\nSe borran sus módulos, tiempos, comentarios y el seguimiento del cliente.${dinero}\n\nNo se puede deshacer.`)) return;
+    const up = {};
+    ['cachas-projects/', 'taller/avance/', 'taller/comentarios/', 'cachas-private/', 'taller-costos/'].forEach(r => { up[r + code] = null; });
+    $('np-del').disabled = true;
+    try {
+      await db.ref().update(up);
+      closeSheets();
+      location.hash = 'proyectos';
+      toast('Proyecto eliminado');
+    } catch (err) {
+      $('np-err').textContent = err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para eliminar. Revisa que las reglas de Firebase estén publicadas.' : 'No se pudo eliminar. Revisa tu conexión.';
+    } finally { $('np-del').disabled = false; }
+  });
   $('p-add').addEventListener('click', () => openProj(null));
   $('p-edit').addEventListener('click', () => openProj(current));
   $('np-form').addEventListener('submit', async e => {
