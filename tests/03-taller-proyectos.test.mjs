@@ -53,7 +53,7 @@ describe('Taller · proyectos', () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'wilmer');
     await page.click('[data-code="KTR-482"]'); await espera(page);
-    for (let i = 0; i < 3; i++) { await page.click('#av-plus'); await espera(page, 150); }
+    for (let i = 0; i < 3; i++) { await page.click('#av-plus'); await espera(page, 250); await page.click('#q-save'); await espera(page, 250); }
     assert.match(await texto(page, '.av-top'), /8 de 8 hechos/);
     assert.ok(await page.isDisabled('#av-plus'));
     assert.ok((await db(page, 'taller/avance/KTR-482/fin')) > 0, 'guarda la fecha de fin');
@@ -87,6 +87,62 @@ describe('Taller · proyectos', () => {
     assert.match(await texto(page, '#d-entregar'), /Entregado/);
     await page.click('#d-entregar'); await espera(page, 300);
     assert.equal(await db(page, 'cachas-projects/MNB-215/status'), 5);
+    await ctx.close();
+  });
+});
+
+describe('Taller · quién terminó cada módulo', () => {
+  const chips = page => page.$$eval('#q-list .q-chip', e => e.map(x => [x.textContent.replace('✓ ', '').trim(), x.classList.contains('on')]));
+
+  it('al terminar un módulo pregunta quién fue (por defecto quien inició sesión) y lo guarda', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'wilmer');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    await page.click('#av-plus'); await espera(page, 300);
+    assert.equal(await texto(page, '#q-title'), '¿Quién terminó el módulo 6 de 8?');
+    const c = await chips(page);
+    assert.deepEqual(c[0], ['Wilmer', true], 'primero y marcado: quien inició sesión');
+    assert.ok(!c.some(([n]) => n === 'Inactivo'), 'no muestra usuarios desactivados');
+    assert.equal(c.length, 5);
+    // cancelar no marca nada
+    await page.click('#s-quien [data-close]'); await espera(page, 300);
+    assert.equal(await db(page, 'taller/avance/KTR-482/hechos'), 5);
+    // marcar también a Tomás y guardar
+    await page.click('#av-plus'); await espera(page, 300);
+    await page.click('#q-list [data-uid=u-tom]'); await espera(page);
+    await page.click('#q-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/avance/KTR-482/hechos'), 6);
+    const [t] = Object.values(await db(page, 'taller/avance/KTR-482/terminados'));
+    assert.deepEqual([t.n, t.nombres, t.uids, t.por], [6, 'Wilmer y Tomás Sánchez', 'u-wil,u-tom', 'Wilmer']);
+    assert.match(await texto(page, '.term'), /Quién terminó cada módulo\s*6 Wilmer y Tomás Sánchez\s*\d+ de \w+ · [^·]+$/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('en un celular compartido se puede elegir a otra persona; queda quién lo registró', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    await page.click('#av-plus'); await espera(page, 300);
+    await page.click('#q-list [data-uid=u-nico]'); await espera(page);
+    assert.ok(await page.isDisabled('#q-save'), 'sin nadie marcado no se puede guardar');
+    await page.click('#q-list [data-uid=u-wil]'); await page.click('#q-save'); await espera(page, 400);
+    const [t] = Object.values(await db(page, 'taller/avance/KTR-482/terminados'));
+    assert.deepEqual([t.nombres, t.por], ['Wilmer', 'Nicolás Rincón']);
+    assert.match(await texto(page, '.term-row'), /Wilmer.* · registró Nicolás$/);
+    await ctx.close();
+  });
+
+  it('quitar un módulo borra el registro de quién lo terminó', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    for (let i = 0; i < 2; i++) { await page.click('#av-plus'); await espera(page, 250); await page.click('#q-save'); await espera(page, 300); }
+    assert.deepEqual(Object.values(await db(page, 'taller/avance/KTR-482/terminados')).map(t => t.n).sort(), [6, 7]);
+    assert.deepEqual(await page.$$eval('.term-n', e => e.map(x => x.textContent)), ['7', '6']);
+    await page.click('#av-minus'); await espera(page, 400);
+    assert.deepEqual(Object.values(await db(page, 'taller/avance/KTR-482/terminados')).map(t => t.n), [6]);
+    assert.deepEqual(await page.$$eval('.term-n', e => e.map(x => x.textContent)), ['6']);
     await ctx.close();
   });
 });

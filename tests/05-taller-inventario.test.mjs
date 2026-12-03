@@ -128,6 +128,9 @@ describe('Taller · inventario', () => {
     await alInventario(page);
     await page.click('#i-add'); await espera(page, 300);
     await page.click('#it-save'); await espera(page);
+    assert.equal(await page.$eval('#it-alto', e => e.validity.valid), false, 'alto vacío no pasa');
+    await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '1830');
+    await page.click('#it-save'); await espera(page);
     assert.equal(await texto(page, '#it-err'), 'Elige el color.');
     await page.selectOption('#it-color', 'otro'); await page.click('#it-save'); await espera(page);
     assert.equal(await texto(page, '#it-err'), 'Escribe el color.');
@@ -160,6 +163,69 @@ describe('Taller · inventario', () => {
     assert.equal(await db(page, 'taller/inventario/b1'), null);
     assert.ok((await movsDe(page, 'b1')).some(m => m.tipo === 'borrado' && m.delta === -10));
     assert.equal(await texto(page, '#i-refs'), '2');
+    await ctx.close();
+  });
+});
+
+describe('Taller · formulario de tabla: buscar color, medidas vacías y grosor', () => {
+  it('alto, ancho y grosor aparecen vacíos', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    await page.click('#i-add'); await espera(page, 300);
+    assert.deepEqual(await Promise.all(['#it-alto', '#it-ancho', '#it-grosor', '#it-color-q'].map(x => page.inputValue(x))), ['', '', '', '']);
+    await ctx.close();
+  });
+
+  it('el color se puede buscar escribiendo y elige la primera coincidencia', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    await page.click('#i-add'); await espera(page, 300);
+    await page.fill('#it-color-q', 'nogal'); await espera(page);
+    assert.equal(await page.inputValue('#it-color'), 'Pelikano|Nogal Europeo');
+    const opciones = await page.$$eval('#it-color option', e => e.map(x => x.textContent));
+    assert.ok(opciones.every(o => /nogal/i.test(o) || o === 'Otro color…'), 'el desplegable queda filtrado');
+    await page.fill('#it-color-q', 'blanco'); await espera(page);
+    assert.ok((await page.$$eval('#it-color option', e => e.length)) >= 2, 'varios blancos para elegir en el desplegable');
+    await page.selectOption('#it-color', 'Primadera|Blanco');
+    await page.fill('#it-color-q', 'gris grafito'); await espera(page);
+    assert.equal(await page.inputValue('#it-color'), 'otro', 'si no está en el catálogo pasa a "Otro color"');
+    assert.equal(await page.inputValue('#it-color-other'), 'gris grafito');
+    assert.ok(await page.isVisible('#it-color-other'));
+    await page.fill('#it-color-q', ''); await espera(page);
+    assert.equal(await page.inputValue('#it-color'), '');
+    await ctx.close();
+  });
+
+  it('el grosor es opcional, se guarda, se muestra y separa tablas iguales de distinto grosor', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    const nueva = async (q, alto, ancho, grosor, qty) => {
+      await page.click('#i-add'); await espera(page, 300);
+      await page.fill('#it-color-q', q); await page.fill('#it-alto', alto); await page.fill('#it-ancho', ancho);
+      await page.fill('#it-grosor', grosor); await page.fill('#it-qty', qty);
+      await page.click('#it-save'); await espera(page, 350);
+    };
+    await nueva('nogal', '2440', '2150', '15', '4');
+    const inv = Object.values(await db(page, 'taller/inventario'));
+    assert.equal(inv.length, 5, 'con grosor es otra tabla distinta a la de 2440 × 2150 sin grosor');
+    assert.equal(inv.find(x => x.grosor === 15).cantidad, 4);
+    await nueva('nogal', '2440', '2150', '15', '1');
+    assert.equal(Object.values(await db(page, 'taller/inventario')).find(x => x.grosor === 15).cantidad, 5, 'misma medida y grosor: se suma');
+    await nueva('nogal', '2440', '2150', '18,5', '1');
+    assert.ok(Object.values(await db(page, 'taller/inventario')).some(x => x.grosor === 18.5), 'acepta decimales con coma');
+    assert.ok((await medidas(page)).includes('2440 × 2150 mm · 15 mm de grosor = 5'));
+    // grosor inválido
+    await page.click('#i-add'); await espera(page, 300);
+    await page.fill('#it-color-q', 'nogal'); await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '2150'); await page.fill('#it-grosor', '0');
+    await page.click('#it-save'); await espera(page);
+    assert.match(await texto(page, '#it-err'), /Revisa el grosor/);
+    await page.click('#s-item [data-close]'); await espera(page, 300);
+    // editar conserva el grosor
+    const id = Object.entries(await db(page, 'taller/inventario')).find(([, x]) => x.grosor === 15)[0];
+    await page.click(`[data-open="${id}"]`); await espera(page, 300); await page.click('#m-edit'); await espera(page, 300);
+    assert.equal(await page.inputValue('#it-grosor'), '15');
+    await page.fill('#it-qty', '3'); await page.click('#it-save'); await espera(page, 300);
+    assert.deepEqual([await db(page, `taller/inventario/${id}/grosor`), await db(page, `taller/inventario/${id}/cantidad`)], [15, 3]);
     await ctx.close();
   });
 });

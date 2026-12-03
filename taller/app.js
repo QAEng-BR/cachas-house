@@ -34,7 +34,6 @@
     Kronospan: ['Cannolo', 'Cotta', 'Gold', 'Náutico', 'Ristretto'],
     Primadera: ['Blanco'],
   };
-  const MEDIDA_STD = [2440, 2150];   // alto × ancho en mm que se propone al crear una tabla
   const POCAS = 2;                   // "con 2 o menos" = alerta de pocas tablas
 
   /* Costos: reparto del valor cobrado. Mano de obra va a su propio presupuesto; el resto de gastos, a materiales. */
@@ -42,7 +41,7 @@
   const CATS = { madera: 'Madera', materiales: 'Materiales y herrajes', transporte: 'Transporte', mano: 'Mano de obra', otros: 'Otros' };
 
   let me = null;                     // { uid, name, username, role }
-  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {};
+  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {}, equipo = {};
   let loaded = { projects: false, avance: false, comentarios: false, inventario: false, movs: false, costos: false };
   let offs = [];
   let tab = 'proyectos', current = null;
@@ -54,7 +53,7 @@
 
   /* ─── utilidades ─── */
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-  const medida = it => (it.largo || '?') + ' × ' + (it.ancho || '?') + ' mm';
+  const medida = it => (it.largo || '?') + ' × ' + (it.ancho || '?') + ' mm' + (it.grosor ? ' · ' + String(it.grosor).replace('.', ',') + ' mm de grosor' : '');
   const nombre = it => it.color + ' RH';
   const descItem = it => [nombre(it), it.marca, medida(it)].filter(Boolean).join(' · ');
   const fecha = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '';
@@ -174,6 +173,8 @@
     const hc = con.on('value', s => { clearTimeout(conTimer); if (s.val()) $('offline').hidden = true; else conTimer = setTimeout(() => { $('offline').hidden = false; }, 2500); });
     offs.push(() => con.off('value', hc));
     listen(db.ref('config'), v => { config = v || {}; });
+    /* equipo (para "¿quién terminó el módulo?"): si las reglas aún no lo permiten, queda solo quien inició sesión */
+    { const r = db.ref('users'), h = r.on('value', s => { equipo = s.val() || {}; }, () => { equipo = {}; }); offs.push(() => r.off('value', h)); }
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     route();
@@ -314,7 +315,7 @@
         <div class="av-btns">
           <button class="av-minus" type="button" id="av-minus" aria-label="Quitar un módulo hecho" ${hechos ? '' : 'disabled'}>−</button>
           <button class="btn" type="button" id="av-plus" ${faltan ? '' : 'disabled'}>+ Terminamos un módulo</button>
-        </div>${addBtn}`;
+        </div>${addBtn}${terminadosHtml(a)}`;
 
     /* tiempos */
     const t = tiempos(current), jefe = isJefe();
@@ -357,7 +358,39 @@
   }
 
   /* marcar módulos (transacción: dos personas a la vez no se pisan) */
-  async function cambiarHechos(delta) {
+  /* "¿Quién terminó el módulo?": por defecto quien inició sesión; se pueden marcar varios (el celular del taller puede ser compartido) */
+  let quienSel = new Set();
+  function personas() {
+    const lista = Object.entries(equipo).filter(([, u]) => u && u.active !== false && u.name).map(([uid, u]) => ({ uid, name: u.name }));
+    if (me && !lista.some(x => x.uid === me.uid)) lista.push({ uid: me.uid, name: quien() });
+    return lista.sort((a, b) => (b.uid === (me && me.uid)) - (a.uid === (me && me.uid)) || a.name.localeCompare(b.name));
+  }
+  function renderQuien() {
+    $('q-list').innerHTML = personas().map(x => `<button type="button" class="chip q-chip ${quienSel.has(x.uid) ? 'on' : ''}" data-uid="${esc(x.uid)}">${quienSel.has(x.uid) ? '✓ ' : ''}${esc(x.name)}</button>`).join('');
+    $('q-save').disabled = !quienSel.size;
+  }
+  function abrirQuien() {
+    const a = avance[current] || {};
+    if (!a.total || (a.hechos || 0) >= a.total) return;
+    quienSel = new Set(me ? [me.uid] : []);
+    $('q-title').textContent = '¿Quién terminó el módulo ' + ((a.hechos || 0) + 1) + ' de ' + a.total + '?';
+    renderQuien();
+    openSheet('s-quien');
+  }
+  $('q-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-uid]'); if (!b) return;
+    quienSel.has(b.dataset.uid) ? quienSel.delete(b.dataset.uid) : quienSel.add(b.dataset.uid);
+    renderQuien();
+  });
+  $('q-save').addEventListener('click', async () => {
+    const gente = personas().filter(x => quienSel.has(x.uid));
+    if (!gente.length) return;
+    $('q-save').disabled = true;
+    try { closeSheets(); await cambiarHechos(1, gente); } catch (err) { fail(err); } finally { $('q-save').disabled = false; }
+  });
+  const nombresTxt = arr => arr.length < 2 ? (arr[0] || '') : arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1];
+
+  async function cambiarHechos(delta, gente) {
     const r = await db.ref('taller/avance/' + current).transaction(cur => {
       if (!cur || !cur.total) return cur;
       const h = Math.max(0, Math.min(cur.total, (cur.hechos || 0) + delta));
@@ -369,8 +402,22 @@
     });
     if (r.committed) {
       const v = r.snapshot.val() || {};
+      const tref = db.ref('taller/avance/' + current + '/terminados');
+      if (delta > 0 && gente && gente.length) {
+        await tref.push({ n: v.hechos, nombres: nombresTxt(gente.map(x => x.name)).slice(0, 200), uids: gente.map(x => x.uid).join(',').slice(0, 300), por: quien().slice(0, 60), fecha: TS });
+      } else if (delta < 0) {   // quitar un módulo borra el registro de quién lo terminó
+        const up = {};
+        Object.entries(v.terminados || {}).forEach(([id, t]) => { if ((t.n || 0) > v.hechos) up[id] = null; });
+        if (Object.keys(up).length) await tref.update(up);
+      }
       toast(delta > 0 ? (v.hechos === v.total ? '¡Todos los módulos listos!' : 'Módulo marcado · van ' + v.hechos + ' de ' + v.total) : 'Se quitó un módulo · van ' + v.hechos);
     }
+  }
+  function terminadosHtml(a) {
+    const l = Object.values(a.terminados || {}).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (y.n || 0) - (x.n || 0) || (y.fecha || 0) - (x.fecha || 0));
+    if (!l.length) return '';
+    return `<div class="term"><h5>Quién terminó cada módulo</h5>${l.map(t => `<div class="term-row"><span class="term-n">${t.n}</span>
+      <div><b>${esc(t.nombres || '')}</b><small>${esc(dia(t.fecha || Date.now()))} · ${esc(hora(t.fecha || Date.now()))}${t.por && !String(t.nombres || '').includes(t.por) ? ' · registró ' + esc(String(t.por).split(' ')[0]) : ''}</small></div></div>`).join('')}</div>`;
   }
   /* jefes: sumar un módulo al total del proyecto */
   async function agregarModulo() {
@@ -387,7 +434,7 @@
   }
   $('d-avance').addEventListener('click', e => {
     if (e.target.closest('#av-add')) { agregarModulo().catch(fail); return; }
-    if (e.target.closest('#av-plus')) cambiarHechos(1).catch(fail);
+    if (e.target.closest('#av-plus')) abrirQuien();
     else if (e.target.closest('#av-minus')) { if (confirm('¿Quitar un módulo de los hechos?')) cambiarHechos(-1).catch(fail); }
   });
   $('d-time').addEventListener('click', e => {
@@ -841,6 +888,10 @@
     L.push(filaCSV(['Mano de obra (' + REPARTO.mano * 100 + '%)', k.cobros.manoEsp, k.cobros.cobMano, k.mano]));
     L.push(filaCSV(['Ganancia (' + REPARTO.ganancia * 100 + '%)', k.cobros.ganEsp, k.cobros.cobGan, '']));
     L.push('');
+    L.push(filaCSV(['MÓDULOS TERMINADOS']));
+    L.push(filaCSV(['Módulo', 'Quién lo terminó', 'Fecha', 'Registró']));
+    Object.values(a.terminados || {}).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (x.n || 0) - (y.n || 0)).forEach(t => L.push(filaCSV([t.n, t.nombres || '', fechaCSV(t.fecha), t.por || ''])));
+    L.push('');
     L.push(filaCSV(['ABONOS DEL CLIENTE']));
     L.push(filaCSV(['Fecha', 'Monto', 'Nota', 'Registró']));
     Object.values(c.abonos || {}).sort((x, y) => (x.fecha || 0) - (y.fecha || 0)).forEach(x => L.push(filaCSV([fechaCSV(x.fecha), x.monto, x.nota || '', x.autor || ''])));
@@ -1022,10 +1073,25 @@
   /* nueva / editar tabla: color, alto y ancho */
   let itId = null;
   const colorKey = (marca, color) => (marca || 'otro') + '|' + color;
-  $('it-color').innerHTML = '<option value="">Elige un color…</option>' +
-    Object.entries(CATALOGO).map(([marca, cs]) => `<optgroup label="${esc(marca)}">${cs.map(c => `<option value="${esc(colorKey(marca, c))}">${esc(c)}</option>`).join('')}</optgroup>`).join('') +
-    '<option value="otro">Otro color…</option>';
-  $('it-color').addEventListener('change', () => $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro'));
+  /* lista de colores filtrada por lo que se escriba en el buscador (color o marca) */
+  function llenarColores(q) {
+    const t = norm(q || '');
+    const grupos = Object.entries(CATALOGO).map(([marca, cs]) => [marca, cs.filter(c => !t || norm(c).includes(t) || norm(marca).includes(t))]).filter(([, cs]) => cs.length);
+    $('it-color').innerHTML = (t ? (grupos.length ? '' : '<option value="">Ningún color coincide</option>') : '<option value="">Elige un color…</option>') +
+      grupos.map(([marca, cs]) => `<optgroup label="${esc(marca)}">${cs.map(c => `<option value="${esc(colorKey(marca, c))}">${esc(c)}</option>`).join('')}</optgroup>`).join('') +
+      '<option value="otro">Otro color…</option>';
+    return grupos;
+  }
+  llenarColores('');
+  const verOtro = () => $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro');
+  $('it-color').addEventListener('change', verOtro);
+  $('it-color-q').addEventListener('input', () => {
+    const q = $('it-color-q').value.trim(), grupos = llenarColores(q);
+    if (!q) $('it-color').value = '';
+    else if (grupos.length) $('it-color').value = colorKey(grupos[0][0], grupos[0][1][0]);   // elige la primera coincidencia
+    else { $('it-color').value = 'otro'; $('it-color-other').value = q; }                  // no está en el catálogo: color propio
+    verOtro();
+  });
 
   function openItem(id, preset) {
     const it = id ? inventario[id] : null;
@@ -1034,11 +1100,13 @@
     $('it-err').textContent = '';
     const src = it || preset;
     const enCatalogo = src && src.marca && (CATALOGO[src.marca] || []).includes(src.color);
+    $('it-color-q').value = ''; llenarColores('');
     $('it-color').value = !src ? '' : enCatalogo ? colorKey(src.marca, src.color) : 'otro';
     $('it-color-other').value = src && !enCatalogo ? src.color : '';
     $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro');
-    $('it-alto').value = it ? it.largo : MEDIDA_STD[0];
-    $('it-ancho').value = it ? it.ancho : MEDIDA_STD[1];
+    $('it-alto').value = it ? it.largo : '';
+    $('it-ancho').value = it ? it.ancho : '';
+    $('it-grosor').value = it && it.grosor ? it.grosor : '';
     $('it-qty').value = it ? (it.cantidad || 0) : 1;
     $('it-qty').min = it ? 0 : 1;
     $('it-note').value = '';
@@ -1057,13 +1125,15 @@
     else if (cv) [marca, color] = cv.split('|');
     const largo = parseInt($('it-alto').value, 10), ancho = parseInt($('it-ancho').value, 10);
     const cantidad = parseInt($('it-qty').value, 10);
+    const gTxt = $('it-grosor').value.trim(), grosor = gTxt ? Math.round(parseFloat(gTxt.replace(',', '.')) * 10) / 10 : null;
     if (!color) return cv === 'otro' ? 'Escribe el color.' : 'Elige el color.';
     if (!(largo > 0 && largo <= 10000)) return 'Revisa el alto (en milímetros).';
     if (!(ancho > 0 && ancho <= 10000)) return 'Revisa el ancho (en milímetros).';
+    if (gTxt && !(grosor >= 0.1 && grosor <= 200)) return 'Revisa el grosor (en milímetros, ej. 15).';
     if (!(cantidad >= (itId ? 0 : 1) && cantidad <= 100000)) return itId ? 'La cantidad no puede ser negativa.' : 'La cantidad debe ser 1 o más.';
-    return { material: MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, cantidad };
+    return { material: MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, grosor, cantidad };
   }
-  const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho;
+  const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho && (a.grosor || null) === (b.grosor || null);
 
   $('it-form').addEventListener('submit', async e => {
     e.preventDefault();
@@ -1078,7 +1148,7 @@
           toast('Ya existía: se sumaron ' + d.cantidad + ' a ' + dup.color);
         } else {
           const ref = db.ref('taller/inventario').push();
-          await ref.set({ ...d, updatedAt: TS, updatedBy: quien() });
+          await ref.set({ ...d, grosor: d.grosor || null, updatedAt: TS, updatedBy: quien() });
           await logMove(ref.key, d, d.cantidad, 'nuevo');
           abiertos.add(colorDe(d));
           toast('Tabla agregada al inventario');
@@ -1088,7 +1158,7 @@
         const dup = items().find(x => x.id !== itId && sameItem(x, d));
         if (dup) { $('it-err').textContent = 'Ya existe otra tabla igual (' + dup.color + '). Cambia algún dato o ajusta esa.'; return; }
         const { cantidad, ...datos } = d;
-        await db.ref('taller/inventario/' + itId).update({ ...datos, grosor: null, updatedAt: TS, updatedBy: quien() });
+        await db.ref('taller/inventario/' + itId).update({ ...datos, grosor: datos.grosor || null, updatedAt: TS, updatedBy: quien() });
         const delta = cantidad - (old.cantidad || 0);
         if (delta) await moveQty(itId, delta, 'ajuste', { nota: $('it-note').value.trim() || 'Corrección de cantidad' });
         toast('Cambios guardados');

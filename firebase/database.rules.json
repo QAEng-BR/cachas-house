@@ -18,7 +18,7 @@
       }
     },
     "users": {
-      ".read": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com'))",
+      ".read": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)",
       ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com'))",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
@@ -283,6 +283,29 @@
           },
           "updatedBy": {
             ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "terminados": {
+            "$id": {
+              ".validate": "newData.hasChildren(['n', 'nombres', 'fecha'])",
+              "n": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 500"
+              },
+              "nombres": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+              },
+              "uids": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "por": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "fecha": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           },
           "$other": {
             ".validate": false

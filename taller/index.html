@@ -290,6 +290,14 @@
     .avance .bar { height: 12px; margin-top: .8rem; }
     .av-btns { display: grid; grid-template-columns: 64px 1fr; gap: .5rem; margin-top: .9rem; }
     .av-btns .btn { margin: 0; }
+    .q-list { display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 0 1.1rem; }
+    .q-chip { min-height: 46px; font-size: .95rem; padding: .45rem 1.05rem; }
+    .term { margin-top: 1rem; border-top: 1.5px solid var(--border); padding-top: .8rem; }
+    .term h5 { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: .4rem; }
+    .term-row { display: flex; align-items: center; gap: .65rem; padding: .35rem 0; }
+    .term-n { flex: 0 0 30px; height: 30px; border-radius: 50%; background: var(--surf2); display: grid; place-items: center; font-weight: 800; font-size: .85rem; color: var(--dark); }
+    .term-row b { display: block; font-size: .92rem; color: var(--dark); }
+    .term-row small { font-size: .76rem; color: var(--muted); }
     .av-add { display: block; width: 100%; margin-top: .7rem; min-height: 44px; border-radius: 14px; border: 2px dashed var(--accent); color: var(--accentdk); font-weight: 700; font-size: .92rem; background: transparent; }
     .av-add:active { background: rgba(235,180,120,.12); }
     .av-minus { min-height: 54px; border-radius: 16px; background: var(--surf2); color: var(--dark); font-size: 1.6rem; font-weight: 700; }
@@ -563,19 +571,33 @@
   <button class="btn btn-ghost btn-sm" type="button" id="m-edit" style="margin:1rem auto 0">Editar o corregir esta tabla</button>
 </div>
 
+<!-- ═══ HOJA: ¿quién terminó el módulo? ═══ -->
+<div class="sheet" id="s-quien" role="dialog" aria-modal="true" aria-labelledby="q-title">
+  <div class="grab"></div>
+  <h3 id="q-title">¿Quién terminó el módulo?</h3>
+  <p class="sub">Toca los nombres de quienes lo terminaron. Puedes marcar varios.</p>
+  <div class="q-list" id="q-list"></div>
+  <div class="row-btns">
+    <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+    <button class="btn" type="button" id="q-save">Guardar módulo</button>
+  </div>
+</div>
+
 <!-- ═══ HOJA: nueva / editar tabla ═══ -->
 <div class="sheet" id="s-item" role="dialog" aria-modal="true" aria-labelledby="it-title">
   <div class="grab"></div>
   <h3 id="it-title">Nueva tabla</h3>
   <p class="sub" id="it-sub"></p>
   <form id="it-form">
-    <div class="f"><label for="it-color">Color (melamina RH · catálogo Madecentro)</label>
-      <select id="it-color"></select>
+    <div class="f"><label for="it-color-q">Color (melamina RH · catálogo Madecentro)</label>
+      <input id="it-color-q" type="search" autocomplete="off" placeholder="🔍 Escribe para buscar el color (ej. nogal)" style="margin-bottom:.5rem">
+      <select id="it-color" aria-label="Color"></select>
       <input id="it-color-other" class="hidden" maxlength="60" placeholder="Escribe el color" style="margin-top:.5rem"></div>
     <div class="two">
-      <div class="f"><label for="it-alto">Alto (mm)</label><input id="it-alto" type="number" inputmode="numeric" min="1" max="10000" required></div>
-      <div class="f"><label for="it-ancho">Ancho (mm)</label><input id="it-ancho" type="number" inputmode="numeric" min="1" max="10000" required></div>
+      <div class="f"><label for="it-alto">Alto (mm)</label><input id="it-alto" type="number" inputmode="numeric" min="1" max="10000" placeholder="Ej. 2440" required></div>
+      <div class="f"><label for="it-ancho">Ancho (mm)</label><input id="it-ancho" type="number" inputmode="numeric" min="1" max="10000" placeholder="Ej. 2150" required></div>
     </div>
+    <div class="f"><label for="it-grosor">Grosor (mm, opcional)</label><input id="it-grosor" type="text" inputmode="decimal" maxlength="6" placeholder="Ej. 15"></div>
     <div class="f" id="it-qty-f"><label for="it-qty">Cantidad de tablas</label>
       <input id="it-qty" type="number" inputmode="numeric" min="0" value="1" required></div>
     <div class="f hidden" id="it-note-f"><label for="it-note">Motivo del cambio (opcional)</label><input id="it-note" maxlength="300" placeholder="Ej. conteo físico"></div>

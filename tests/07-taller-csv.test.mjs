@@ -21,6 +21,7 @@ const datos = () => {
     m1: { itemId: 'n1', tipo: 'salida', delta: -3, cantidad: 2, desc: 'Nogal Europeo RH · Pelikano · 2440 × 2150 mm', nota: '', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: t - 3 * DIA },
     m2: { itemId: 'b1', tipo: 'salida', delta: -1, cantidad: 9, desc: 'Blanco RH · Primadera · 2440 × 1830 mm', nota: '', proyecto: 'MNB-215', authorName: 'Tomás', createdAt: t - DIA },
   };
+  s.taller.avance['KTR-482'].terminados = { t1: { n: 5, nombres: 'Wilmer y Tomás Sánchez', uids: 'u-wil,u-tom', por: 'Wilmer', fecha: t - DIA } };
   s.taller.comentarios['KTR-482'].c2 = { text: '=SUMA(A1)', authorUid: 'u-tom', authorName: 'Tomás Sánchez', createdAt: t - DIA };
   return s;
 };
@@ -63,6 +64,7 @@ describe('Taller · CSV del proyecto', () => {
     assert.deepEqual(despues('ABONOS DEL CLIENTE', 2).map(l => l.split(';').slice(1)), [['6000000', 'Anticipo', 'Nicolás Rincón'], ['1500000', '', 'Ale']]);
     assert.deepEqual(despues('GASTOS', 2).map(l => l.split(';')[1]), ['Madera', 'Mano de obra']);
     assert.ok(csv.includes(';"12 láminas; Blanco ""RH""";'), 'textos con ; y comillas quedan bien encerrados');
+    assert.match(despues('MÓDULOS TERMINADOS', 1)[0], /^5;Wilmer y Tomás Sánchez;[\d/]+;Wilmer$/);
     const tablas = despues('TABLAS DEL INVENTARIO USADAS', 2);
     assert.match(tablas[0], /;Nogal Europeo RH · Pelikano · 2440 × 2150 mm;3;Wilmer;$/);
     assert.equal(tablas[1], '', 'solo las tablas de este proyecto');
