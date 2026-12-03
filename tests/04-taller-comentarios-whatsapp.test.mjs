@@ -66,6 +66,53 @@ describe('Taller · comentarios y avisos', () => {
   });
 });
 
+describe('Taller · comentarios solucionados (Ok) y campo compacto', () => {
+  it('el campo de comentario es de una línea con el botón al lado y crece al escribir', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    const [t, b] = await Promise.all([page.locator('#d-cmt-input').boundingBox(), page.locator('#d-cmt-form button').boundingBox()]);
+    assert.ok(t.height <= 50, 'alto de una línea: ' + t.height);
+    assert.ok(Math.abs(t.y + t.height - (b.y + b.height)) < 2 && b.x > t.x + t.width - 2, 'el botón queda al lado');
+    await page.fill('#d-cmt-input', 'línea 1\nlínea 2\nlínea 3\nlínea 4'); await page.dispatchEvent('#d-cmt-input', 'input'); await espera(page);
+    const t2 = await page.locator('#d-cmt-input').boundingBox();
+    assert.ok(t2.height > t.height && t2.height <= 133, 'crece hasta un máximo: ' + t2.height);
+    await page.click('#d-cmt-form button'); await espera(page, 300);
+    assert.ok((await page.locator('#d-cmt-input').boundingBox()).height <= 50, 'vuelve a una línea después de publicar');
+    await ctx.close();
+  });
+
+  it('Ok marca el comentario como solucionado (quién y cuándo) y se puede volver a pendiente', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    assert.equal(await texto(page, '#d-cmt-count'), '1 comentario · 1 pendiente');
+    await page.click('[data-ok=c1]'); await espera(page, 300);
+    const r = await db(page, 'taller/comentarios/KTR-482/c1/resuelto');
+    assert.deepEqual([r.por, r.uid, r.at > 0], ['Nicolás Rincón', 'u-nico', true]);
+    assert.equal(await texto(page, '#d-cmt-count'), '1 comentario · todo ok');
+    assert.ok(await page.$eval('.cmt', e => e.classList.contains('resuelto')));
+    assert.match(await texto(page, '.cmt-res'), /^✓ Solucionado por Nicolás · /);
+    assert.equal(await texto(page, '[data-ok=c1]'), '✓ Ok');
+    assert.equal(await db(page, 'taller/comentarios/KTR-482/c1/text'), 'Llegaron las bisagras.', 'el comentario no cambia');
+    await page.click('[data-ok=c1]'); await espera(page, 300);
+    assert.equal(await db(page, 'taller/comentarios/KTR-482/c1/resuelto'), null);
+    assert.equal(await texto(page, '#d-cmt-count'), '1 comentario · 1 pendiente');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('cualquiera del equipo puede dar Ok y lo ven todos en vivo', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    await page.evaluate(() => window.__mockDB.set('taller/comentarios/KTR-482/c1/resuelto', { por: 'Wilmer', uid: 'u-wil', at: Date.now() }));
+    await espera(page, 300);
+    assert.match(await texto(page, '.cmt-res'), /Solucionado por Wilmer/);
+    await ctx.close();
+  });
+});
+
 describe('Taller · aviso al cliente por cambio de etapa', () => {
   it('al cambiar la etapa ofrece avisar al cliente con el mensaje listo (solo si el jefe quiere)', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });

@@ -94,42 +94,45 @@ describe('Taller · proyectos', () => {
 describe('Taller · quién terminó cada módulo', () => {
   const chips = page => page.$$eval('#q-list .q-chip', e => e.map(x => [x.textContent.replace('✓ ', '').trim(), x.classList.contains('on')]));
 
-  it('al terminar un módulo pregunta quién fue (por defecto quien inició sesión) y lo guarda', async () => {
+  it('pregunta quién lo terminó con opciones fijas (Tomás, Wilmer, Nicolás, Otro) y lo guarda', async () => {
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'wilmer');
     await page.click('[data-code="KTR-482"]'); await espera(page);
     await page.click('#av-plus'); await espera(page, 300);
     assert.equal(await texto(page, '#q-title'), '¿Quién terminó el módulo 6 de 8?');
-    const c = await chips(page);
-    assert.deepEqual(c[0], ['Wilmer', true], 'primero y marcado: quien inició sesión');
-    assert.ok(!c.some(([n]) => n === 'Inactivo'), 'no muestra usuarios desactivados');
-    assert.equal(c.length, 5);
+    assert.deepEqual(await chips(page), [['Tomás', false], ['Wilmer', true], ['Nicolás', false], ['Otro', false]], 'quien inició sesión ya viene marcado');
+    assert.ok(await page.isHidden('#q-otro'));
     // cancelar no marca nada
     await page.click('#s-quien [data-close]'); await espera(page, 300);
     assert.equal(await db(page, 'taller/avance/KTR-482/hechos'), 5);
     // marcar también a Tomás y guardar
     await page.click('#av-plus'); await espera(page, 300);
-    await page.click('#q-list [data-uid=u-tom]'); await espera(page);
+    await page.click('#q-list [data-q="Tomás"]'); await espera(page);
     await page.click('#q-save'); await espera(page, 400);
     assert.equal(await db(page, 'taller/avance/KTR-482/hechos'), 6);
     const [t] = Object.values(await db(page, 'taller/avance/KTR-482/terminados'));
-    assert.deepEqual([t.n, t.nombres, t.uids, t.por], [6, 'Wilmer y Tomás Sánchez', 'u-wil,u-tom', 'Wilmer']);
-    assert.match(await texto(page, '.term'), /Quién terminó cada módulo\s*6 Wilmer y Tomás Sánchez\s*\d+ de \w+ · [^·]+$/);
+    assert.deepEqual([t.n, t.nombres, t.por], [6, 'Tomás y Wilmer', 'Wilmer']);
+    assert.match(await texto(page, '.term'), /Quién terminó cada módulo\s*6 Tomás y Wilmer\s*\d+ de \w+ · [^·]+$/);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
 
-  it('en un celular compartido se puede elegir a otra persona; queda quién lo registró', async () => {
+  it('"Otro" pide el nombre; quien no está en la lista empieza sin nadie marcado y queda como quien registró', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
-    await entrar(page, 'nicolas');
+    await entrar(page, 'ale');
     await page.click('[data-code="KTR-482"]'); await espera(page);
     await page.click('#av-plus'); await espera(page, 300);
-    await page.click('#q-list [data-uid=u-nico]'); await espera(page);
+    assert.ok((await chips(page)).every(([, on]) => !on));
     assert.ok(await page.isDisabled('#q-save'), 'sin nadie marcado no se puede guardar');
-    await page.click('#q-list [data-uid=u-wil]'); await page.click('#q-save'); await espera(page, 400);
+    await page.click('#q-list [data-q="Otro"]'); await espera(page);
+    assert.ok(await page.isVisible('#q-otro'));
+    assert.ok(await page.isDisabled('#q-save'), 'Otro sin nombre no cuenta');
+    await page.fill('#q-otro', '  Jhon   Pérez ');
+    await page.click('#q-list [data-q="Nicolás"]');
+    await page.click('#q-save'); await espera(page, 400);
     const [t] = Object.values(await db(page, 'taller/avance/KTR-482/terminados'));
-    assert.deepEqual([t.nombres, t.por], ['Wilmer', 'Nicolás Rincón']);
-    assert.match(await texto(page, '.term-row'), /Wilmer.* · registró Nicolás$/);
+    assert.deepEqual([t.nombres, t.por], ['Nicolás y Jhon Pérez', 'Ale']);
+    assert.match(await texto(page, '.term-row'), /Nicolás y Jhon Pérez.* · registró Ale$/);
     await ctx.close();
   });
 
@@ -140,6 +143,7 @@ describe('Taller · quién terminó cada módulo', () => {
     for (let i = 0; i < 2; i++) { await page.click('#av-plus'); await espera(page, 250); await page.click('#q-save'); await espera(page, 300); }
     assert.deepEqual(Object.values(await db(page, 'taller/avance/KTR-482/terminados')).map(t => t.n).sort(), [6, 7]);
     assert.deepEqual(await page.$$eval('.term-n', e => e.map(x => x.textContent)), ['7', '6']);
+    assert.doesNotMatch(await texto(page, '.term'), /registró/, 'Tomás se marcó a sí mismo');
     await page.click('#av-minus'); await espera(page, 400);
     assert.deepEqual(Object.values(await db(page, 'taller/avance/KTR-482/terminados')).map(t => t.n), [6]);
     assert.deepEqual(await page.$$eval('.term-n', e => e.map(x => x.textContent)), ['6']);
@@ -221,8 +225,40 @@ describe('Taller · tiempos de armado', () => {
     const t = await texto(page, '#d-time');
     assert.match(t, /Día 1 de armado/);
     assert.match(t, /Estimado de Nico\s*5 días\s*quedan 4/);
-    assert.match(t, /Estimado del equipo\s*6 días\s*quedan 5/);
+    assert.match(t, /Estimado del equipo[^\d]*6 días\s*quedan 5/);
     await ctx.close();
+  });
+
+  it('el estimado del equipo se puede editar después de puesto', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'wilmer');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    assert.match(await texto(page, '#d-time'), /Estimado del equipo ✏️ Editar\s*8 días/);
+    await page.click('#t-eq-edit'); await espera(page);
+    assert.equal(await page.inputValue('#t-eq2'), '8');
+    await page.fill('#t-eq2', '0'); await page.click('#t-eq-save'); await espera(page);
+    assert.match(await texto(page, '#toast'), /Escribe en cuántos días/);
+    await page.fill('#t-eq2', '10'); await page.click('#t-eq-save'); await espera(page, 300);
+    assert.equal(await db(page, 'taller/avance/KTR-482/diasEquipo'), 10);
+    assert.ok(await page.isHidden('#t-eq2'));
+    assert.match(await texto(page, '#d-time'), /Estimado del equipo ✏️ Editar\s*10 días/);
+    assert.ok((await db(page, 'taller/avance/KTR-482/inicio')) > 0, 'no cambia el inicio');
+    await ctx.close();
+  });
+
+  it('en un proyecto terminado solo un jefe puede corregir el estimado del equipo', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    await page.click('#p-filter [data-f=entregados]'); await espera(page);
+    await page.click('[data-code="HGT-104"]'); await espera(page);
+    assert.equal(await page.locator('#t-eq-edit').count(), 0);
+    await ctx.close();
+    const j = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(j.page, 'nicolas');
+    await j.page.click('#p-filter [data-f=entregados]'); await espera(j.page);
+    await j.page.click('[data-code="HGT-104"]'); await espera(j.page);
+    assert.equal(await j.page.locator('#t-eq-edit').count(), 1);
+    await j.ctx.close();
   });
 
   it('cuenta días hábiles de lunes a sábado y compara con los estimados', async () => {
@@ -233,7 +269,7 @@ describe('Taller · tiempos de armado', () => {
     const t = await texto(page, '#d-time');
     assert.match(t, /Armado en 6 días hábiles/);
     assert.match(t, /Estimado de Nico\s*5 días\s*\+1 día/);
-    assert.match(t, /Estimado del equipo\s*7 días\s*1 día antes/);
+    assert.match(t, /Estimado del equipo[^\d]*7 días\s*1 día antes/);
     await ctx.close();
   });
 

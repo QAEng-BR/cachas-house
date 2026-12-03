@@ -22,6 +22,7 @@ const datos = () => {
     m2: { itemId: 'b1', tipo: 'salida', delta: -1, cantidad: 9, desc: 'Blanco RH · Primadera · 2440 × 1830 mm', nota: '', proyecto: 'MNB-215', authorName: 'Tomás', createdAt: t - DIA },
   };
   s.taller.avance['KTR-482'].terminados = { t1: { n: 5, nombres: 'Wilmer y Tomás Sánchez', uids: 'u-wil,u-tom', por: 'Wilmer', fecha: t - DIA } };
+  s.taller.comentarios['KTR-482'].c1.resuelto = { por: 'Nicolás Rincón', uid: 'u-nico', at: t - 3600e3 };
   s.taller.comentarios['KTR-482'].c2 = { text: '=SUMA(A1)', authorUid: 'u-tom', authorName: 'Tomás Sánchez', createdAt: t - DIA };
   return s;
 };
@@ -69,8 +70,8 @@ describe('Taller · CSV del proyecto', () => {
     assert.match(tablas[0], /;Nogal Europeo RH · Pelikano · 2440 × 2150 mm;3;Wilmer;$/);
     assert.equal(tablas[1], '', 'solo las tablas de este proyecto');
     const cm = despues('COMENTARIOS', 3);
-    assert.match(cm[0], /;Wilmer;Llegaron las bisagras\.$/);
-    assert.match(cm[1], /;Tomás Sánchez;'=SUMA\(A1\)$/, 'una fórmula no se ejecuta al abrir en Excel');
+    assert.match(cm[0], /;Wilmer;Llegaron las bisagras\.;Solucionado por Nicolás Rincón el [\d/]+$/);
+    assert.match(cm[1], /;Tomás Sánchez;'=SUMA\(A1\);Pendiente$/, 'una fórmula no se ejecuta al abrir en Excel');
     assert.deepEqual(errores, []);
     await ctx.close();
   });

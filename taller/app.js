@@ -41,10 +41,10 @@
   const CATS = { madera: 'Madera', materiales: 'Materiales y herrajes', transporte: 'Transporte', mano: 'Mano de obra', otros: 'Otros' };
 
   let me = null;                     // { uid, name, username, role }
-  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {}, equipo = {};
+  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {};
   let loaded = { projects: false, avance: false, comentarios: false, inventario: false, movs: false, costos: false };
   let offs = [];
-  let tab = 'proyectos', current = null;
+  let tab = 'proyectos', current = null, editEq = false;   // editEq: editando el estimado del equipo
   let pFilter = 'activos', hFilter = 'todos', cFilter = 'activos', cView = 'proyectos', gCat = '';
 
   const isJefe = () => !!me && (me.role === 'admin' || me.role === 'supervisor');   // ★ jefe en el panel admin
@@ -173,8 +173,6 @@
     const hc = con.on('value', s => { clearTimeout(conTimer); if (s.val()) $('offline').hidden = true; else conTimer = setTimeout(() => { $('offline').hidden = false; }, 2500); });
     offs.push(() => con.off('value', hc));
     listen(db.ref('config'), v => { config = v || {}; });
-    /* equipo (para "¿quién terminó el módulo?"): si las reglas aún no lo permiten, queda solo quien inició sesión */
-    { const r = db.ref('users'), h = r.on('value', s => { equipo = s.val() || {}; }, () => { equipo = {}; }); offs.push(() => r.off('value', h)); }
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     route();
@@ -196,6 +194,7 @@
     const h = decodeURIComponent(location.hash.slice(1));
     current = h.startsWith('p-') ? h.slice(2) : null;
     if (avisoEtapa && avisoEtapa.code !== current) avisoEtapa = null;
+    editEq = false;
     tab = current ? 'proyectos' : (TITLES[h] ? h : 'proyectos');
     if (tab === 'costos' && !isJefe()) tab = 'proyectos';
     $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
@@ -337,7 +336,9 @@
       html = `<div class="tcard ${t.late ? 'late' : 'ok'}"><div class="tcard-head"><span class="tbox-ico">${t.st === 'hecho' ? '✓' : t.late ? '⚠' : '⏱'}</span><div>${head}</div></div>
         <div class="trows">
           ${fila('Estimado de Nico', t.nico, t.real)}
-          ${fila('Estimado del equipo', t.equipo, t.real)}
+          ${editEq ? `<div class="trow teq"><span>Estimado del equipo</span><input id="t-eq2" type="number" inputmode="numeric" min="1" max="365" value="${t.equipo || ''}" aria-label="Días estimados por el equipo">
+            <button class="btn btn-dark btn-sm" type="button" id="t-eq-save">Guardar</button></div>`
+            : fila('Estimado del equipo' + (t.st !== 'hecho' || jefe ? ' <button class="t-edit" type="button" id="t-eq-edit">✏️ Editar</button>' : ''), t.equipo, t.real)}
           <div class="trow"><span>${t.st === 'hecho' ? 'Tiempo real' : 'Llevan'}</span><b>${plural(t.real, 'día', 'días')}</b><span></span></div>
         </div></div>`;
     }
@@ -350,40 +351,47 @@
     $('d-cmt-wa').innerHTML = ultimoComentario && ultimoComentario.code === current
       ? `<div class="wa-row">${!isJefe() && jefeTel ? `<a class="btn btn-wa" href="${esc(waJefe(ultimoComentario, jefeTel))}" target="_blank" rel="noopener" data-wa-cmt>Avisar a ${esc(jefeNom)} por WhatsApp</a>` : ''}
           <a class="btn btn-wa" href="${esc(waEquipo(ultimoComentario))}" target="_blank" rel="noopener" data-wa-cmt id="d-cmt-wa-btn">Avisar al grupo por WhatsApp</a></div>` : '';
-    $('d-cmt-count').textContent = cm.length ? plural(cm.length, 'comentario', 'comentarios') : '';
-    $('d-cmts').innerHTML = cm.length ? cm.map(([, c]) => `
-      <div class="cmt"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
-      <div class="cmt-text">${esc(c.text)}</div></div>`).join('')
+    const pend = cm.filter(([, c]) => !c.resuelto).length;
+    $('d-cmt-count').textContent = cm.length ? plural(cm.length, 'comentario', 'comentarios') + (pend ? ' · ' + plural(pend, 'pendiente', 'pendientes') : ' · todo ok') : '';
+    $('d-cmts').innerHTML = cm.length ? cm.map(([id, c]) => `
+      <div class="cmt ${c.resuelto ? 'resuelto' : ''}"><div class="cmt-top"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
+        <button class="cmt-ok ${c.resuelto ? 'on' : ''}" type="button" data-ok="${esc(id)}" aria-label="${c.resuelto ? 'Marcar como pendiente' : 'Marcar como solucionado'}">${c.resuelto ? '✓ Ok' : 'Ok'}</button></div>
+      <div class="cmt-text">${esc(c.text)}</div>
+      ${c.resuelto ? `<div class="cmt-res">✓ Solucionado por ${esc(String(c.resuelto.por || '').split(' ')[0])} · ${esc(cuando(c.resuelto.at))}</div>` : ''}</div>`).join('')
       : '<div class="empty" style="padding:1.2rem">Sin comentarios todavía.</div>';
   }
 
   /* marcar módulos (transacción: dos personas a la vez no se pisan) */
-  /* "¿Quién terminó el módulo?": por defecto quien inició sesión; se pueden marcar varios (el celular del taller puede ser compartido) */
+  /* "¿Quién terminó el módulo?": opciones fijas para escoger rápido + "Otro" (escribir el nombre).
+     Se marca de una vez a quien inició sesión si es uno de ellos; se pueden marcar varios. */
+  const QUIEN_FIJOS = ['Tomás', 'Wilmer', 'Nicolás'];
   let quienSel = new Set();
-  function personas() {
-    const lista = Object.entries(equipo).filter(([, u]) => u && u.active !== false && u.name).map(([uid, u]) => ({ uid, name: u.name }));
-    if (me && !lista.some(x => x.uid === me.uid)) lista.push({ uid: me.uid, name: quien() });
-    return lista.sort((a, b) => (b.uid === (me && me.uid)) - (a.uid === (me && me.uid)) || a.name.localeCompare(b.name));
-  }
   function renderQuien() {
-    $('q-list').innerHTML = personas().map(x => `<button type="button" class="chip q-chip ${quienSel.has(x.uid) ? 'on' : ''}" data-uid="${esc(x.uid)}">${quienSel.has(x.uid) ? '✓ ' : ''}${esc(x.name)}</button>`).join('');
-    $('q-save').disabled = !quienSel.size;
+    $('q-list').innerHTML = [...QUIEN_FIJOS, 'Otro'].map(n => `<button type="button" class="chip q-chip ${quienSel.has(n) ? 'on' : ''}" data-q="${esc(n)}">${quienSel.has(n) ? '✓ ' : ''}${esc(n)}</button>`).join('');
+    $('q-otro-f').classList.toggle('hidden', !quienSel.has('Otro'));
+    $('q-save').disabled = !elegidos().length;
   }
+  const elegidos = () => [...QUIEN_FIJOS.filter(n => quienSel.has(n)), ...(quienSel.has('Otro') && $('q-otro').value.trim() ? [$('q-otro').value.trim().replace(/\s+/g, ' ').slice(0, 60)] : [])];
   function abrirQuien() {
     const a = avance[current] || {};
     if (!a.total || (a.hechos || 0) >= a.total) return;
-    quienSel = new Set(me ? [me.uid] : []);
+    const yo = QUIEN_FIJOS.find(n => norm(n) === norm(String(quien()).split(' ')[0]));
+    quienSel = new Set(yo ? [yo] : []);
+    $('q-otro').value = '';
     $('q-title').textContent = '¿Quién terminó el módulo ' + ((a.hechos || 0) + 1) + ' de ' + a.total + '?';
     renderQuien();
     openSheet('s-quien');
   }
   $('q-list').addEventListener('click', e => {
-    const b = e.target.closest('[data-uid]'); if (!b) return;
-    quienSel.has(b.dataset.uid) ? quienSel.delete(b.dataset.uid) : quienSel.add(b.dataset.uid);
+    const b = e.target.closest('[data-q]'); if (!b) return;
+    const n = b.dataset.q;
+    quienSel.has(n) ? quienSel.delete(n) : quienSel.add(n);
     renderQuien();
+    if (n === 'Otro' && quienSel.has('Otro')) $('q-otro').focus();
   });
+  $('q-otro').addEventListener('input', () => { $('q-save').disabled = !elegidos().length; });
   $('q-save').addEventListener('click', async () => {
-    const gente = personas().filter(x => quienSel.has(x.uid));
+    const gente = elegidos();
     if (!gente.length) return;
     $('q-save').disabled = true;
     try { closeSheets(); await cambiarHechos(1, gente); } catch (err) { fail(err); } finally { $('q-save').disabled = false; }
@@ -404,7 +412,7 @@
       const v = r.snapshot.val() || {};
       const tref = db.ref('taller/avance/' + current + '/terminados');
       if (delta > 0 && gente && gente.length) {
-        await tref.push({ n: v.hechos, nombres: nombresTxt(gente.map(x => x.name)).slice(0, 200), uids: gente.map(x => x.uid).join(',').slice(0, 300), por: quien().slice(0, 60), fecha: TS });
+        await tref.push({ n: v.hechos, nombres: nombresTxt(gente).slice(0, 200), por: quien().slice(0, 60), fecha: TS });
       } else if (delta < 0) {   // quitar un módulo borra el registro de quién lo terminó
         const up = {};
         Object.entries(v.terminados || {}).forEach(([id, t]) => { if ((t.n || 0) > v.hechos) up[id] = null; });
@@ -417,7 +425,7 @@
     const l = Object.values(a.terminados || {}).filter(t => (t.n || 0) <= (a.hechos || 0)).sort((x, y) => (y.n || 0) - (x.n || 0) || (y.fecha || 0) - (x.fecha || 0));
     if (!l.length) return '';
     return `<div class="term"><h5>Quién terminó cada módulo</h5>${l.map(t => `<div class="term-row"><span class="term-n">${t.n}</span>
-      <div><b>${esc(t.nombres || '')}</b><small>${esc(dia(t.fecha || Date.now()))} · ${esc(hora(t.fecha || Date.now()))}${t.por && !String(t.nombres || '').includes(t.por) ? ' · registró ' + esc(String(t.por).split(' ')[0]) : ''}</small></div></div>`).join('')}</div>`;
+      <div><b>${esc(t.nombres || '')}</b><small>${esc(dia(t.fecha || Date.now()))} · ${esc(hora(t.fecha || Date.now()))}${t.por && !norm(t.nombres).includes(norm(String(t.por).split(' ')[0])) ? ' · registró ' + esc(String(t.por).split(' ')[0]) : ''}</small></div></div>`).join('')}</div>`;
   }
   /* jefes: sumar un módulo al total del proyecto */
   async function agregarModulo() {
@@ -438,6 +446,14 @@
     else if (e.target.closest('#av-minus')) { if (confirm('¿Quitar un módulo de los hechos?')) cambiarHechos(-1).catch(fail); }
   });
   $('d-time').addEventListener('click', e => {
+    if (e.target.closest('#t-eq-edit')) { editEq = true; renderDetail(); const i = $('t-eq2'); if (i) { i.focus(); i.select(); } return; }
+    if (e.target.closest('#t-eq-save')) {
+      const d = parseInt($('t-eq2').value, 10);
+      if (!(d >= 1 && d <= 365)) { toast('Escribe en cuántos días lo arma el equipo.'); return; }
+      db.ref('taller/avance/' + current).update({ diasEquipo: d, updatedAt: TS, updatedBy: quien() })
+        .then(() => { editEq = false; renderDetail(); toast('Estimado del equipo: ' + plural(d, 'día', 'días')); }).catch(fail);
+      return;
+    }
     if (!e.target.closest('#t-start')) return;
     const d = parseInt($('t-eq').value, 10);
     if (!(d >= 1 && d <= 365)) { toast('Escribe en cuántos días lo arma el equipo.'); return; }
@@ -491,12 +507,22 @@
     if (e.target.closest('#aviso-no') || e.target.closest('#aviso-si')) { setTimeout(() => { avisoEtapa = null; renderAvisoCliente(); }, e.target.closest('#aviso-si') ? 600 : 0); }
     else if (e.target.closest('#aviso-editar')) openProj(current);
   });
+  const crecer = () => { const t = $('d-cmt-input'); t.style.height = '46px'; t.style.height = Math.min(132, t.scrollHeight + 4) + 'px'; };
+  $('d-cmt-input').addEventListener('input', crecer);
   $('d-cmt-form').addEventListener('submit', e => {
     e.preventDefault();
     const text = $('d-cmt-input').value.trim(); if (!text || !current) return;
     const code = current;
     db.ref('taller/comentarios/' + code).push({ text: text.slice(0, 1000), authorUid: me.uid, authorName: quien(), createdAt: TS })
-      .then(() => { $('d-cmt-input').value = ''; ultimoComentario = { code, text }; renderDetail(); toast('Comentario publicado: el equipo lo verá en la app'); }).catch(fail);
+      .then(() => { $('d-cmt-input').value = ''; crecer(); ultimoComentario = { code, text }; renderDetail(); toast('Comentario publicado: el equipo lo verá en la app'); }).catch(fail);
+  });
+  /* Ok: marcar un comentario como solucionado (o volverlo a pendiente) */
+  $('d-cmts').addEventListener('click', e => {
+    const b = e.target.closest('[data-ok]'); if (!b || !current) return;
+    const id = b.dataset.ok, c = (comentarios[current] || {})[id]; if (!c) return;
+    const ref = db.ref('taller/comentarios/' + current + '/' + id + '/resuelto');
+    if (c.resuelto) { if (confirm('¿Marcar este comentario como pendiente otra vez?')) ref.remove().catch(fail); return; }
+    ref.set({ por: quien().slice(0, 60), uid: me.uid, at: TS }).then(() => toast('Comentario marcado como solucionado ✓')).catch(fail);
   });
   $('d-cmt-wa').addEventListener('click', e => { if (e.target.closest('[data-wa-cmt]')) setTimeout(() => { ultimoComentario = null; renderDetail(); }, 500); });
 
@@ -905,8 +931,9 @@
     movsProyecto.forEach(m => L.push(filaCSV([fechaCSV(m.createdAt), m.desc || '', Math.abs(m.delta || 0), m.authorName || '', m.nota || ''])));
     L.push('');
     L.push(filaCSV(['COMENTARIOS']));
-    L.push(filaCSV(['Fecha', 'Autor', 'Comentario']));
-    Object.values(comentarios[code] || {}).sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)).forEach(x => L.push(filaCSV([fechaCSV(x.createdAt), x.authorName || '', x.text || ''])));
+    L.push(filaCSV(['Fecha', 'Autor', 'Comentario', 'Estado']));
+    Object.values(comentarios[code] || {}).sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)).forEach(x => L.push(filaCSV([fechaCSV(x.createdAt), x.authorName || '', x.text || '',
+      x.resuelto ? 'Solucionado por ' + (x.resuelto.por || '') + ' el ' + fechaCSV(x.resuelto.at) : 'Pendiente'])));
 
     const slug = norm(p.project || 'proyecto').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     const nombreArchivo = 'cachas-taller_' + code + '_' + slug + '_' + hoyISO() + '.csv';
