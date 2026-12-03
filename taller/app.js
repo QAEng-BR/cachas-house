@@ -42,7 +42,7 @@
   const CATS = { madera: 'Madera', materiales: 'Materiales y herrajes', transporte: 'Transporte', mano: 'Mano de obra', otros: 'Otros' };
 
   let me = null;                     // { uid, name, username, role }
-  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {};
+  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {};
   let loaded = { projects: false, avance: false, comentarios: false, inventario: false, movs: false, costos: false };
   let offs = [];
   let tab = 'proyectos', current = null;
@@ -173,6 +173,8 @@
     const con = db.ref('.info/connected'); let conTimer;
     const hc = con.on('value', s => { clearTimeout(conTimer); if (s.val()) $('offline').hidden = true; else conTimer = setTimeout(() => { $('offline').hidden = false; }, 2500); });
     offs.push(() => con.off('value', hc));
+    listen(db.ref('config'), v => { config = v || {}; });
+    if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     route();
   });
@@ -192,6 +194,7 @@
     closeSheets();
     const h = decodeURIComponent(location.hash.slice(1));
     current = h.startsWith('p-') ? h.slice(2) : null;
+    if (avisoEtapa && avisoEtapa.code !== current) avisoEtapa = null;
     tab = current ? 'proyectos' : (TITLES[h] ? h : 'proyectos');
     if (tab === 'costos' && !isJefe()) tab = 'proyectos';
     $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
@@ -339,10 +342,13 @@
     }
     $('d-time').innerHTML = html;
 
+    renderAvisoCliente();
     const cm = cmtsOf(current);
     marcarVisto(current);
+    const jefeTel = waDigits(config.reviewerPhone), jefeNom = String(config.reviewerName || 'al jefe');
     $('d-cmt-wa').innerHTML = ultimoComentario && ultimoComentario.code === current
-      ? `<a class="btn btn-wa" href="${esc(waEquipo(ultimoComentario))}" target="_blank" rel="noopener" id="d-cmt-wa-btn">Avisar al grupo por WhatsApp</a>` : '';
+      ? `<div class="wa-row">${!isJefe() && jefeTel ? `<a class="btn btn-wa" href="${esc(waJefe(ultimoComentario, jefeTel))}" target="_blank" rel="noopener" data-wa-cmt>Avisar a ${esc(jefeNom)} por WhatsApp</a>` : ''}
+          <a class="btn btn-wa" href="${esc(waEquipo(ultimoComentario))}" target="_blank" rel="noopener" data-wa-cmt id="d-cmt-wa-btn">Avisar al grupo por WhatsApp</a></div>` : '';
     $('d-cmt-count').textContent = cm.length ? plural(cm.length, 'comentario', 'comentarios') : '';
     $('d-cmts').innerHTML = cm.length ? cm.map(([, c]) => `
       <div class="cmt"><div class="cmt-meta">${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div>
@@ -394,17 +400,49 @@
   $('d-stage-sel').addEventListener('change', e => {
     if (!current || !isJefe()) return;
     const status = parseInt(e.target.value, 10);
-    db.ref('cachas-projects/' + current).update({ status, updatedAt: new Date().toISOString() })
-      .then(() => toast('Etapa actualizada: ' + STAGES[status])).catch(err => { fail(err); renderDetail(); });
+    const code = current;
+    db.ref('cachas-projects/' + code).update({ status, updatedAt: new Date().toISOString() })
+      .then(() => { toast('Etapa actualizada: ' + STAGES[status]); ofrecerAvisoCliente(code, status); }).catch(err => { fail(err); renderDetail(); });
   });
   $('d-entregar').addEventListener('click', () => {
     const p = projects[current]; if (!p || !isJefe()) return;
     const ent = stageOf(p) >= STAGES.length - 1;
     if (!confirm(ent ? '¿Reabrir "' + p.project + '"? Vuelve a la etapa "' + STAGES[STAGES.length - 2] + '".'
       : '¿Marcar "' + p.project + '" como entregado? Pasa a la lista de Entregados.')) return;
-    const status = ent ? STAGES.length - 2 : STAGES.length - 1;
-    db.ref('cachas-projects/' + current).update({ status, updatedAt: new Date().toISOString() })
-      .then(() => toast(ent ? 'Proyecto reabierto' : '¡Proyecto entregado!')).catch(fail);
+    const status = ent ? STAGES.length - 2 : STAGES.length - 1, code = current;
+    db.ref('cachas-projects/' + code).update({ status, updatedAt: new Date().toISOString() })
+      .then(() => { toast(ent ? 'Proyecto reabierto' : '¡Proyecto entregado!'); ofrecerAvisoCliente(code, status); }).catch(fail);
+  });
+
+  /* ─── AVISO AL CLIENTE POR WHATSAPP (solo si el jefe quiere) ───
+     Después de cambiar la etapa aparece una tarjeta: "Avisar por WhatsApp" abre WhatsApp con el mensaje
+     listo para el cliente (el jefe lo envía); "No avisar" la cierra. El WhatsApp del cliente vive en
+     cachas-private/{code}/phone (lo ven solo jefes y admins). */
+  let avisoEtapa = null;
+  const waDigits = s => String(s || '').replace(/[^0-9]/g, '');
+  function ofrecerAvisoCliente(code, status) { avisoEtapa = { code, status }; if (current === code) renderAvisoCliente(); }
+  function mensajeEtapa(code, status) {
+    const p = projects[code] || {}, nombre = String(p.client || '').trim().split(' ')[0];
+    return (nombre ? 'Hola ' + nombre + ' 👋' : 'Hola 👋') + '\n\nActualización de tu proyecto *' + (p.project || code) + '*\n\n*Etapa actual:* ' + STAGES[status] +
+      (status >= STAGES.length - 1 ? '\n\n¡Tu proyecto está entregado! Gracias por confiar en Cachas House.' : '') +
+      '\n\nSigue tu proyecto aquí (código ' + code + '):\n' + CH.SITE_URL + '/seguimiento.html?code=' + code + '\n\n_Cachas House - Carpintería arquitectónica_';
+  }
+  function renderAvisoCliente() {
+    const el = $('d-aviso-cliente');
+    if (!avisoEtapa || avisoEtapa.code !== current || !isJefe()) { el.innerHTML = ''; return; }
+    const { code, status } = avisoEtapa, p = projects[code] || {}, phone = waDigits((privados[code] || {}).phone);
+    const quienCli = p.client ? esc(p.client) : 'el cliente';
+    el.innerHTML = phone
+      ? `<div class="aviso-cli"><p>Etapa cambiada a <b>${esc(STAGES[status])}</b>. ¿Quieres avisarle a ${quienCli} por WhatsApp?</p>
+          <div class="row-btns"><button class="btn btn-ghost" type="button" id="aviso-no">No avisar</button>
+          <a class="btn btn-wa" id="aviso-si" target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(mensajeEtapa(code, status))}">Avisar por WhatsApp</a></div></div>`
+      : `<div class="aviso-cli"><p>Etapa cambiada a <b>${esc(STAGES[status])}</b>. Para avisarle a ${quienCli} por WhatsApp, agrega su número en <b>Editar proyecto</b>.</p>
+          <div class="row-btns"><button class="btn btn-ghost" type="button" id="aviso-no">Ahora no</button>
+          <button class="btn" type="button" id="aviso-editar">Agregar WhatsApp</button></div></div>`;
+  }
+  $('d-aviso-cliente').addEventListener('click', e => {
+    if (e.target.closest('#aviso-no') || e.target.closest('#aviso-si')) { setTimeout(() => { avisoEtapa = null; renderAvisoCliente(); }, e.target.closest('#aviso-si') ? 600 : 0); }
+    else if (e.target.closest('#aviso-editar')) openProj(current);
   });
   $('d-cmt-form').addEventListener('submit', e => {
     e.preventDefault();
@@ -413,7 +451,7 @@
     db.ref('taller/comentarios/' + code).push({ text: text.slice(0, 1000), authorUid: me.uid, authorName: quien(), createdAt: TS })
       .then(() => { $('d-cmt-input').value = ''; ultimoComentario = { code, text }; renderDetail(); toast('Comentario publicado: el equipo lo verá en la app'); }).catch(fail);
   });
-  $('d-cmt-wa').addEventListener('click', e => { if (e.target.closest('#d-cmt-wa-btn')) setTimeout(() => { ultimoComentario = null; renderDetail(); }, 500); });
+  $('d-cmt-wa').addEventListener('click', e => { if (e.target.closest('[data-wa-cmt]')) setTimeout(() => { ultimoComentario = null; renderDetail(); }, 500); });
 
   /* ─── AVISOS DE COMENTARIOS ───
      · Contador de comentarios nuevos (de otras personas) en la pestaña Proyectos y en cada tarjeta.
@@ -440,7 +478,7 @@
     const b = document.querySelector('[data-tab="proyectos"]');
     let dot = b.querySelector('.tab-badge');
     if (!dot) { dot = document.createElement('span'); dot.className = 'tab-badge'; b.appendChild(dot); }
-    dot.textContent = n > 9 ? '9+' : n; dot.hidden = !n;
+    dot.textContent = !n ? '' : n > 9 ? '9+' : String(n); dot.hidden = !n;
   }
   function avisarComentarios() {
     if (!me) return;
@@ -457,6 +495,7 @@
       navigator.serviceWorker.ready.then(reg => reg.showNotification(titulo, { body: c.text.slice(0, 140), tag: 'cmt-' + c.code, icon: 'img/icon-192.png', badge: 'img/icon-192.png', data: { url: './#p-' + c.code } })).catch(() => {});
     }
   }
+  const waJefe = (c, tel) => 'https://wa.me/' + tel + '?text=' + encodeURIComponent('💬 Nuevo comentario en *' + projName(c.code) + '*\nDe: ' + quien() + '\n\n' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
   const waEquipo = c => 'https://wa.me/?text=' + encodeURIComponent('💬 ' + projName(c.code) + '\n' + String(quien()).split(' ')[0] + ': ' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
   function renderAvisosCard() {
     const el = $('p-avisos'); if (!el) return;
@@ -489,6 +528,8 @@
     $('np-name').value = p.project || '';
     $('np-mods').value = a.total || (code ? '' : 1);
     $('np-dias').value = a.diasNico || '';
+    $('np-client').value = p.client || '';
+    $('np-phone').value = code ? ((privados[code] || {}).phone || '') : '';
     $('np-err').textContent = '';
     openSheet('s-proj');
     editCode = code || null;
@@ -498,13 +539,17 @@
   $('np-form').addEventListener('submit', async e => {
     e.preventDefault();
     const project = $('np-name').value.trim(), total = parseInt($('np-mods').value, 10), dias = parseInt($('np-dias').value, 10);
+    const client = $('np-client').value.trim().slice(0, 120), phone = $('np-phone').value.trim().slice(0, 30);
+    if (phone && waDigits(phone).length < 10) { $('np-err').textContent = 'Revisa el WhatsApp del cliente (con indicativo, ej. +57 300 000 0000).'; return; }
     if (!project) { $('np-err').textContent = 'Escribe el nombre del proyecto.'; return; }
     if (!(total >= 1 && total <= 500)) { $('np-err').textContent = 'Escribe cuántos módulos son (1 o más).'; return; }
     const a = editCode ? avance[editCode] || {} : {};
     if (total < (a.hechos || 0)) { $('np-err').textContent = 'Ya van ' + a.hechos + ' módulos hechos: el total no puede ser menor.'; return; }
     const code = editCode || genCode(), up = {}, base = 'taller/avance/' + code + '/';
-    if (!editCode) up['cachas-projects/' + code] = { project: project.slice(0, 120), client: '', status: 0, deliveryDate: '', delayReason: '', updatedAt: new Date().toISOString() };
-    else up['cachas-projects/' + code + '/project'] = project.slice(0, 120);
+    if (!editCode) up['cachas-projects/' + code] = { project: project.slice(0, 120), client, status: 0, deliveryDate: '', delayReason: '', updatedAt: new Date().toISOString() };
+    else { up['cachas-projects/' + code + '/project'] = project.slice(0, 120); up['cachas-projects/' + code + '/client'] = client; }
+    if (phone) up['cachas-private/' + code + '/phone'] = phone;
+    else if (editCode && (privados[code] || {}).phone) up['cachas-private/' + code + '/phone'] = null;
     up[base + 'total'] = total;
     up[base + 'diasNico'] = dias >= 1 && dias <= 365 ? dias : null;
     if (!editCode) up[base + 'hechos'] = 0;

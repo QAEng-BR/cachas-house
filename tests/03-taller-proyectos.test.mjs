@@ -1,0 +1,130 @@
+/* Proyectos del taller: lista, crear y editar, módulos, entregar y tiempos (Nico vs equipo vs real). */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';
+import { conProyectos } from './support/seed.mjs';
+
+let env;
+before(async () => { env = await entorno(); });
+after(async () => { await env.cerrar(); });
+const nombres = page => page.$$eval('.pcard-name', e => e.map(x => x.textContent.trim()));
+
+describe('Taller · proyectos', () => {
+  it('solo muestra proyectos creados en el taller (no los viejos de seguimiento)', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    const lista = await nombres(page);
+    assert.deepEqual(lista.sort(), ['Closets Crespo', 'Cocina Serena del Mar']);
+    await page.click('#p-filter [data-f=entregados]'); await espera(page);
+    assert.deepEqual(await nombres(page), ['Baño Bocagrande']);
+    await ctx.close();
+  });
+
+  it('el jefe crea un proyecto con módulos, estimado, cliente y WhatsApp', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('#p-add'); await espera(page, 300);
+    await page.fill('#np-name', 'Closet niños · Manga'); await page.fill('#np-mods', '5'); await page.fill('#np-dias', '4');
+    await page.fill('#np-client', 'Laura Díaz'); await page.fill('#np-phone', '+57 315 444 5555');
+    await page.click('#np-save'); await espera(page, 400);
+    const code = (await page.evaluate(() => location.hash)).replace('#p-', '');
+    assert.match(code, /^[A-Z]{3}-\d{3}$/);
+    assert.equal(await texto(page, '#d-name'), 'Closet niños · Manga');
+    assert.match(await texto(page, '.av-top'), /0 de 5 hechos/);
+    assert.deepEqual(await db(page, 'taller/avance/' + code + '/total'), 5);
+    assert.equal(await db(page, 'taller/avance/' + code + '/diasNico'), 4);
+    assert.equal(await db(page, 'cachas-projects/' + code + '/client'), 'Laura Díaz');
+    assert.equal(await db(page, 'cachas-private/' + code + '/phone'), '+57 315 444 5555');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('no deja crear sin nombre ni con un WhatsApp incompleto', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('#p-add'); await espera(page, 300);
+    await page.fill('#np-name', 'Prueba'); await page.fill('#np-phone', '123');
+    await page.click('#np-save'); await espera(page);
+    assert.match(await texto(page, '#np-err'), /Revisa el WhatsApp/);
+    await ctx.close();
+  });
+
+  it('el equipo marca módulos hechos y al completar todos queda armado', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'wilmer');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    for (let i = 0; i < 3; i++) { await page.click('#av-plus'); await espera(page, 150); }
+    assert.match(await texto(page, '.av-top'), /8 de 8 hechos/);
+    assert.ok(await page.isDisabled('#av-plus'));
+    assert.ok((await db(page, 'taller/avance/KTR-482/fin')) > 0, 'guarda la fecha de fin');
+    assert.match(await texto(page, '#d-time'), /Armado en/);
+    await page.click('#av-minus'); await espera(page, 200);
+    assert.match(await texto(page, '.av-top'), /7 de 8 hechos/);
+    assert.equal(await db(page, 'taller/avance/KTR-482/fin'), null, 'quitar uno reabre el armado');
+    await ctx.close();
+  });
+
+  it('el jefe agrega módulos y edita el total (sin bajar de los ya hechos)', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'ale');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    await page.click('#av-add'); await espera(page, 200);
+    assert.match(await texto(page, '.av-top'), /5 de 9 hechos/);
+    await page.click('#p-edit'); await espera(page, 300);
+    await page.fill('#np-mods', '3'); await page.click('#np-save'); await espera(page);
+    assert.match(await texto(page, '#np-err'), /no puede ser menor/);
+    await page.fill('#np-mods', '10'); await page.click('#np-save'); await espera(page, 300);
+    assert.match(await texto(page, '.av-top'), /5 de 10 hechos/);
+    await ctx.close();
+  });
+
+  it('marcar entregado lo pasa a Entregados y se puede reabrir', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('[data-code="MNB-215"]'); await espera(page);
+    await page.click('#d-entregar'); await espera(page, 300);
+    assert.equal(await db(page, 'cachas-projects/MNB-215/status'), 6);
+    assert.match(await texto(page, '#d-entregar'), /Entregado/);
+    await page.click('#d-entregar'); await espera(page, 300);
+    assert.equal(await db(page, 'cachas-projects/MNB-215/status'), 5);
+    await ctx.close();
+  });
+});
+
+describe('Taller · tiempos de armado', () => {
+  it('el equipo pone su estimado al iniciar; el de Nico se le muestra después', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    await page.click('[data-code="MNB-215"]'); await espera(page);
+    assert.doesNotMatch(await texto(page, '#d-time'), /Estimado de Nico/, 'no ve el de Nico antes');
+    await page.fill('#t-eq', '6'); await page.click('#t-start'); await espera(page, 300);
+    const t = await texto(page, '#d-time');
+    assert.match(t, /Día 1 de armado/);
+    assert.match(t, /Estimado de Nico\s*5 días\s*quedan 4/);
+    assert.match(t, /Estimado del equipo\s*6 días\s*quedan 5/);
+    await ctx.close();
+  });
+
+  it('cuenta días hábiles de lunes a sábado y compara con los estimados', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('#p-filter [data-f=entregados]'); await espera(page);
+    await page.click('[data-code="HGT-104"]'); await espera(page);
+    const t = await texto(page, '#d-time');
+    assert.match(t, /Armado en 6 días hábiles/);
+    assert.match(t, /Estimado de Nico\s*5 días\s*\+1 día/);
+    assert.match(t, /Estimado del equipo\s*7 días\s*1 día antes/);
+    await ctx.close();
+  });
+
+  it('las métricas comparan Nico, equipo y real en los proyectos terminados', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    const m = await texto(page, '.metrics');
+    assert.match(m, /1 proyecto terminado/);
+    assert.match(m, /Nico estimó\s*5\s*días promedio/);
+    assert.match(m, /Equipo estimó\s*7\s*días promedio/);
+    assert.match(m, /Real\s*6\s*días promedio/);
+    await ctx.close();
+  });
+});

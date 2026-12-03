@@ -5,3 +5,4 @@ node_modules/
 Costos.xlsx
 _build_*.py
 Claude outputs/
+test-results/

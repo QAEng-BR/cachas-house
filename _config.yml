@@ -2,6 +2,7 @@
 # Sin esto, Jekyll convierte los .md en páginas públicas.
 exclude:
   - CLAUDE.md
+  - tests/
   - docs/
   - firebase/
   - Costos.xlsx

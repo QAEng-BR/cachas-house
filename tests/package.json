@@ -1,0 +1,13 @@
+{
+  "name": "cachas-house-tests",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas automáticas del sitio y de la app del taller (Playwright + node:test, con Firebase simulado).",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-reporter=spec ./*.test.mjs",
+    "instalar": "npm install && npx playwright install chromium"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -381,6 +381,13 @@
 
     .csv-btn { font-size: .95rem; }
 
+    /* aviso al cliente por cambio de etapa */
+    .aviso-cli { background: #E8F7EE; border: 1.5px solid rgba(37,211,102,.45); border-radius: 18px; padding: .9rem 1rem; margin-top: .8rem; }
+    .aviso-cli p { font-size: .9rem; color: var(--dark); line-height: 1.45; }
+    .aviso-cli .row-btns { margin-top: .6rem; grid-template-columns: 1fr 1.6fr; }
+    .aviso-cli .btn { min-height: 46px; font-size: .95rem; margin: 0; }
+    .wa-row { display: grid; gap: .5rem; }
+
     .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 66px); transform: translate(-50%, -12px); z-index: 60; background: var(--dark2); color: var(--cream); padding: .7rem 1.1rem; border-radius: 14px; font-size: .9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100% - 2rem); text-align: center; }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     .loading { text-align: center; color: var(--muted); padding: 3rem 0; }
@@ -450,6 +457,7 @@
         <select class="stage-sel mgr hidden" id="d-stage-sel" aria-label="Cambiar etapa"></select>
       </div>
       <button class="btn btn-ok mgr hidden" type="button" id="d-entregar"></button>
+      <div id="d-aviso-cliente"></div>
 
       <div class="h-sec"><h2>Módulos</h2><span id="d-av-hint"></span></div>
       <div class="avance" id="d-avance"></div>
@@ -585,6 +593,10 @@
     <div class="two">
       <div class="f"><label for="np-mods">Número de módulos</label><input id="np-mods" type="number" inputmode="numeric" min="1" max="500" value="1" required></div>
       <div class="f"><label for="np-dias">Tu estimado (días)</label><input id="np-dias" type="number" inputmode="numeric" min="1" max="365" placeholder="Ej. 8"></div>
+    </div>
+    <div class="two">
+      <div class="f"><label for="np-client">Cliente (opcional)</label><input id="np-client" maxlength="120" placeholder="Nombre del dueño"></div>
+      <div class="f"><label for="np-phone">WhatsApp del cliente (opcional)</label><input id="np-phone" type="tel" inputmode="tel" maxlength="30" placeholder="+57 300 000 0000"></div>
     </div>
     <div class="err" id="np-err" style="color:var(--warn)"></div>
     <div class="row-btns">
