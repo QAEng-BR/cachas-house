@@ -1,0 +1,118 @@
+/* Responsive: cada pantalla del sitio y de la app del taller en tamaños reales de iPhone, iPad y Android.
+   Falla si algo se sale por los lados (scroll horizontal o elementos cortados).
+   Nota: se usa el motor de Chrome con el tamaño, densidad y "user agent" de cada equipo; Safari real (WebKit) no está disponible aquí.
+   Con SHOTS=carpeta guarda capturas de cada pantalla para revisarlas a ojo. */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import playwright from 'playwright';
+import { entorno, abrir, entrar, espera } from './support/helpers.mjs';
+import { conProyectos } from './support/seed.mjs';
+
+const { devices } = playwright;
+const equipo = (n, extra = {}) => { const { defaultBrowserType, ...d } = devices[n]; return { nombre: n, ...d, ...extra }; };
+const EQUIPOS = [
+  equipo('iPhone SE', { nombre: 'iPhone SE 1ª gen (320 px)' }),
+  equipo('iPhone SE', { nombre: 'iPhone SE 2ª/3ª gen · 8 (375 px)', viewport: { width: 375, height: 667 }, screen: { width: 375, height: 667 } }),
+  equipo('iPhone 12 Mini'), equipo('iPhone 15'), equipo('iPhone 15 Pro Max'),
+  equipo('iPad Mini'), equipo('iPad Pro 11'),
+  equipo('Galaxy S9+', { nombre: 'Galaxy S9+ (320 px)' }), equipo('Galaxy S8'), equipo('Pixel 7'),
+];
+const SHOTS = process.env.SHOTS;
+
+let env;
+before(async () => { env = await entorno(); if (SHOTS) await mkdir(SHOTS, { recursive: true }); });
+after(async () => { await env.cerrar(); });
+
+/* elementos visibles que se salen por los lados (salvo los que están dentro de una fila con scroll o recortada) */
+const desbordes = page => page.evaluate(() => {
+  const W = document.documentElement.clientWidth, out = [];
+  if (document.documentElement.scrollWidth > W + 1) out.push(`la página mide ${document.documentElement.scrollWidth}px de ancho (pantalla ${W}px)`);
+  for (const el of document.querySelectorAll('body *')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || (r.right <= W + 1 && r.left >= -1)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.opacity === '0') continue;
+    let p = el.parentElement, contenido = false;
+    while (p && p !== document.documentElement) {
+      const s = getComputedStyle(p);
+      if (s.opacity === '0') { contenido = true; break; }   // dentro de algo oculto (p. ej. el visor de fotos cerrado)
+      if (/(auto|scroll|hidden|clip)/.test(s.overflowX) && p !== document.body) { contenido = true; break; }
+      if (s.position === 'fixed' && p.getBoundingClientRect().right > W + 1) { contenido = true; break; }   // hoja cerrada fuera de pantalla
+      p = p.parentElement;
+    }
+    if (contenido) continue;
+    const id = el.id ? '#' + el.id : el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : el.tagName.toLowerCase();
+    out.push(`${id} (${Math.round(r.left)}→${Math.round(r.right)} de ${W}px)`);
+    if (out.length > 6) break;
+  }
+  return out;
+});
+
+const conTodo = () => {
+  const s = conProyectos();
+  s.taller.inventario = {
+    n1: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 2150, grosor: 15, cantidad: 3 },
+    b1: { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 14 },
+  };
+  s.taller.movimientos = { m1: { itemId: 'b1', tipo: 'salida', delta: -3, cantidad: 14, desc: 'Blanco RH · Primadera · 2440 × 1830 mm', nota: 'Para la cocina, con nota larga para ver cómo se acomoda el texto', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: Date.now() - 3600e3 } };
+  s['taller-costos'] = { 'KTR-482': { valor: 18500000, abonos: { a1: { monto: 11100000, fecha: Date.now(), autor: 'Nicolás Rincón', nota: 'Anticipo' } },
+    gastos: { g1: { monto: 5850000, cat: 'madera', fecha: Date.now(), nota: '18 láminas Blanco RH y Ámbar RH', autor: 'Nicolás Rincón' } } } };
+  s.taller.modulos = { 'term_KTR-482': { t1: { name: 'Tomás y Wilmer', done: true, order: 5, updatedBy: 'Nicolás Rincón', updatedAt: Date.now() } } };
+  return s;
+};
+
+describe('Responsive en iPhone, iPad y Android', () => {
+  for (const d of EQUIPOS) {
+    it(d.nombre + ` · ${d.viewport.width}×${d.viewport.height}`, async () => {
+      const { nombre, viewport, ...ctxOpts } = d;
+      const problemas = [];
+      const slug = nombre.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+      const revisar = async (page, vista) => {
+        await espera(page, 250);
+        for (const p of await desbordes(page)) problemas.push(vista + ': ' + p);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${slug}__${vista.replace(/[^a-z0-9]+/gi, '-')}.png` });
+      };
+      // sitio público
+      for (const ruta of ['/', '/galeria.html', '/proceso.html', '/seguimiento.html?code=KTR-482', '/constructores.html', '/admin.html']) {
+        const { page, ctx } = await abrir(env, ruta, { seed: conProyectos(), viewport, ctxOpts });
+        await espera(page, 500);
+        await revisar(page, 'sitio ' + ruta);
+        if (ruta === '/galeria.html') {   // visor de fotos abierto: la foto y las flechas deben verse completas
+          await page.locator('#lb').evaluate(() => {});
+          const foto = page.locator('.g-item, [data-lb], .gallery img, figure img, main img').first();
+          await foto.click({ force: true }); await espera(page, 600);
+          if (await page.$eval('#lb', e => e.classList.contains('on'))) {
+            await revisar(page, 'galería visor abierto');
+            for (const id of ['#lb-prev', '#lb-next', '#lb-close']) {
+              const b = await page.locator(id).boundingBox();
+              if (!b || b.x < 0 || b.x + b.width > viewport.width) problemas.push('galería visor: ' + id + ' no se ve');
+            }
+          } else problemas.push('galería: el visor de fotos no abrió');
+        }
+        await ctx.close();
+      }
+      // app del taller (jefe: ve todo)
+      const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conTodo(), viewport, ctxOpts });
+      await revisar(page, 'taller login');
+      await entrar(page, 'nicolas');
+      await revisar(page, 'taller proyectos');
+      await page.click('[data-code="KTR-482"]'); await revisar(page, 'taller detalle');
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await revisar(page, 'taller detalle abajo');
+      await page.click('#av-plus'); await revisar(page, 'hoja quien termino'); await page.click('#s-quien [data-close]');
+      await page.click('#p-edit'); await revisar(page, 'hoja editar proyecto'); await page.click('#s-proj [data-close]');
+      await page.click('.tabbar [data-tab=inventario]'); await page.click('.cg-head:has-text("Nogal")'); await revisar(page, 'inventario');
+      await page.click('[data-q=out][data-id=n1]'); await revisar(page, 'hoja sacar tablas'); await page.click('#s-move [data-close]');
+      await page.click('#i-add'); await revisar(page, 'hoja nueva tabla'); await page.click('#s-item [data-close]');
+      await page.click('#i-view [data-v=historial]'); await revisar(page, 'historial');
+      await page.click('.tabbar [data-tab=costos]'); await revisar(page, 'costos');
+      await page.click('#c-list [data-cost="KTR-482"]'); await revisar(page, 'hoja costos');
+      await page.click('#co-gadd'); await revisar(page, 'hoja gasto'); await page.click('#s-gasto [data-close]');
+      await page.click('#c-view [data-v=gastos]'); await revisar(page, 'costos gastos');
+      assert.deepEqual(errores, []);
+      await ctx.close();
+      if (problemas.length) console.log('\n[responsive] ' + nombre + ':\n  ' + problemas.join('\n  '));
+      assert.deepEqual(problemas, [], 'se sale de la pantalla');
+    });
+  }
+});

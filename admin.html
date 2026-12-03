@@ -35,7 +35,7 @@
       --ease: cubic-bezier(.4,0,.2,1);
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body {
       background: var(--bg); color: var(--text);
       font-family: var(--sans); font-weight: 400;
@@ -47,7 +47,7 @@
     /* NAV */
     .nav {
       position: sticky; top: 0; z-index: 100;
-      background: rgba(240,237,230,.88); backdrop-filter: blur(16px);
+      background: rgba(240,237,230,.88); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
       border-bottom: 1px solid var(--bordersub);
       padding: 0 clamp(1.5rem,5vw,4rem);
       height: 64px; display: flex; align-items: center; justify-content: space-between;
@@ -65,7 +65,7 @@
     /* MAIN */
     .page {
       padding: clamp(3rem,7vw,6rem) clamp(1.5rem,5vw,4rem);
-      min-height: calc(100vh - 64px - 70px);
+      min-height: calc(100vh - 64px - 70px); min-height: calc(100svh - 64px - 70px);
     }
 
     /* HEADER */
@@ -327,7 +327,7 @@
     /* MODAL */
     .trk-modal-overlay {
       display: none; position: fixed; inset: 0;
-      background: rgba(30,26,22,.55); backdrop-filter: blur(4px);
+      background: rgba(30,26,22,.55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
       z-index: 900; align-items: center; justify-content: center;
     }
     .trk-modal-overlay.open { display: flex; }

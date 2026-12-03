@@ -305,6 +305,7 @@ const cur = document.getElementById('cur');
 const ring = document.getElementById('cur-ring');
 let mx = 0, my = 0, rx = 0, ry = 0;
 document.addEventListener('mousemove', e => {
+  if (!document.body.classList.contains('cur-on')) document.body.classList.add('cur-on');
   mx = e.clientX; my = e.clientY;
   cur.style.left = mx + 'px'; cur.style.top = my + 'px';
 });

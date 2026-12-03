@@ -30,6 +30,7 @@
       --sans: 'Poppins', system-ui, sans-serif;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 17px; line-height: 1.5; min-height: 100vh; }
     button, input, textarea, select { font-family: inherit; font-size: inherit; }
     button { cursor: pointer; border: none; background: none; color: inherit; }
@@ -37,7 +38,7 @@
 
     .top {
       position: sticky; top: 0; z-index: 10;
-      background: rgba(240,237,230,.95); backdrop-filter: blur(12px);
+      background: rgba(240,237,230,.95); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
       padding: .7rem 1rem; padding-top: max(.7rem, env(safe-area-inset-top));
       display: flex; align-items: center; justify-content: space-between; gap: .75rem;

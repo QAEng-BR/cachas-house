@@ -34,7 +34,7 @@
       --tabh: 64px;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { -webkit-tap-highlight-color: transparent; }
+    html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 16px; line-height: 1.45; min-height: 100vh; overscroll-behavior-y: none; }
     button, input, textarea, select { font-family: inherit; font-size: inherit; color: inherit; }
     button { cursor: pointer; border: none; background: none; }
@@ -80,7 +80,7 @@
     .h-sec span { font-size: .85rem; color: var(--muted); }
 
     /* ── Tabs inferiores ── */
-    .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(3, 1fr); background: rgba(248,245,239,.96); backdrop-filter: blur(14px); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+    .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(3, 1fr); background: rgba(248,245,239,.96); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
     .tabbar button { height: var(--tabh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; font-size: .72rem; font-weight: 600; color: var(--muted); }
     .tabbar svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
     .tabbar button.on { color: var(--accentdk); }
@@ -494,7 +494,7 @@
 
       <div class="h-sec"><h2>Comentarios</h2><span id="d-cmt-count"></span></div>
       <form id="d-cmt-form" class="cmt-form">
-        <textarea class="cbox" id="d-cmt-input" rows="1" maxlength="1000" placeholder="Escribe un comentario…"></textarea>
+        <textarea class="cbox" id="d-cmt-input" rows="1" maxlength="1000" placeholder="Escribe aquí…"></textarea>
         <button class="cmt-send" type="submit" aria-label="Publicar comentario">Publicar</button>
       </form>
       <div id="d-cmt-wa"></div>
