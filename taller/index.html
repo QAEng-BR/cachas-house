@@ -366,6 +366,18 @@
     .avisos { display: block; width: 100%; margin-top: .75rem; min-height: 46px; border-radius: 14px; background: white; border: 2px dashed var(--accent); color: var(--accentdk); font-weight: 700; font-size: .9rem; }
     .btn-wa { background: #25D366; color: #0b3d1f; margin-top: .6rem; text-decoration: none; }
 
+    /* cobros: anticipo → mano de obra → ganancia */
+    .cobros { background: white; border: 1.5px solid var(--border); border-radius: 16px; padding: .8rem .85rem; margin-top: .5rem; }
+    .cobros h5 { font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .3rem; }
+    .cob-row { margin-top: .55rem; }
+    .cob-top { display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; }
+    .cob-top b { color: var(--dark); } .cob-top span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cob-row .bar { margin-top: .35rem; }
+    .cob-row .bar i { background: var(--ok); }
+    .cob-row small { display: block; margin-top: .25rem; font-size: .76rem; color: var(--warn); font-weight: 600; }
+    .cob-row small.ok { color: var(--ok); }
+    .cob-nota { font-size: .76rem; color: var(--muted); margin-top: .6rem; line-height: 1.45; }
+
     .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 66px); transform: translate(-50%, -12px); z-index: 60; background: var(--dark2); color: var(--cream); padding: .7rem 1.1rem; border-radius: 14px; font-size: .9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100% - 2rem); text-align: center; }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     .loading { text-align: center; color: var(--muted); padding: 3rem 0; }

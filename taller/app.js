@@ -545,7 +545,14 @@
     const mano = gastos.filter(g => g.cat === 'mano').reduce((s, g) => s + (g.monto || 0), 0);
     const mat = gastos.filter(g => g.cat !== 'mano').reduce((s, g) => s + (g.monto || 0), 0);
     const gastado = mano + mat;
+    /* Cómo se reparte lo que paga el cliente: el anticipo (60%) cubre materiales;
+       todo lo que pase del anticipo cuenta como abono a la mano de obra (20%), y lo que pase de ahí, a la ganancia (20%). */
+    const antEsp = valor * REPARTO.materiales, manoEsp = valor * REPARTO.mano, ganEsp = valor * REPARTO.ganancia;
+    const cobMat = Math.min(recaudado, antEsp), extra = Math.max(0, recaudado - antEsp);
+    const cobMano = Math.min(extra, manoEsp), cobGan = Math.min(Math.max(0, extra - manoEsp), ganEsp);
+    const cobros = { antEsp, manoEsp, ganEsp, cobMat, cobMano, cobGan, extra, sobra: Math.max(0, recaudado - valor) };
     return {
+      cobros,
       valor, recaudado, pendiente: Math.max(0, valor - recaudado), gastado, mano, mat,
       presMano: valor * REPARTO.mano, presMat: valor * REPARTO.materiales, ganEsperada: valor * REPARTO.ganancia,
       ganReal: valor - gastado, caja: recaudado - gastado, tiene: valor > 0, nGastos: gastos.length,
@@ -590,7 +597,8 @@
         <div class="crow-top"><span class="crow-name">${esc(p.project || code)}</span><span class="crow-val">${pesos(k.valor)}</span></div>
         <div class="crow-meta"><span>Gastado ${pesos(k.gastado)} de ${pesos(pres)}</span>${ganChip(k)}</div>
         <div class="bar"><i style="width:${Math.min(100, pct(k.gastado, pres))}%;${over ? 'background:var(--warn)' : ''}"></i></div>
-        <div class="crow-meta"><span>Recaudado ${pesos(k.recaudado)}</span><span class="${k.pendiente ? 'due' : ''}">${k.pendiente ? 'debe ' + pesos(k.pendiente) : 'pagado ✓'}</span></div>
+        <div class="crow-meta"><span>${k.cobros.cobMat < k.cobros.antEsp ? 'Anticipo: falta ' + pesos(k.cobros.antEsp - k.cobros.cobMat)
+          : 'Anticipo ✓' + (k.cobros.cobMano ? ' · mano de obra ' + pesos(k.cobros.cobMano) + ' de ' + pesos(k.cobros.manoEsp) : '')}</span><span class="${k.pendiente ? 'due' : ''}">${k.pendiente ? 'debe ' + pesos(k.pendiente) : 'pagado ✓'}</span></div>
       </button>`;
     }).join('') : '<div class="empty">No hay proyectos en este filtro.</div>';
 
@@ -632,6 +640,19 @@
       <div class="bar"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, pct(gastado, pres))}%"></i></div>
       <small class="${over ? 'late' : pres ? 'ok' : ''}">${!pres ? 'Pon el valor del proyecto para ver el presupuesto.' : over ? 'Te pasaste ' + pesos(gastado - pres) : 'Quedan ' + pesos(pres - gastado)}</small></div>`;
   }
+  /* reparto de lo cobrado: anticipo (materiales) → mano de obra → ganancia */
+  function cobrosHtml(k) {
+    if (!k.valor) return '';
+    const c = k.cobros;
+    const fila = (label, cob, esp, nota) => `<div class="cob-row"><div class="cob-top"><b>${label}</b><span>${pesos(cob)} de ${pesos(esp)}</span></div>
+      <div class="bar"><i style="width:${pct(cob, esp)}%"></i></div><small class="${cob >= esp - 1 ? 'ok' : ''}">${cob >= esp - 1 ? 'Completo ✓' : 'Falta ' + pesos(esp - cob)}${nota || ''}</small></div>`;
+    return `<div class="cobros"><h5>Lo que ha pagado el cliente</h5>
+      ${fila(`Anticipo · materiales (${REPARTO.materiales * 100}%)`, c.cobMat, c.antEsp)}
+      ${fila(`Mano de obra (${REPARTO.mano * 100}%)`, c.cobMano, c.manoEsp, c.cobMano ? ' · abonado con lo que pasó del anticipo' : '')}
+      ${fila(`Ganancia (${REPARTO.ganancia * 100}%)`, c.cobGan, c.ganEsp)}
+      ${c.sobra ? `<p class="cob-nota">El cliente pagó ${pesos(c.sobra)} más que el valor del proyecto.</p>` : ''}
+      <p class="cob-nota">Todo lo que el cliente pague por encima del anticipo se descuenta primero de la mano de obra y después de la ganancia.</p></div>`;
+  }
   function renderCostSheet() {
     const c = costos[costCode] || {}, k = cuentas(costCode);
     const r = k.valor ? k.ganReal / k.valor : 0;
@@ -640,6 +661,7 @@
       + `<div class="rep"><div class="rep-top"><b>Ganancia (${REPARTO.ganancia * 100}% esperado)</b><span>${pesos(k.ganReal)} de ${pesos(k.ganEsperada)}</span></div>
         <small class="${!k.valor ? '' : r >= REPARTO.ganancia - 0.005 ? 'ok' : 'late'}">${!k.valor ? 'Pon el valor del proyecto para ver la ganancia.'
           : 'Ganancia real hoy: ' + Math.round(r * 100) + '% (valor − gastos). ' + (k.ganReal >= k.ganEsperada ? 'Vas bien.' : 'Faltan ' + pesos(k.ganEsperada - k.ganReal) + ' para el ' + REPARTO.ganancia * 100 + '%.')}</small></div>
+      ${cobrosHtml(k)}
       <div class="calc" style="margin-top:.5rem"><div><span>Recaudado</span><b>${pesos(k.recaudado)}</b></div><div><span>Pendiente por cobrar</span><b style="color:var(--warn)">${pesos(k.pendiente)}</b></div>
         <div><span>Caja (recaudado − gastado)</span><b style="${k.caja < 0 ? 'color:var(--warn)' : ''}">${pesos(k.caja)}</b></div><div><span>Gastos registrados</span><b>${k.nGastos}</b></div></div>`;
     const gs = Object.entries(c.gastos || {}).sort((a, b) => (b[1].fecha || 0) - (a[1].fecha || 0));
