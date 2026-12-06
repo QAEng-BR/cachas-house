@@ -96,6 +96,7 @@
     .search:focus { border-color: var(--accent); }
     .chips { display: flex; gap: .45rem; overflow-x: auto; padding: .75rem 0 .1rem; scrollbar-width: none; }
     .chips::-webkit-scrollbar { display: none; }
+    .chips.chips-wrap { flex-wrap: wrap; overflow: visible; padding-top: .2rem; }
     .chip { flex: 0 0 auto; min-height: 36px; border-radius: 99px; padding: .35rem .9rem; background: white; border: 1.5px solid var(--border); font-size: .85rem; font-weight: 600; color: var(--text); }
     .chip.on { background: var(--dark); border-color: var(--dark); color: var(--cream); }
     .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; }
@@ -506,6 +507,7 @@
     <section id="t-inventario" class="hidden">
       <div class="seg i-view" id="i-view">
         <button type="button" class="on" data-v="inventario">📦 Tablas</button>
+        <button type="button" data-v="otros">🔩 Otros</button>
         <button type="button" data-v="historial">🕑 Historial</button>
       </div>
       <div id="i-tablas">
@@ -516,7 +518,19 @@
       </div>
       <input class="search" id="i-search" type="search" placeholder="Buscar color">
       <div id="i-list"><div class="loading">Cargando…</div></div>
+      <button class="btn btn-ghost csv-btn" type="button" id="i-csv" style="margin-top:1.2rem">⬇ Descargar CSV del inventario</button>
       <button class="fab" id="i-add" type="button"><span>+</span> Nueva tabla</button>
+      </div>
+      <!-- OTROS ELEMENTOS: herrajes, cantos, tornillos… (dentro de Inventario) -->
+      <div id="i-otros" class="hidden">
+        <div class="sumrow">
+          <div class="sum"><b id="o-total">0</b><span>elementos</span></div>
+          <div class="sum"><b id="o-cats">0</b><span>categorías</span></div>
+          <div class="sum"><b id="o-low">0</b><span>con 2 o menos</span></div>
+        </div>
+        <input class="search" id="o-search" type="search" placeholder="Buscar elemento, marca o categoría">
+        <div id="o-list"><div class="loading">Cargando…</div></div>
+        <button class="fab" id="o-add" type="button"><span>+</span> Nuevo elemento</button>
       </div>
       <!-- HISTORIAL de entradas y salidas (dentro de Inventario) -->
       <div id="i-hist" class="hidden">
@@ -586,7 +600,7 @@
     <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
     <button class="btn" type="button" id="m-save">Guardar</button>
   </div>
-  <button class="btn btn-ghost btn-sm" type="button" id="m-edit" style="margin:1rem auto 0">Editar o corregir esta tabla</button>
+  <button class="btn btn-ghost btn-sm" type="button" id="m-edit" style="margin:1rem auto 0">Editar o corregir</button>
 </div>
 
 <!-- ═══ HOJA: ¿quién terminó el módulo? ═══ -->
@@ -600,6 +614,29 @@
     <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
     <button class="btn" type="button" id="q-save">Guardar módulo</button>
   </div>
+</div>
+
+<!-- ═══ HOJA: nuevo / editar elemento (herrajes, cantos…) ═══ -->
+<div class="sheet" id="s-otro" role="dialog" aria-modal="true" aria-labelledby="ot-title">
+  <div class="grab"></div>
+  <h3 id="ot-title">Nuevo elemento</h3>
+  <p class="sub" id="ot-sub"></p>
+  <form id="ot-form">
+    <div class="f"><label>Categoría</label><div class="chips chips-wrap" id="ot-cat"></div></div>
+    <div class="f"><label for="ot-name">Nombre</label><input id="ot-name" maxlength="60" autocomplete="off" placeholder="Ej. Bisagra cierre lento 35 mm" required></div>
+    <div class="two">
+      <div class="f"><label for="ot-marca">Marca (opcional)</label><input id="ot-marca" maxlength="30" autocomplete="off" placeholder="Ej. Hettich"></div>
+      <div class="f"><label for="ot-unidad">Unidad</label><select id="ot-unidad"></select></div>
+    </div>
+    <div class="f"><label for="ot-qty">Cantidad</label><input id="ot-qty" type="number" inputmode="numeric" min="0" value="1" required></div>
+    <div class="f hidden" id="ot-note-f"><label for="ot-note">Motivo del cambio (opcional)</label><input id="ot-note" maxlength="300" placeholder="Ej. conteo físico"></div>
+    <div class="err" id="ot-err" style="color:var(--warn)"></div>
+    <div class="row-btns">
+      <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+      <button class="btn" type="submit" id="ot-save">Agregar al inventario</button>
+    </div>
+    <button class="btn btn-danger btn-sm" type="button" id="ot-del" style="margin:1rem auto 0">Eliminar este elemento</button>
+  </form>
 </div>
 
 <!-- ═══ HOJA: nueva / editar tabla ═══ -->

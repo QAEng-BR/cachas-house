@@ -55,6 +55,7 @@ const conTodo = () => {
     n1: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 2150, grosor: 15, cantidad: 3 },
     b1: { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 14 },
   };
+  s.taller.inventario.h1 = { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento 35 mm con nombre largo', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 2 };
   s.taller.movimientos = { m1: { itemId: 'b1', tipo: 'salida', delta: -3, cantidad: 14, desc: 'Blanco RH · Primadera · 2440 × 1830 mm', nota: 'Para la cocina, con nota larga para ver cómo se acomoda el texto', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: Date.now() - 3600e3 } };
   s['taller-costos'] = { 'KTR-482': { valor: 18500000, abonos: { a1: { monto: 11100000, fecha: Date.now(), autor: 'Nicolás Rincón', nota: 'Anticipo' } },
     gastos: { g1: { monto: 5850000, cat: 'madera', fecha: Date.now(), nota: '18 láminas Blanco RH y Ámbar RH', autor: 'Nicolás Rincón' } } } };
@@ -104,6 +105,8 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('.tabbar [data-tab=inventario]'); await page.click('.cg-head:has-text("Nogal")'); await revisar(page, 'inventario');
       await page.click('[data-q=out][data-id=n1]'); await revisar(page, 'hoja sacar tablas'); await page.click('#s-move [data-close]');
       await page.click('#i-add'); await revisar(page, 'hoja nueva tabla'); await page.click('#s-item [data-close]');
+      await page.click('#i-view [data-v=otros]'); await revisar(page, 'inventario otros');
+      await page.click('#o-add'); await revisar(page, 'hoja nuevo elemento'); await page.click('#s-otro [data-close]');
       await page.click('#i-view [data-v=historial]'); await revisar(page, 'historial');
       await page.click('.tabbar [data-tab=costos]'); await revisar(page, 'costos');
       await page.click('#c-list [data-cost="KTR-482"]'); await revisar(page, 'hoja costos');

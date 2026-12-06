@@ -230,6 +230,110 @@ describe('Taller · formulario de tabla: buscar color, medidas vacías y grosor'
   });
 });
 
+describe('Taller · otros elementos del inventario (herrajes, cantos…)', () => {
+  const alOtros = async (page, usuario = 'wilmer') => { await alInventario(page, usuario); await page.click('#i-view [data-v=otros]'); await espera(page, 250); };
+  const nuevoOtro = async (page, { cat = 'Herrajes', nombre, marca = '', unidad = 'unidades', qty = '1' }) => {
+    await page.click('#o-add'); await espera(page, 300);
+    await page.click(`#ot-cat [data-c="${cat}"]`);
+    await page.fill('#ot-name', nombre); await page.fill('#ot-marca', marca);
+    await page.selectOption('#ot-unidad', unidad); await page.fill('#ot-qty', qty);
+    await page.click('#ot-save'); await espera(page, 350);
+  };
+  const filas = page => page.$$eval('#o-list .item', e => e.map(x => x.querySelector('.item-name').textContent + ' | ' + x.querySelector('.item-dim').textContent + ' = ' + x.querySelector('.qty').textContent));
+
+  it('se agregan elementos con categoría, marca y unidad; no se mezclan con las tablas', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alOtros(page);
+    assert.equal(await page.evaluate(() => location.hash), '#otros');
+    assert.match(await texto(page, '#o-list'), /Toca \+ Nuevo elemento/);
+    await nuevoOtro(page, { nombre: 'Bisagra cierre lento 35 mm', marca: 'Hettich', unidad: 'pares', qty: '20' });
+    await nuevoOtro(page, { cat: 'Cantos', nombre: 'Canto Nogal 22 mm', unidad: 'metros', qty: '50' });
+    await nuevoOtro(page, { cat: 'Tornillería', nombre: 'Tornillo 6x1', unidad: 'cajas', qty: '2' });
+    assert.deepEqual(await filas(page), ['Bisagra cierre lento 35 mm | Hettich · pares = 20', 'Canto Nogal 22 mm | metros = 50', 'Tornillo 6x1 | cajas = 2']);
+    assert.deepEqual(await page.$$eval('#o-list .group-h span:first-child', e => e.map(x => x.textContent)), ['Herrajes', 'Cantos', 'Tornillería']);
+    assert.deepEqual(await Promise.all(['#o-total', '#o-cats', '#o-low'].map(x => texto(page, x))), ['3', '3', '1']);
+    // así se guarda (dentro de lo que permiten las reglas publicadas)
+    const b = Object.values(await db(page, 'taller/inventario')).find(x => x.color === 'Bisagra cierre lento 35 mm');
+    assert.deepEqual([b.material, b.marca, b.tipo, b.cantidad], ['Herrajes|pares', 'Hettich', 'estandar', 20]);
+    // las tablas siguen igual
+    await page.click('#i-view [data-v=inventario]'); await espera(page);
+    assert.equal(await texto(page, '#i-total'), '19');
+    assert.deepEqual(await page.$$eval('.cg-head .item-name', e => e.map(x => x.textContent)), ['Ámbar', 'Blanco', 'Nogal Europeo']);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('sacar para un proyecto, no dejar sacar de más, y queda en el historial con su unidad', async () => {
+    const s = conInventario();
+    s.taller.inventario.h1 = { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 10 };
+    const { page, ctx } = await abrir(env, '/taller/', { seed: s });
+    await alOtros(page);
+    await page.click('[data-q=out][data-id=h1]'); await espera(page, 300);
+    assert.equal(await texto(page, '#m-title'), 'Bisagra cierre lento');
+    assert.equal(await texto(page, '#m-sub'), 'Herrajes · Hettich · hay 10 pares');
+    await page.fill('#m-qty', '12'); await page.click('#m-save'); await espera(page, 300);
+    assert.match(await texto(page, '#toast'), /Solo hay 10 pares/);
+    await page.fill('#m-qty', '4'); await page.selectOption('#m-proj', 'KTR-482'); await page.click('#m-save'); await espera(page, 300);
+    assert.match(await texto(page, '#toast'), /Salieron 4 pares/);
+    assert.equal(await db(page, 'taller/inventario/h1/cantidad'), 6);
+    const [m] = (await movsDe(page, 'h1'));
+    assert.deepEqual([m.tipo, m.delta, m.cantidad, m.proyecto, m.desc], ['salida', -4, 6, 'KTR-482', 'Bisagra cierre lento · Hettich · Herrajes']);
+    await page.click('[data-q=in][data-id=h1]'); await espera(page, 300);
+    await page.click('#m-save'); await espera(page, 300);
+    assert.match(await texto(page, '#toast'), /Entraron 1 par$/);
+    await page.click('#i-view [data-v=historial]'); await espera(page);
+    assert.match(await texto(page, '#h-list .mv'), /^\+1 Bisagra cierre lento · Hettich · Herrajes Entrada · Wilmer/);
+    await ctx.close();
+  });
+
+  it('un elemento igual se suma; se puede editar, corregir la cantidad y eliminar', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alOtros(page);
+    await nuevoOtro(page, { nombre: 'Manija barra 160', marca: 'Tecnoarte', qty: '5' });
+    await nuevoOtro(page, { nombre: '  manija   BARRA 160 ', marca: 'tecnoarte', qty: '3' });
+    assert.match(await texto(page, '#toast'), /Ya existía: se sumaron 3 unidades a Manija barra 160/);
+    assert.deepEqual(await filas(page), ['Manija barra 160 | Tecnoarte · unidades = 8']);
+    // validación
+    await page.click('#o-add'); await espera(page, 300);
+    await page.fill('#ot-name', '   '); await page.click('#ot-save'); await espera(page);
+    assert.equal(await texto(page, '#ot-err'), 'Escribe el nombre del elemento.');
+    await page.click('#s-otro [data-close]'); await espera(page, 300);
+    // editar desde "sacar": corregir cantidad y categoría
+    const id = Object.keys(await db(page, 'taller/inventario')).find(k => !['n1', 'n2', 'b1', 'a1'].includes(k));
+    await page.click(`#o-list [data-open="${id}"]`); await espera(page, 300);
+    await page.click('#m-edit'); await espera(page, 300);
+    assert.equal(await texto(page, '#ot-title'), 'Editar elemento');
+    assert.equal(await page.inputValue('#ot-name'), 'Manija barra 160');
+    assert.ok(await page.$eval('#ot-cat [data-c=Herrajes]', e => e.classList.contains('on')));
+    await page.fill('#ot-qty', '6'); await page.fill('#ot-note', 'Conteo'); await page.click('#ot-cat [data-c=Otros]');
+    await page.click('#ot-save'); await espera(page, 300);
+    assert.deepEqual([await db(page, `taller/inventario/${id}/cantidad`), await db(page, `taller/inventario/${id}/material`)], [6, 'Otros|unidades']);
+    assert.ok((await movsDe(page, id)).some(m => m.tipo === 'ajuste' && m.delta === -2 && m.nota === 'Conteo'));
+    // eliminar
+    await page.click(`#o-list [data-open="${id}"]`); await espera(page, 300);
+    await page.click('#m-edit'); await espera(page, 300);
+    await page.click('#ot-del'); await espera(page, 300);
+    assert.equal(await db(page, `taller/inventario/${id}`), null);
+    assert.ok((await movsDe(page, id)).some(m => m.tipo === 'borrado'));
+    await ctx.close();
+  });
+
+  it('la búsqueda filtra por nombre, marca o categoría', async () => {
+    const s = conInventario();
+    s.taller.inventario.h1 = { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 10 };
+    s.taller.inventario.c1 = { material: 'Cantos|metros', marca: 'Rehau', color: 'Canto blanco 19 mm', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 0 };
+    const { page, ctx } = await abrir(env, '/taller/', { seed: s });
+    await alOtros(page);
+    await page.fill('#o-search', 'rehau'); await espera(page);
+    assert.deepEqual(await filas(page), ['Canto blanco 19 mm | Rehau · metros = 0']);
+    await page.fill('#o-search', 'herraj'); await espera(page);
+    assert.deepEqual((await filas(page)).length, 1);
+    await page.fill('#o-search', 'xyz'); await espera(page);
+    assert.match(await texto(page, '#o-list'), /Ningún elemento coincide/);
+    await ctx.close();
+  });
+});
+
 describe('Taller · historial', () => {
   it('el historial está dentro de Inventario (Tablas | Historial) y #historial abre ahí', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });

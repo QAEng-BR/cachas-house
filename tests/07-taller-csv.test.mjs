@@ -66,7 +66,7 @@ describe('Taller · CSV del proyecto', () => {
     assert.deepEqual(despues('GASTOS', 2).map(l => l.split(';')[1]), ['Madera', 'Mano de obra']);
     assert.ok(csv.includes(';"12 láminas; Blanco ""RH""";'), 'textos con ; y comillas quedan bien encerrados');
     assert.match(despues('MÓDULOS TERMINADOS', 1)[0], /^5;Wilmer y Tomás Sánchez;[\d/]+;Wilmer$/);
-    const tablas = despues('TABLAS DEL INVENTARIO USADAS', 2);
+    const tablas = despues('MATERIAL DEL INVENTARIO USADO', 2);
     assert.match(tablas[0], /;Nogal Europeo RH · Pelikano · 2440 × 2150 mm;3;Wilmer;$/);
     assert.equal(tablas[1], '', 'solo las tablas de este proyecto');
     const cm = despues('COMENTARIOS', 3);
@@ -83,6 +83,40 @@ describe('Taller · CSV del proyecto', () => {
     await page.click('#c-list [data-cost="KTR-482"]'); await espera(page, 300);
     const { contenido } = await descargar(page, '#co-csv');
     assert.equal(fila(contenido, 'Recaudado'), 'Recaudado;7500000');
+    await ctx.close();
+  });
+
+  it('inventario: resumen por color, cada tabla con medidas y grosor, e historial con el proyecto (todo el equipo)', async () => {
+    const s = datos();
+    s.taller.inventario = {
+      n1: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 2150, grosor: 15, cantidad: 2 },
+      n2: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 0 },
+      b1: { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, grosor: 18.5, cantidad: 14 },
+      h1: { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 10 },
+      c1: { material: 'Cantos|metros', marca: '', color: 'Canto blanco 19 mm', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 0 },
+    };
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s, viewport: PC });
+    await entrar(page, 'wilmer');
+    await page.click('.tabbar [data-tab=inventario]'); await espera(page, 300);
+    const { nombre, contenido: csv } = await descargar(page, '#i-csv');
+    assert.match(nombre, /^cachas-taller_inventario_\d{4}-\d{2}-\d{2}\.csv$/);
+    assert.equal(csv.charCodeAt(0), 0xFEFF);
+    assert.equal(fila(csv, 'Total de tablas'), 'Total de tablas;16');
+    const lineas = csv.split('\r\n');
+    const despues = (titulo, n) => lineas.slice(lineas.indexOf(titulo) + 2, lineas.indexOf(titulo) + 2 + n);
+    assert.deepEqual(despues('RESUMEN POR COLOR', 3), ['Blanco;Primadera;1;14', 'Nogal Europeo;Pelikano;2;2', 'TOTAL;;3;16']);
+    assert.deepEqual(despues('TABLAS', 4), [
+      'Blanco;Primadera;2440;1830;18,5;14;Disponible',
+      'Nogal Europeo;Pelikano;2440;2150;15;2;Pocas',
+      'Nogal Europeo;Pelikano;2440;1830;;0;Agotada',
+      '',
+    ]);
+    assert.deepEqual(despues('OTROS ELEMENTOS', 3), ['Herrajes;Bisagra cierre lento;Hettich;10;pares;Disponible', 'Cantos;Canto blanco 19 mm;;0;metros;Agotado', ''], 'otros elementos aparte, no suman como tablas');
+    const h = lineas.slice(lineas.indexOf('HISTORIAL DE ENTRADAS Y SALIDAS (más reciente primero)') + 2);
+    assert.match(h[0], /^[\d/]+;[^;]+;Salida;Blanco RH · Primadera · 2440 × 1830 mm;-1;9;Closets Crespo;Tomás;$/, 'más reciente primero, con el nombre del proyecto');
+    assert.match(h[1], /^[\d/]+;[^;]+;Salida;Nogal Europeo RH · Pelikano · 2440 × 2150 mm;-3;2;Cocina Serena del Mar;Wilmer;$/);
+    assert.equal(h.length, 2, 'todos los movimientos, nada más');
+    assert.deepEqual(errores, []);
     await ctx.close();
   });
 

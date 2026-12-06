@@ -58,9 +58,19 @@
 
   /* ─── utilidades ─── */
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-  const medida = it => (it.largo || '?') + ' × ' + (it.ancho || '?') + ' mm' + (it.grosor ? ' · ' + String(it.grosor).replace('.', ',') + ' mm de grosor' : '');
-  const nombre = it => it.color + ' RH';
-  const descItem = it => [nombre(it), it.marca, medida(it)].filter(Boolean).join(' · ');
+  /* Otros elementos del inventario (herrajes, cantos, tornillos…). Las reglas publicadas de Firebase solo tienen los campos
+     de las tablas, así que se guardan así (sin tocar las reglas): material = 'Categoría|unidad', color = nombre del elemento,
+     marca = marca, tipo = 'estandar', largo = ancho = 1 (no se usan). Las tablas tienen material = 'Melamina'. */
+  const CATS_INV = ['Herrajes', 'Cantos', 'Tornillería', 'Pegantes', 'Herramientas', 'Otros'];
+  const UNIDADES = { unidades: 'unidad', pares: 'par', cajas: 'caja', paquetes: 'paquete', metros: 'metro', rollos: 'rollo', galones: 'galón', litros: 'litro', kilos: 'kilo' };
+  const esMadera = it => !it || !it.material || it.material === MATERIAL;
+  const catDe = it => String(it.material || '').split('|')[0] || 'Otros';
+  const unidadDe = it => String(it.material || '').split('|')[1] || 'unidades';
+  const cantTxt = (it, n) => esMadera(it) ? plural(n, 'tabla', 'tablas') : n + ' ' + (n === 1 ? UNIDADES[unidadDe(it)] || unidadDe(it) : unidadDe(it));
+  const medidaTabla = it => (it.largo || '?') + ' × ' + (it.ancho || '?') + ' mm' + (it.grosor ? ' · ' + String(it.grosor).replace('.', ',') + ' mm de grosor' : '');
+  const medida = it => esMadera(it) ? medidaTabla(it) : unidadDe(it);
+  const nombre = it => esMadera(it) ? it.color + ' RH' : it.color;
+  const descItem = it => (esMadera(it) ? [nombre(it), it.marca, medida(it)] : [nombre(it), it.marca, catDe(it)]).filter(Boolean).join(' · ');
   const fecha = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '';
   const dia = ts => new Date(ts).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
   const hora = ts => new Date(ts).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
@@ -202,16 +212,17 @@
     current = h.startsWith('p-') ? h.slice(2) : null;
     if (avisoEtapa && avisoEtapa.code !== current) avisoEtapa = null;
     editEq = false;
-    const verHist = h === 'historial';   // el historial vive dentro de Inventario (#historial)
-    tab = current ? 'proyectos' : verHist ? 'inventario' : (TITLES[h] ? h : 'proyectos');
+    const verHist = h === 'historial', verOtros = h === 'otros';   // historial y otros elementos viven dentro de Inventario
+    tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : (TITLES[h] ? h : 'proyectos');
     if (tab === 'costos' && !isJefe()) tab = 'proyectos';
     $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
     $('t-proyecto').classList.toggle('hidden', !current);
     $('t-inventario').classList.toggle('hidden', tab !== 'inventario');
     $('t-costos').classList.toggle('hidden', tab !== 'costos');
-    $('i-tablas').classList.toggle('hidden', verHist);
+    $('i-tablas').classList.toggle('hidden', verHist || verOtros);
+    $('i-otros').classList.toggle('hidden', !verOtros);
     $('i-hist').classList.toggle('hidden', !verHist);
-    $('i-view').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (verHist ? 'historial' : 'inventario')));
+    $('i-view').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (verHist ? 'historial' : verOtros ? 'otros' : 'inventario')));
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     $('top-title').textContent = current ? projName(current) : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
@@ -940,8 +951,8 @@
     L.push(filaCSV(['Fecha', 'Tipo', 'Monto', 'Detalle', 'Registró']));
     Object.values(c.gastos || {}).sort((x, y) => (x.fecha || 0) - (y.fecha || 0)).forEach(x => L.push(filaCSV([fechaCSV(x.fecha), CATS[x.cat] || x.cat, x.monto, x.nota || '', x.autor || ''])));
     L.push('');
-    L.push(filaCSV(['TABLAS DEL INVENTARIO USADAS']));
-    L.push(filaCSV(['Fecha', 'Tabla', 'Cantidad', 'Registró', 'Nota']));
+    L.push(filaCSV(['MATERIAL DEL INVENTARIO USADO']));
+    L.push(filaCSV(['Fecha', 'Elemento', 'Cantidad', 'Registró', 'Nota']));
     movsProyecto.forEach(m => L.push(filaCSV([fechaCSV(m.createdAt), m.desc || '', Math.abs(m.delta || 0), m.authorName || '', m.nota || ''])));
     L.push('');
     L.push(filaCSV(['COMENTARIOS']));
@@ -951,11 +962,15 @@
 
     const slug = norm(p.project || 'proyecto').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     const nombreArchivo = 'cachas-taller_' + code + '_' + slug + '_' + hoyISO() + '.csv';
+    await entregarCSV(L, nombreArchivo, 'Resumen ' + (p.project || code));
+  }
+  /* En el celular se comparte (guardar en Archivos, WhatsApp…); en el computador se descarga. */
+  async function entregarCSV(L, nombreArchivo, titulo) {
     const blob = new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     try {
       const file = new File([blob], nombreArchivo, { type: 'text/csv' });
       if (/iPhone|iPad|Android/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'Resumen ' + (p.project || code) });
+        await navigator.share({ files: [file], title: titulo });
         return;
       }
     } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -1006,12 +1021,15 @@
   /* ─── INVENTARIO (solo melamina RH) ─── */
   $('i-search').addEventListener('input', renderInv);
   const items = () => Object.entries(inventario).map(([id, it]) => ({ id, ...it }));
+  const tablas = () => items().filter(esMadera);
+  const otros = () => items().filter(it => !esMadera(it));
   /* lista agrupada por color: al tocar un color se despliegan todas sus tablas (medidas y cantidades) */
   const abiertos = new Set();
   const colorDe = it => norm(it.marca) + '|' + norm(it.color);
   function renderInv() {
     if (!loaded.inventario) return;
-    const all = items();
+    renderOtros();
+    const all = tablas();
     $('i-total').textContent = all.reduce((s, it) => s + (it.cantidad || 0), 0).toLocaleString('es-CO');
     $('i-refs').textContent = new Set(all.map(colorDe)).size;
     $('i-low').textContent = all.filter(it => (it.cantidad || 0) <= POCAS).length;
@@ -1053,7 +1071,7 @@
     const q = e.target.closest('[data-q]'); if (q) { openMove(q.dataset.id, q.dataset.q); return; }
     const o = e.target.closest('[data-open]'); if (o) { openMove(o.dataset.open, 'out'); return; }
     const a = e.target.closest('[data-addcolor]');
-    if (a) { const it = items().find(x => colorDe(x) === a.dataset.addcolor); if (it) openItem(null, { marca: it.marca, color: it.color }); return; }
+    if (a) { const it = tablas().find(x => colorDe(x) === a.dataset.addcolor); if (it) openItem(null, { marca: it.marca, color: it.color }); return; }
     const c = e.target.closest('[data-color]');
     if (c) { abiertos.has(c.dataset.color) ? abiertos.delete(c.dataset.color) : abiertos.add(c.dataset.color); renderInv(); }
   });
@@ -1070,7 +1088,7 @@
     const it = inventario[id]; if (!it) return;
     mvId = id;
     $('m-title').textContent = nombre(it);
-    $('m-sub').textContent = [it.marca, medida(it)].filter(Boolean).join(' · ') + ' · hay ' + plural(it.cantidad || 0, 'tabla', 'tablas');
+    $('m-sub').textContent = (esMadera(it) ? [it.marca, medida(it)] : [catDe(it), it.marca]).filter(Boolean).join(' · ') + ' · hay ' + cantTxt(it, it.cantidad || 0);
     $('m-qty').value = 1; $('m-note').value = ''; $('m-proj').value = '';
     setMode(mode);
     openSheet('s-move');
@@ -1079,19 +1097,19 @@
   const qtyVal = () => Math.max(1, parseInt($('m-qty').value, 10) || 1);
   $('m-minus').addEventListener('click', () => { $('m-qty').value = Math.max(1, qtyVal() - 1); });
   $('m-plus').addEventListener('click', () => { $('m-qty').value = qtyVal() + 1; });
-  $('m-edit').addEventListener('click', () => openItem(mvId));
+  $('m-edit').addEventListener('click', () => (esMadera(inventario[mvId]) ? openItem(mvId) : openOtro(mvId)));
 
   /* cambio de cantidad con transacción (dos personas a la vez no se pisan) + registro en el historial */
   async function moveQty(id, delta, tipo, extra) {
     const ref = db.ref('taller/inventario/' + id);
-    let short = null;
+    let short = null, shortIt = null;
     const r = await ref.transaction(cur => {
       if (cur === null) return cur;
       const now = (cur.cantidad || 0) + delta;
-      if (now < 0) { short = cur.cantidad || 0; return; }
+      if (now < 0) { short = cur.cantidad || 0; shortIt = cur; return; }
       return { ...cur, cantidad: now, updatedAt: Date.now(), updatedBy: quien() };
     });
-    if (!r.committed) { if (short !== null) toast('Solo hay ' + plural(short, 'tabla.', 'tablas.')); return false; }
+    if (!r.committed) { if (short !== null) toast('Solo hay ' + cantTxt(shortIt, short) + '.'); return false; }
     await logMove(id, r.snapshot.val(), delta, tipo, extra);
     return true;
   }
@@ -1107,7 +1125,7 @@
     $('m-save').disabled = true;
     try {
       const ok = await moveQty(mvId, out ? -n : n, out ? 'salida' : 'entrada', { nota: $('m-note').value.trim(), proyecto: out ? $('m-proj').value : '' });
-      if (ok) { closeSheets(); toast((out ? 'Salieron ' : 'Entraron ') + plural(n, 'tabla', 'tablas')); }
+      if (ok) { const it = inventario[mvId]; closeSheets(); toast((out ? 'Salieron ' : 'Entraron ') + cantTxt(it, n)); }
     } catch (err) { fail(err); } finally { $('m-save').disabled = false; }
   });
 
@@ -1183,7 +1201,7 @@
     $('it-save').disabled = true;
     try {
       if (!itId) {
-        const dup = items().find(x => sameItem(x, d));
+        const dup = tablas().find(x => sameItem(x, d));
         if (dup) {
           await moveQty(dup.id, d.cantidad, 'entrada', { nota: 'Agregada como tabla nueva' });
           toast('Ya existía: se sumaron ' + d.cantidad + ' a ' + dup.color);
@@ -1196,7 +1214,7 @@
         }
       } else {
         const old = inventario[itId]; if (!old) throw new Error('no-existe');
-        const dup = items().find(x => x.id !== itId && sameItem(x, d));
+        const dup = tablas().find(x => x.id !== itId && sameItem(x, d));
         if (dup) { $('it-err').textContent = 'Ya existe otra tabla igual (' + dup.color + '). Cambia algún dato o ajusta esa.'; return; }
         const { cantidad, ...datos } = d;
         await db.ref('taller/inventario/' + itId).update({ ...datos, grosor: datos.grosor || null, updatedAt: TS, updatedBy: quien() });
@@ -1218,6 +1236,109 @@
     } catch (err) { fail(err); }
   });
 
+  /* ─── OTROS ELEMENTOS DEL INVENTARIO (herrajes, cantos, tornillos…) ─── */
+  $('o-search').addEventListener('input', renderOtros);
+  function renderOtros() {
+    if (!loaded.inventario) return;
+    const all = otros(), q = norm($('o-search').value);
+    $('o-total').textContent = all.length;
+    $('o-cats').textContent = new Set(all.map(catDe)).size;
+    $('o-low').textContent = all.filter(it => (it.cantidad || 0) <= POCAS).length;
+    const el = $('o-list');
+    if (!all.length) { el.innerHTML = '<div class="empty"><b>🔩</b>Aquí van herrajes, cantos, tornillos, pegantes y demás.<br>Toca <b style="display:inline;font-size:inherit">+ Nuevo elemento</b> para registrar el primero.</div>'; return; }
+    const vis = all.filter(it => !q || norm([it.color, it.marca, catDe(it)].join(' ')).includes(q));
+    if (!vis.length) { el.innerHTML = '<div class="empty">Ningún elemento coincide.</div>'; return; }
+    const orden = c => (CATS_INV.indexOf(c) + 1) || 99;
+    const grupos = {};
+    vis.forEach(it => (grupos[catDe(it)] = grupos[catDe(it)] || []).push(it));
+    el.innerHTML = Object.keys(grupos).sort((a, b) => orden(a) - orden(b) || a.localeCompare(b)).map(cat => {
+      const arr = grupos[cat].sort((a, b) => String(a.color).localeCompare(String(b.color)));
+      return `<div class="group-h" style="margin-top:1rem"><span>${esc(cat)}</span><span>${plural(arr.length, 'elemento', 'elementos')}</span></div>` + arr.map(it => `
+        <div class="item otro ${!it.cantidad ? 'zero' : it.cantidad <= POCAS ? 'low' : ''}">
+          <button class="item-main" type="button" data-open="${esc(it.id)}">
+            <div class="item-name">${esc(it.color)}</div>
+            <div class="item-dim">${it.marca ? esc(it.marca) + ' · ' : ''}${esc(unidadDe(it))}</div>
+          </button>
+          <div class="stepper">
+            <button type="button" data-q="out" data-id="${esc(it.id)}" aria-label="Sacar">−</button>
+            <span class="qty">${it.cantidad || 0}</span>
+            <button type="button" class="plus" data-q="in" data-id="${esc(it.id)}" aria-label="Entrar">+</button>
+          </div>
+        </div>`).join('');
+    }).join('');
+  }
+  $('o-list').addEventListener('click', e => {
+    const q = e.target.closest('[data-q]'); if (q) { openMove(q.dataset.id, q.dataset.q); return; }
+    const o = e.target.closest('[data-open]'); if (o) openMove(o.dataset.open, 'out');
+  });
+
+  let otId = null, otCat = 'Herrajes';
+  $('ot-unidad').innerHTML = Object.keys(UNIDADES).map(u => `<option value="${u}">${u}</option>`).join('');
+  $('ot-cat').innerHTML = CATS_INV.map(c => `<button type="button" class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+  const pickOtCat = c => { otCat = c; $('ot-cat').querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === c)); };
+  $('ot-cat').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) pickOtCat(b.dataset.c); });
+  function openOtro(id) {
+    const it = id ? inventario[id] : null;
+    $('ot-title').textContent = it ? 'Editar elemento' : 'Nuevo elemento';
+    $('ot-sub').textContent = it ? 'Corrige los datos o la cantidad real (por ejemplo, después de contar).' : 'Herrajes, cantos, tornillos, pegantes… Si ya existe uno igual, se suma a ese.';
+    $('ot-err').textContent = '';
+    pickOtCat(it ? catDe(it) : 'Herrajes');
+    $('ot-name').value = it ? it.color : '';
+    $('ot-marca').value = it ? it.marca || '' : '';
+    $('ot-unidad').value = it ? unidadDe(it) : 'unidades';
+    $('ot-qty').value = it ? (it.cantidad || 0) : 1;
+    $('ot-qty').min = it ? 0 : 1;
+    $('ot-note').value = '';
+    $('ot-note-f').classList.toggle('hidden', !it);
+    $('ot-del').classList.toggle('hidden', !it);
+    $('ot-save').textContent = it ? 'Guardar cambios' : 'Agregar al inventario';
+    openSheet('s-otro');
+    otId = id || null;
+  }
+  $('o-add').addEventListener('click', () => openOtro(null));
+  const mismoOtro = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && norm(a.material) === norm(b.material);
+  $('ot-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('ot-name').value.trim().replace(/\s+/g, ' '), marca = $('ot-marca').value.trim().replace(/\s+/g, ' '), cantidad = parseInt($('ot-qty').value, 10);
+    if (!name) { $('ot-err').textContent = 'Escribe el nombre del elemento.'; return; }
+    if (!(cantidad >= (otId ? 0 : 1) && cantidad <= 100000)) { $('ot-err').textContent = otId ? 'La cantidad no puede ser negativa.' : 'La cantidad debe ser 1 o más.'; return; }
+    const d = { material: (otCat + '|' + $('ot-unidad').value).slice(0, 40), marca: marca.slice(0, 30), color: name.slice(0, 60), tipo: 'estandar', largo: 1, ancho: 1, cantidad };
+    $('ot-save').disabled = true;
+    try {
+      if (!otId) {
+        const dup = otros().find(x => mismoOtro(x, d));
+        if (dup) {
+          await moveQty(dup.id, d.cantidad, 'entrada', { nota: 'Agregado como elemento nuevo' });
+          toast('Ya existía: se sumaron ' + cantTxt(d, d.cantidad) + ' a ' + dup.color);
+        } else {
+          const ref = db.ref('taller/inventario').push();
+          await ref.set({ ...d, updatedAt: TS, updatedBy: quien() });
+          await logMove(ref.key, d, d.cantidad, 'nuevo');
+          toast('Elemento agregado al inventario');
+        }
+      } else {
+        const old = inventario[otId]; if (!old) throw new Error('no-existe');
+        const dup = otros().find(x => x.id !== otId && mismoOtro(x, d));
+        if (dup) { $('ot-err').textContent = 'Ya existe otro elemento igual (' + dup.color + '). Cambia algún dato o ajusta ese.'; return; }
+        const { cantidad: cant, ...datos } = d;
+        await db.ref('taller/inventario/' + otId).update({ ...datos, updatedAt: TS, updatedBy: quien() });
+        const delta = cant - (old.cantidad || 0);
+        if (delta) await moveQty(otId, delta, 'ajuste', { nota: $('ot-note').value.trim() || 'Corrección de cantidad' });
+        toast('Cambios guardados');
+      }
+      closeSheets();
+    } catch (err) { fail(err); } finally { $('ot-save').disabled = false; }
+  });
+  $('ot-del').addEventListener('click', async () => {
+    const it = inventario[otId]; if (!it) return;
+    if (!confirm('¿Eliminar "' + it.color + '" del inventario? Quedará registrado en el historial.')) return;
+    try {
+      await db.ref('taller/inventario/' + otId).remove();
+      await logMove(otId, { ...it, cantidad: 0 }, -(it.cantidad || 0), 'borrado', { nota: 'Elemento eliminado' });
+      closeSheets(); toast('Elemento eliminado');
+    } catch (err) { fail(err); }
+  });
+
   /* ─── HISTORIAL ─── */
   $('h-filter').addEventListener('click', e => {
     const b = e.target.closest('[data-f]'); if (!b) return;
@@ -1225,6 +1346,49 @@
     renderHist();
   });
   const TIPO = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste', nuevo: 'Nueva tabla', borrado: 'Eliminada' };
+
+  /* ─── CSV DEL INVENTARIO (todo el equipo) ───
+     Resumen por color, cada tabla con sus medidas y cantidad (para ver qué sirve para un proyecto nuevo)
+     y el historial de entradas y salidas con el proyecto en que se usó cada tabla. */
+  async function exportarInvCSV() {
+    const all = tablas().sort((a, b) => String(a.color).localeCompare(String(b.color)) || String(a.marca || '').localeCompare(String(b.marca || ''))
+      || (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0) || (a.grosor || 0) - (b.grosor || 0));
+    let lista = [];
+    try { lista = Object.values((await db.ref('taller/movimientos').get()).val() || {}); }
+    catch (e) { lista = Object.values(movs); }
+    lista.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const total = all.reduce((s, it) => s + (it.cantidad || 0), 0);
+    const L = [];
+    L.push(filaCSV(['CACHAS HOUSE · INVENTARIO DE TABLAS (MELAMINA RH)']));
+    L.push(filaCSV(['Descargado', new Date().toLocaleString('es-CO')]));
+    L.push(filaCSV(['Total de tablas', total]));
+    L.push('');
+    L.push(filaCSV(['RESUMEN POR COLOR']));
+    L.push(filaCSV(['Color', 'Marca', 'Medidas distintas', 'Total tablas']));
+    const grupos = {};
+    all.forEach(it => { const k = colorDe(it); (grupos[k] = grupos[k] || []).push(it); });
+    Object.values(grupos).forEach(arr => L.push(filaCSV([arr[0].color, arr[0].marca || '', arr.length, arr.reduce((s, it) => s + (it.cantidad || 0), 0)])));
+    L.push(filaCSV(['TOTAL', '', all.length, total]));
+    L.push('');
+    L.push(filaCSV(['TABLAS']));
+    L.push(filaCSV(['Color', 'Marca', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado']));
+    all.forEach(it => L.push(filaCSV([it.color, it.marca || '', it.largo || '', it.ancho || '', it.grosor || '', it.cantidad || 0,
+      !it.cantidad ? 'Agotada' : it.cantidad <= POCAS ? 'Pocas' : 'Disponible'])));
+    L.push('');
+    const ot = otros().sort((a, b) => ((CATS_INV.indexOf(catDe(a)) + 1) || 99) - ((CATS_INV.indexOf(catDe(b)) + 1) || 99) || String(a.color).localeCompare(String(b.color)));
+    if (ot.length) {
+      L.push(filaCSV(['OTROS ELEMENTOS']));
+      L.push(filaCSV(['Categoría', 'Elemento', 'Marca', 'Cantidad', 'Unidad', 'Estado']));
+      ot.forEach(it => L.push(filaCSV([catDe(it), it.color, it.marca || '', it.cantidad || 0, unidadDe(it), !it.cantidad ? 'Agotado' : it.cantidad <= POCAS ? 'Pocos' : 'Disponible'])));
+      L.push('');
+    }
+    L.push(filaCSV(['HISTORIAL DE ENTRADAS Y SALIDAS (más reciente primero)']));
+    L.push(filaCSV(['Fecha', 'Hora', 'Tipo', 'Elemento', 'Cantidad', 'Quedan', 'Proyecto', 'Quién', 'Nota']));
+    lista.forEach(m => L.push(filaCSV([fechaCSV(m.createdAt), m.createdAt ? hora(m.createdAt) : '', TIPO[m.tipo] || m.tipo || '', m.desc || '',
+      m.delta || 0, m.cantidad || 0, m.proyecto ? projName(m.proyecto) : '', m.authorName || '', m.nota || ''])));
+    await entregarCSV(L, 'cachas-taller_inventario_' + hoyISO() + '.csv', 'Inventario de tablas');
+  }
+  $('i-csv').addEventListener('click', () => exportarInvCSV().catch(fail));
   function renderHist() {
     if (!loaded.movs) return;
     const list = Object.values(movs).filter(x => hFilter === 'todos' || (hFilter === 'in' ? x.delta > 0 : x.delta < 0))
