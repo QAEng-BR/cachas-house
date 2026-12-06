@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, espera, PC } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
+import { leerXlsx } from './support/xlsx-leer.mjs';
 
 let env;
 before(async () => { env = await entorno(); });
@@ -86,45 +87,101 @@ describe('Taller · CSV del proyecto', () => {
     await ctx.close();
   });
 
-  it('inventario: resumen por color, cada tabla con medidas y grosor, e historial con el proyecto (todo el equipo)', async () => {
+  it('un constructor no ve el botón del CSV', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: datos() });
+    await entrar(page, 'wilmer');
+    await page.click('[data-code="KTR-482"]'); await espera(page);
+    assert.equal(await page.isVisible('#d-csv'), false);
+    await ctx.close();
+  });
+});
+
+describe('Taller · descargar inventario en Excel (escoger qué)', () => {
+  const conInv = () => {
     const s = datos();
     s.taller.inventario = {
       n1: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 2150, grosor: 15, cantidad: 2 },
       n2: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 0 },
       b1: { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, grosor: 18.5, cantidad: 14 },
       h1: { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 10 },
-      c1: { material: 'Cantos|metros', marca: '', color: 'Canto blanco 19 mm', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 0 },
+      h2: { material: 'Herrajes|unidades', marca: '', color: 'Brazo hidráulico', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 2 },
+      c1: { material: 'Cantos|metros', marca: '', color: 'Canto blanco 19 mm <22>', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 0 },
     };
-    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s, viewport: PC });
-    await entrar(page, 'wilmer');
+    s.taller.movimientos.m3 = { itemId: 'h1', tipo: 'salida', delta: -4, cantidad: 10, desc: 'Bisagra cierre lento · Hettich · Herrajes', nota: '', proyecto: 'KTR-482', authorName: 'Tomás', createdAt: Date.now() };
+    return s;
+  };
+  async function abrirVentana(page, usuario = 'wilmer', desde = '#i-csv') {
+    await entrar(page, usuario);
     await page.click('.tabbar [data-tab=inventario]'); await espera(page, 300);
-    const { nombre, contenido: csv } = await descargar(page, '#i-csv');
-    assert.match(nombre, /^cachas-taller_inventario_\d{4}-\d{2}-\d{2}\.csv$/);
-    assert.equal(csv.charCodeAt(0), 0xFEFF);
-    assert.equal(fila(csv, 'Total de tablas'), 'Total de tablas;16');
-    const lineas = csv.split('\r\n');
-    const despues = (titulo, n) => lineas.slice(lineas.indexOf(titulo) + 2, lineas.indexOf(titulo) + 2 + n);
-    assert.deepEqual(despues('RESUMEN POR COLOR', 3), ['Blanco;Primadera;1;14', 'Nogal Europeo;Pelikano;2;2', 'TOTAL;;3;16']);
-    assert.deepEqual(despues('TABLAS', 4), [
-      'Blanco;Primadera;2440;1830;18,5;14;Disponible',
-      'Nogal Europeo;Pelikano;2440;2150;15;2;Pocas',
-      'Nogal Europeo;Pelikano;2440;1830;;0;Agotada',
-      '',
+    if (desde === '#o-csv') { await page.click('#i-view [data-v=otros]'); await espera(page, 250); }
+    await page.click(desde); await espera(page, 300);
+  }
+  async function bajarExcel(page) {
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#ex-go')]);
+    const { readFile } = await import('node:fs/promises');
+    return { nombre: d.suggestedFilename(), x: leerXlsx(await readFile(await d.path())) };
+  }
+  const casilla = (page, sel) => page.$eval(sel, e => (e.indeterminate ? 'medio' : e.checked ? 'sí' : 'no'));
+
+  it('por defecto todo marcado: una hoja por categoría + historial', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conInv(), viewport: PC });
+    await abrirVentana(page);
+    assert.ok(await page.isVisible('#s-export'));
+    assert.deepEqual(await page.$$eval('#ex-tree .ex-cat-row b', e => e.map(x => x.textContent)), ['Madera', 'Herrajes', 'Cantos', 'Historial de entradas y salidas']);
+    assert.equal(await casilla(page, '[data-todo]'), 'sí');
+    const { nombre, x } = await bajarExcel(page);
+    assert.match(nombre, /^cachas-taller_inventario_\d{4}-\d{2}-\d{2}\.xlsx$/);
+    assert.deepEqual(x.hojas, ['Madera', 'Herrajes', 'Cantos', 'Historial']);
+    assert.deepEqual(x.filas.Madera, [
+      ['Color', 'Marca', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado'],
+      ['Blanco', 'Primadera', 2440, 1830, 18.5, 14, 'Disponible'],
+      ['Nogal Europeo', 'Pelikano', 2440, 2150, 15, 2, 'Pocas'],
+      ['Nogal Europeo', 'Pelikano', 2440, 1830, '', 0, 'Agotada'],
+      ['TOTAL', '', '', '', '', 16],
     ]);
-    assert.deepEqual(despues('OTROS ELEMENTOS', 3), ['Herrajes;Bisagra cierre lento;Hettich;10;pares;Disponible', 'Cantos;Canto blanco 19 mm;;0;metros;Agotado', ''], 'otros elementos aparte, no suman como tablas');
-    const h = lineas.slice(lineas.indexOf('HISTORIAL DE ENTRADAS Y SALIDAS (más reciente primero)') + 2);
-    assert.match(h[0], /^[\d/]+;[^;]+;Salida;Blanco RH · Primadera · 2440 × 1830 mm;-1;9;Closets Crespo;Tomás;$/, 'más reciente primero, con el nombre del proyecto');
-    assert.match(h[1], /^[\d/]+;[^;]+;Salida;Nogal Europeo RH · Pelikano · 2440 × 2150 mm;-3;2;Cocina Serena del Mar;Wilmer;$/);
-    assert.equal(h.length, 2, 'todos los movimientos, nada más');
+    assert.deepEqual(x.filas.Herrajes, [['Elemento', 'Marca', 'Cantidad', 'Unidad', 'Estado'], ['Bisagra cierre lento', 'Hettich', 10, 'pares', 'Disponible'], ['Brazo hidráulico', '', 2, 'unidades', 'Pocos']]);
+    assert.deepEqual(x.filas.Cantos[1], ['Canto blanco 19 mm <22>', '', 0, 'metros', 'Agotado'], 'caracteres especiales bien escritos');
+    assert.equal(x.filas.Historial.length, 4, 'encabezado + todos los movimientos');
+    assert.deepEqual(x.filas.Historial[1].slice(2, 8), ['Salida', 'Bisagra cierre lento · Hettich · Herrajes', -4, 10, 'Cocina Serena del Mar', 'Tomás']);
+    assert.match(x.archivos['xl/worksheets/sheet1.xml'], /state="frozen"/, 'encabezado fijo');
+    assert.equal(await page.$eval('#s-export', e => e.classList.contains('open')), false, 'la ventana se cierra');
     assert.deepEqual(errores, []);
     await ctx.close();
   });
 
-  it('un constructor no ve el botón del CSV', async () => {
-    const { page, ctx } = await abrir(env, '/taller/', { seed: datos() });
-    await entrar(page, 'wilmer');
-    await page.click('[data-code="KTR-482"]'); await espera(page);
-    assert.equal(await page.isVisible('#d-csv'), false);
+  it('se pueden escoger colores sueltos: la categoría queda a medias y solo baja lo marcado', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInv(), viewport: PC });
+    await abrirVentana(page);
+    await page.click('[data-todo]'); await espera(page);
+    assert.equal(await casilla(page, '[data-todo]'), 'no');
+    assert.ok(await page.isDisabled('#ex-go'), 'sin nada marcado no descarga');
+    await page.click('[data-cat="hist"]'); await espera(page);
+    assert.ok(await page.isDisabled('#ex-go'), 'solo historial no basta');
+    await page.click('[data-tg="Madera"]'); await espera(page);
+    assert.deepEqual(await page.$$eval('.ex-hijos .ex-row span', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim())), ['Blanco · Primadera 14 tablas', 'Nogal Europeo · Pelikano 2 tablas']);
+    await page.click('.ex-hijos [data-k^="m:"] >> nth=0'); await espera(page);
+    assert.equal(await casilla(page, '[data-cat="Madera"]'), 'medio');
+    assert.equal(await casilla(page, '[data-todo]'), 'medio');
+    assert.match(await page.textContent('[data-tg="Madera"]'), /1 de 2/);
+    const { x } = await bajarExcel(page);
+    assert.deepEqual(x.hojas, ['Madera', 'Historial']);
+    assert.deepEqual(x.filas.Madera.map(f => f[0]), ['Color', 'Blanco', 'TOTAL']);
+    assert.equal(x.filas.Madera[2][5], 14);
+    assert.deepEqual(x.filas.Historial.slice(1).map(f => f[3]), ['Blanco RH · Primadera · 2440 × 1830 mm'], 'el historial solo trae lo marcado');
+    await ctx.close();
+  });
+
+  it('una categoría completa con su casilla, sin historial; también desde Otros', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInv(), viewport: PC });
+    await abrirVentana(page, 'tomas', '#o-csv');
+    await page.click('[data-todo]'); await page.click('[data-cat="c:Herrajes"]'); await espera(page);
+    assert.equal(await casilla(page, '[data-cat="c:Herrajes"]'), 'sí');
+    await page.click('[data-tg="c:Herrajes"]'); await espera(page);
+    assert.equal(await page.$$eval('.ex-hijos [data-k]:checked', e => e.length), 2);
+    await page.click('[data-k="o:h2"]'); await espera(page);
+    const { x } = await bajarExcel(page);
+    assert.deepEqual(x.hojas, ['Herrajes']);
+    assert.deepEqual(x.filas.Herrajes.map(f => f[0]), ['Elemento', 'Bisagra cierre lento']);
     await ctx.close();
   });
 });

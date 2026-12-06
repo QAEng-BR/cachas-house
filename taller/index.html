@@ -97,6 +97,20 @@
     .chips { display: flex; gap: .45rem; overflow-x: auto; padding: .75rem 0 .1rem; scrollbar-width: none; }
     .chips::-webkit-scrollbar { display: none; }
     .chips.chips-wrap { flex-wrap: wrap; overflow: visible; padding-top: .2rem; }
+    /* árbol de casillas para descargar el inventario */
+    .ex-tree { margin: .2rem 0 1rem; border: 1.5px solid var(--border); border-radius: 16px; background: white; overflow: hidden; }
+    .ex-row { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .35rem .9rem; font-size: .95rem; color: var(--dark); }
+    .ex-row input { flex: 0 0 auto; width: 22px; height: 22px; accent-color: var(--dark); }
+    .ex-row small { color: var(--muted); font-size: .78rem; font-weight: 500; }
+    .ex-row > span, .ex-tg { flex: 1; min-width: 0; text-align: left; }
+    .ex-tg { display: flex; align-items: center; gap: .4rem; min-height: 40px; }
+    .ex-tg b { white-space: nowrap; } .ex-tg small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ex-tg .cg-chev { transition: transform .2s; color: var(--muted); font-size: 1.2rem; }
+    .ex-cat.open .ex-tg .cg-chev { transform: rotate(90deg); }
+    .ex-todo { background: var(--surf); border-bottom: 1.5px solid var(--border); }
+    .ex-cat + .ex-cat { border-top: 1px solid var(--border); }
+    .ex-hijos { background: var(--surf); padding: .15rem 0 .35rem; }
+    .ex-hijos .ex-row { padding-left: 2.6rem; min-height: 44px; }
     .chip { flex: 0 0 auto; min-height: 36px; border-radius: 99px; padding: .35rem .9rem; background: white; border: 1.5px solid var(--border); font-size: .85rem; font-weight: 600; color: var(--text); }
     .chip.on { background: var(--dark); border-color: var(--dark); color: var(--cream); }
     .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; }
@@ -518,7 +532,7 @@
       </div>
       <input class="search" id="i-search" type="search" placeholder="Buscar color">
       <div id="i-list"><div class="loading">Cargando…</div></div>
-      <button class="btn btn-ghost csv-btn" type="button" id="i-csv" style="margin-top:1.2rem">⬇ Descargar CSV del inventario</button>
+      <button class="btn btn-ghost csv-btn" type="button" id="i-csv" style="margin-top:1.2rem">⬇ Descargar inventario (Excel)</button>
       <button class="fab" id="i-add" type="button"><span>+</span> Nueva tabla</button>
       </div>
       <!-- OTROS ELEMENTOS: herrajes, cantos, tornillos… (dentro de Inventario) -->
@@ -530,6 +544,7 @@
         </div>
         <input class="search" id="o-search" type="search" placeholder="Buscar elemento, marca o categoría">
         <div id="o-list"><div class="loading">Cargando…</div></div>
+        <button class="btn btn-ghost csv-btn" type="button" id="o-csv" style="margin-top:1.2rem">⬇ Descargar inventario (Excel)</button>
         <button class="fab" id="o-add" type="button"><span>+</span> Nuevo elemento</button>
       </div>
       <!-- HISTORIAL de entradas y salidas (dentro de Inventario) -->
@@ -613,6 +628,18 @@
   <div class="row-btns">
     <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
     <button class="btn" type="button" id="q-save">Guardar módulo</button>
+  </div>
+</div>
+
+<!-- ═══ HOJA: descargar inventario (escoger qué) ═══ -->
+<div class="sheet" id="s-export" role="dialog" aria-modal="true" aria-labelledby="ex-title">
+  <div class="grab"></div>
+  <h3 id="ex-title">Descargar inventario</h3>
+  <p class="sub" id="ex-sub"></p>
+  <div class="ex-tree" id="ex-tree"></div>
+  <div class="row-btns">
+    <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+    <button class="btn" type="button" id="ex-go">⬇ Descargar Excel</button>
   </div>
 </div>
 
@@ -741,6 +768,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 
+<script src="xlsx.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -105,6 +105,7 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('.tabbar [data-tab=inventario]'); await page.click('.cg-head:has-text("Nogal")'); await revisar(page, 'inventario');
       await page.click('[data-q=out][data-id=n1]'); await revisar(page, 'hoja sacar tablas'); await page.click('#s-move [data-close]');
       await page.click('#i-add'); await revisar(page, 'hoja nueva tabla'); await page.click('#s-item [data-close]');
+      await page.click('#i-csv'); await page.click('[data-tg="Madera"]'); await revisar(page, 'hoja descargar inventario'); await page.click('#s-export [data-close]');
       await page.click('#i-view [data-v=otros]'); await revisar(page, 'inventario otros');
       await page.click('#o-add'); await revisar(page, 'hoja nuevo elemento'); await page.click('#s-otro [data-close]');
       await page.click('#i-view [data-v=historial]'); await revisar(page, 'historial');
