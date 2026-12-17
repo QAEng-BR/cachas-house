@@ -66,9 +66,36 @@
   const esMadera = it => !it || !it.material || String(it.material).split('|')[0] === MATERIAL;
   /* ID opcional de cada tabla: las reglas publicadas no tienen ese campo, así que va en material = 'Melamina|ID' */
   const idDe = it => (esMadera(it) && String((it && it.material) || '').split('|')[1]) || '';
-  /* Formato del ID: número + 2 letras del color. Dos palabras → iniciales (Fresno Europeo → FE); una palabra → sus 2 primeras letras
-     (Taupe → TA, Blanco → BL). "02", "2" o "02TAUPE" quedan 02TA. Sin número no hay ID válido. */
-  const codigoColor = color => { const w = norm(color).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); return !w.length ? '' : (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
+  /* Formato del ID: número + 2 letras del color. "02", "2" o "02TAUPE" quedan 02TA. Sin número no hay ID válido.
+     Cada color tiene SUS 2 letras, sin repetir entre colores (tabla fija; no cambiarla, los IDs guardados dependen de ella).
+     Regla: dos palabras → iniciales (Fresno Europeo → FE); una palabra → sus 2 primeras letras (Taupe → TA). Si eso chocaba
+     con otro color: primera letra + la siguiente letra libre del nombre (Galápagos → GL porque Gales ya es GA).
+     Excepción pedida por el taller: Cartagena → CTG (3 letras). */
+  const CODIGO_COLOR = {
+    'Ámbar': 'AM', 'Artiko': 'AR', 'Avellana': 'AV', 'Bardolino': 'BA', 'Bellota': 'BE', 'Blanco nevado': 'BN', 'Burdeos': 'BU',
+    'Capri': 'CA', 'Cartagena': 'CTG', 'Ceniza': 'CE', 'Duna': 'DU', 'Fresno Europeo': 'FE', 'Gales': 'GA', 'Galápagos': 'GL',
+    'Inox': 'IN', 'Macadamia': 'MA', 'Mamba': 'MB', 'Milán': 'MI', 'Nácar': 'NA', 'Niebla': 'NI', 'Nogal Europeo': 'NE', 'Onix': 'ON',
+    'Plomo': 'PL', 'Positano': 'PO', 'Roble negro': 'RN', 'Rovere': 'RO', 'Taupe': 'TA', 'Tívoli': 'TI', 'Toquilla': 'TO',
+    'Cannolo': 'CN', 'Cotta': 'CO', 'Gold': 'GO', 'Náutico': 'NU', 'Ristretto': 'RI', 'Blanco': 'BL',
+  };
+  const CODIGO_N = Object.fromEntries(Object.entries(CODIGO_COLOR).map(([c, k]) => [norm(c), k]));
+  const codigoBase = color => { const w = norm(color).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); return !w.length ? '' : (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
+  function codigoLibre(color, usados) {   // para un color fuera del catálogo: el normal, o primera letra + siguiente letra libre
+    const d = codigoBase(color); if (!d || !usados.has(d)) return d;
+    const l = norm(color).replace(/[^a-z]/g, ''), f = l[0];
+    for (const ch of l.slice(1) + 'abcdefghijklmnopqrstuvwxyz') { const x = (f + ch).toUpperCase(); if (ch !== f && !usados.has(x)) return x; }
+    return d;
+  }
+  function codigoColor(color) {
+    const n = norm(color).replace(/\s+/g, ' ').trim();
+    if (!n) return '';
+    if (CODIGO_N[n]) return CODIGO_N[n];
+    // colores escritos a mano ("Otro color"): sin repetir las letras del catálogo ni de otros colores propios (en orden alfabético)
+    const usados = new Set(Object.values(CODIGO_COLOR));
+    const propios = [...new Set(tablas().map(it => norm(it.color).replace(/\s+/g, ' ').trim()).filter(c => c && !CODIGO_N[c]).concat(n))].sort();
+    for (const c of propios) { const k = codigoLibre(c, usados); if (c === n) return k; usados.add(k); }
+    return codigoBase(color);
+  }
   const formatoId = (txt, color) => { const m = /\d+/.exec(String(txt || '')), cod = codigoColor(color), n = m ? parseInt(m[0], 10) : 0; return n > 0 && cod ? String(n).padStart(2, '0') + cod : null; };
   const siguienteId = (cod, usados) => {
     const ya = usados || new Set(Object.values(inventario).map(idDe).filter(Boolean));

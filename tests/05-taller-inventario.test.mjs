@@ -264,6 +264,37 @@ describe('Taller · ID de cada tabla (número + 2 letras del color)', () => {
     await ctx.close();
   });
 
+  it('cada color tiene sus propias letras: Capri CA, Cartagena CTG, Cannolo CN (ningún color repite)', async () => {
+    const s = conInventario();
+    s.taller.inventario.c1 = { material: 'Melamina|01CA', marca: 'Pelikano', color: 'Capri', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 2 };
+    s.taller.inventario.p1 = { material: 'Melamina', marca: '', color: 'Caoba', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 1 };
+    const { page, ctx } = await abrir(env, '/taller/', { seed: s });
+    await alInventario(page);
+    await page.click('#i-add'); await espera(page, 300);
+    const codigo = async q => { await page.fill('#it-color-q', q); await espera(page, 80); return (await page.getAttribute('#it-tid', 'placeholder')).replace('Ej. ', ''); };
+    assert.equal(await codigo('capri'), '02CA', 'Capri ya tiene 01CA');
+    assert.equal(await codigo('cartagena'), '01CTG', 'Cartagena va con 3 letras');
+    assert.equal(await codigo('cannolo'), '01CN');
+    assert.equal(await codigo('galapagos'), '01GL');
+    assert.equal(await codigo('mamba'), '01MB');
+    assert.equal(await codigo('nautico'), '01NU');
+    // todos los colores del catálogo: letras distintas
+    const todos = await page.$$eval('#it-color option', o => o.filter(x => x.value.includes('|')).map(x => x.value));
+    const codigos = [];
+    for (const v of todos) { await page.selectOption('#it-color', v); await espera(page, 20); codigos.push((await page.getAttribute('#it-tid', 'placeholder')).replace(/^Ej\. \d+/, '')); }
+    assert.equal(new Set(codigos).size, todos.length, 'ningún color comparte letras: ' + codigos.join(' '));
+    // un color escrito a mano tampoco usa letras de otro color
+    await page.selectOption('#it-color', 'otro'); await page.fill('#it-color-other', 'Caoba'); await espera(page, 80);
+    const propio = (await page.getAttribute('#it-tid', 'placeholder')).replace(/^Ej\. \d+/, '');
+    assert.ok(!codigos.includes(propio), 'Caoba → ' + propio + ' no choca con el catálogo');
+    // y no deja usar 01CA en Cartagena: queda 01CTG
+    await page.fill('#it-color-q', 'cartagena'); await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '2150'); await page.fill('#it-tid', '01ca');
+    assert.equal(await texto(page, '#it-tid-hint'), 'Quedará: 01CTG');
+    await page.click('#it-save'); await espera(page, 400);
+    assert.ok(Object.values(await db(page, 'taller/inventario')).some(x => x.color === 'Cartagena' && x.material === 'Melamina|01CTG'));
+    await ctx.close();
+  });
+
   it('no deja IDs repetidos ni IDs sin número', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conTaupe() });
     await alInventario(page);
@@ -305,6 +336,7 @@ describe('Taller · ID de cada tabla (número + 2 letras del color)', () => {
       f2: { material: 'Melamina|01FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 2 },
       x1: { material: 'Melamina|01FE', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 3 },
       ok: { material: 'Melamina|05NE', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 600, ancho: 400, cantidad: 1 },
+      ca: { material: 'Melamina|03CA', marca: 'Pelikano', color: 'Cartagena', tipo: 'rh', largo: 600, ancho: 400, cantidad: 1 },
     });
     // un constructor no las toca
     const c = await abrir(env, '/taller/', { seed: s });
@@ -321,9 +353,10 @@ describe('Taller · ID de cada tabla (número + 2 letras del color)', () => {
     assert.equal(await mat('f2'), '02FE', 'repetido → siguiente libre');
     assert.equal(await mat('x1'), '01BL', '01FE en un Blanco → letras de su color');
     assert.equal(await mat('ok'), '05NE', 'los que ya están bien no cambian');
+    assert.equal(await mat('ca'), '03CTG', 'Cartagena con letras de Capri → CTG');
     const notas = Object.values(await db(page, 'taller/movimientos')).filter(m => /ID corregido/.test(m.nota || '')).map(m => m.nota).sort();
-    assert.deepEqual(notas, ['ID corregido: 01FE → 01BL', 'ID corregido: 01FE → 02FE', 'ID corregido: 02TAUPE → 02TA', 'ID corregido: T-7 → 07TA', 'ID corregido: TA → 01TA']);
-    assert.match(await texto(page, '#toast'), /5 IDs corregidos al formato 02TA/);
+    assert.deepEqual(notas, ['ID corregido: 01FE → 01BL', 'ID corregido: 01FE → 02FE', 'ID corregido: 02TAUPE → 02TA', 'ID corregido: 03CA → 03CTG', 'ID corregido: T-7 → 07TA', 'ID corregido: TA → 01TA']);
+    assert.match(await texto(page, '#toast'), /6 IDs corregidos al formato 02TA/);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
