@@ -73,8 +73,8 @@ describe('Taller · inventario', () => {
     assert.deepEqual([m.tipo, m.delta, m.cantidad, m.proyecto, m.nota, m.authorName], ['salida', -2, 1, 'KTR-482', 'Torre de horno', 'Wilmer']);
     await page.click('#i-view [data-v=historial]'); await espera(page);
     const primero = await texto(page, '#h-list .mv');
-    assert.match(primero, /^−2 Nogal Europeo RH · Pelikano · 2440 × 2150 mm Salida · Wilmer/);
-    assert.match(primero, /Cocina Serena del Mar · quedan 1 Torre de horno/);
+    assert.match(primero, /^−2 👤 Wilmer sacó 2 tablas para Cocina Serena del Mar Nogal Europeo RH · Pelikano · 2440 × 2150 mm Salida · /);
+    assert.match(primero, / · quedan 1 Torre de horno$/);
     await ctx.close();
   });
 
@@ -216,70 +216,115 @@ describe('Taller · tablas en 0 salen del inventario', () => {
   });
 });
 
-describe('Taller · ID de cada tabla', () => {
-  it('es opcional, se muestra en un recuadro verde y se puede buscar', async () => {
-    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conInventario() });
-    await alInventario(page);
+describe('Taller · ID de cada tabla (número + 2 letras del color)', () => {
+  const nueva = async (page, { q, alto = '2440', ancho = '2150', tid, qty = '1' }) => {
     await page.click('#i-add'); await espera(page, 300);
-    assert.equal(await page.inputValue('#it-tid'), '');
-    await page.fill('#it-color-q', 'nogal'); await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '2150');
-    await page.fill('#it-tid', 't-014'); await page.fill('#it-qty', '2');
+    await page.fill('#it-color-q', q); await page.fill('#it-alto', alto); await page.fill('#it-ancho', ancho);
+    if (tid !== undefined) await page.fill('#it-tid', tid);
+    await page.fill('#it-qty', qty); await espera(page, 100);
+  };
+  const conTaupe = () => { const s = conInventario(); s.taller.inventario.t1 = { material: 'Melamina|01TA', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 4 }; return s; };
+
+  it('"02TAUPE" queda 02TA y "2" se completa a 02TA; se ve en el recuadro verde', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conTaupe() });
+    await alInventario(page);
+    await nueva(page, { q: 'taupe', alto: '2440', ancho: '1830', tid: '02taupe', qty: '2' });
+    assert.equal(await texto(page, '#it-tid-hint'), 'Quedará: 02TA');
     await page.click('#it-save'); await espera(page, 400);
-    const [id, it] = Object.entries(await db(page, 'taller/inventario')).find(([, x]) => String(x.material).includes('T-014'));
-    assert.equal(it.material, 'Melamina|T-014', 'guardado sin tocar las reglas de Firebase');
-    assert.equal(it.cantidad, 2, 'misma medida con otro ID es otra tabla (no se suma a la de 3)');
-    assert.equal(await db(page, 'taller/inventario/n1/cantidad'), 3);
-    const tid = page.locator(`[data-open="${id}"] .tid`);
-    assert.equal(await tid.textContent(), 'T-014');
-    const fondo = await tid.evaluate(e => getComputedStyle(e).backgroundColor);
-    assert.equal(fondo, 'rgb(227, 243, 232)', 'recuadro verde');
-    assert.match((await movsDe(page, id))[0].desc, /· ID T-014$/);
-    // buscar por ID
-    await page.fill('#i-search', 't-014'); await espera(page);
-    assert.deepEqual(await page.$$eval('.cg-head .item-name', e => e.map(x => x.textContent)), ['Nogal Europeo']);
-    // la hoja de sacar muestra el ID y editar lo conserva
-    await page.click(`[data-open="${id}"]`); await espera(page, 300);
-    assert.match(await texto(page, '#m-sub'), /ID T-014/);
-    await page.click('#m-edit'); await espera(page, 300);
-    assert.equal(await page.inputValue('#it-tid'), 'T-014');
-    await page.fill('#it-tid', ''); await page.click('#it-save'); await espera(page, 300);
-    assert.match(await texto(page, '#it-err'), /Ya existe otra tabla igual/, 'sin ID quedaría igual a la de 3');
+    let [id, it] = Object.entries(await db(page, 'taller/inventario')).find(([, x]) => x.material === 'Melamina|02TA');
+    assert.ok(id, 'guardado como 02TA');
+    assert.equal(await page.locator(`[data-open="${id}"] .tid`).textContent(), '02TA');
+    assert.equal(await page.locator(`[data-open="${id}"] .tid`).evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(227, 243, 232)', 'recuadro verde');
+    await nueva(page, { q: 'taupe', alto: '2800', ancho: '2070', tid: '3' });
+    assert.equal(await texto(page, '#it-tid-hint'), 'Quedará: 03TA');
+    await page.click('#it-save'); await espera(page, 400);
+    assert.ok(Object.values(await db(page, 'taller/inventario')).some(x => x.material === 'Melamina|03TA' && x.largo === 2800));
+    assert.match((await movsDe(page, id))[0].desc, /· ID 02TA$/);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
 
-  it('formato 01FE: queda en mayúsculas y sugiere el siguiente número del color', async () => {
-    const s = conInventario();
+  it('las letras salen del color: Fresno Europeo → FE, Blanco → BL; sugiere el siguiente libre', async () => {
+    const s = conTaupe();
     s.taller.inventario.f1 = { material: 'Melamina|01FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 4 };
     s.taller.inventario.f2 = { material: 'Melamina|02FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 2 };
     const { page, ctx } = await abrir(env, '/taller/', { seed: s });
     await alInventario(page);
     await page.click('#i-add'); await espera(page, 300);
-    assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 01FE');
+    assert.match(await texto(page, '#it-tid-hint'), /Elige el color primero/);
     await page.fill('#it-color-q', 'fresno'); await espera(page);
     assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 03FE', 'ya existen 01FE y 02FE');
+    assert.match(await texto(page, '#it-tid-hint'), /las letras FE del color se ponen solas/);
+    await page.fill('#it-color-q', 'blanco'); await page.selectOption('#it-color', 'Primadera|Blanco'); await espera(page);
+    assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 01BL');
     await page.fill('#it-color-q', 'nogal'); await espera(page);
-    assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 01NE');
-    await page.fill('#it-color-q', 'fresno'); await page.fill('#it-alto', '2800'); await page.fill('#it-ancho', '2070');
-    await page.locator('#it-tid').pressSequentially('03 fe'); await espera(page);
-    assert.equal(await page.inputValue('#it-tid'), '03FE');
-    await page.click('#it-save'); await espera(page, 400);
-    assert.ok(Object.values(await db(page, 'taller/inventario')).some(x => x.material === 'Melamina|03FE' && x.largo === 2800));
-    assert.deepEqual(await page.$$eval('.cgroup.open .tid', e => e.map(x => x.textContent)), ['03FE', '01FE', '02FE'], 'el color queda abierto al guardar');
+    await page.locator('#it-tid').pressSequentially('07 ne'); await espera(page);
+    assert.equal(await page.inputValue('#it-tid'), '07NE', 'en mayúsculas y sin espacios');
+    assert.equal(await texto(page, '#it-tid-hint'), 'Quedará: 07NE');
     await ctx.close();
   });
 
-  it('una tabla nueva con el mismo ID y medida se suma', async () => {
-    const s = conInventario();
-    s.taller.inventario.t1 = { material: 'Melamina|A-1', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 2 };
-    const { page, ctx } = await abrir(env, '/taller/', { seed: s });
+  it('no deja IDs repetidos ni IDs sin número', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conTaupe() });
     await alInventario(page);
-    await page.click('#i-add'); await espera(page, 300);
-    await page.selectOption('#it-color', 'Primadera|Blanco'); await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '1830');
-    await page.fill('#it-tid', 'a-1'); await page.fill('#it-qty', '3');
+    await nueva(page, { q: 'taupe', ancho: '1830', tid: '01' });
+    await page.click('#it-save'); await espera(page, 300);
+    assert.match(await texto(page, '#it-err'), /El ID 01TA ya lo tiene otra tabla: Taupe · 2440 × 2150 mm\. Usa otro número \(ej\. 02TA\)/);
+    await page.fill('#it-tid', 'TAUPE'); await page.click('#it-save'); await espera(page, 300);
+    assert.match(await texto(page, '#it-err'), /El ID lleva el número de la tabla/);
+    await page.fill('#it-tid', ''); await page.click('#it-save'); await espera(page, 300);
+    assert.ok(Object.values(await db(page, 'taller/inventario')).some(x => x.color === 'Taupe' && x.ancho === 1830 && x.material === 'Melamina'), 'sin ID sí se puede (es opcional)');
+    // editar: tampoco deja ponerle el ID de otra
+    const id = Object.entries(await db(page, 'taller/inventario')).find(([, x]) => x.color === 'Taupe' && x.ancho === 1830)[0];
+    await page.click(`[data-open="${id}"]`); await espera(page, 300); await page.click('#m-edit'); await espera(page, 300);
+    await page.fill('#it-tid', '1'); await page.click('#it-save'); await espera(page, 300);
+    assert.match(await texto(page, '#it-err'), /El ID 01TA ya lo tiene otra tabla/);
+    await page.fill('#it-tid', '2'); await page.click('#it-save'); await espera(page, 300);
+    assert.equal(await db(page, `taller/inventario/${id}/material`), 'Melamina|02TA');
+    await ctx.close();
+  });
+
+  it('misma medida y mismo ID se suma; se puede buscar por ID', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conTaupe() });
+    await alInventario(page);
+    await nueva(page, { q: 'taupe', tid: '01', qty: '3' });
     await page.click('#it-save'); await espera(page, 400);
-    assert.equal(await db(page, 'taller/inventario/t1/cantidad'), 5);
-    assert.equal(await db(page, 'taller/inventario/b1/cantidad'), 14);
+    assert.equal(await db(page, 'taller/inventario/t1/cantidad'), 7);
+    await page.fill('#i-search', '01ta'); await espera(page);
+    assert.deepEqual(await page.$$eval('.cg-head .item-name', e => e.map(x => x.textContent)), ['Taupe']);
+    await ctx.close();
+  });
+
+  it('al abrir un jefe, los IDs viejos con otro formato o repetidos se corrigen y queda en el historial', async () => {
+    const s = conInventario();
+    Object.assign(s.taller.inventario, {
+      t1: { material: 'Melamina|02TAUPE', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 4 },
+      t2: { material: 'Melamina|T-7', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 1 },
+      t3: { material: 'Melamina|TA', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2800, ancho: 2070, cantidad: 1 },
+      f1: { material: 'Melamina|01FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 2 },
+      f2: { material: 'Melamina|01FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 2 },
+      x1: { material: 'Melamina|01FE', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 3 },
+      ok: { material: 'Melamina|05NE', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 600, ancho: 400, cantidad: 1 },
+    });
+    // un constructor no las toca
+    const c = await abrir(env, '/taller/', { seed: s });
+    await entrar(c.page, 'wilmer'); await espera(c.page, 600);
+    assert.equal(await db(c.page, 'taller/inventario/t1/material'), 'Melamina|02TAUPE');
+    await c.ctx.close();
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
+    await entrar(page, 'nicolas'); await espera(page, 800);
+    const mat = async k => (await db(page, `taller/inventario/${k}/material`)).split('|')[1];
+    assert.equal(await mat('t1'), '02TA', '02TAUPE → 02TA');
+    assert.equal(await mat('t2'), '07TA', 'T-7 → 07TA');
+    assert.equal(await mat('t3'), '01TA', 'TA sin número → el primero libre');
+    assert.equal(await mat('f1'), '01FE', 'el primero se queda');
+    assert.equal(await mat('f2'), '02FE', 'repetido → siguiente libre');
+    assert.equal(await mat('x1'), '01BL', '01FE en un Blanco → letras de su color');
+    assert.equal(await mat('ok'), '05NE', 'los que ya están bien no cambian');
+    const notas = Object.values(await db(page, 'taller/movimientos')).filter(m => /ID corregido/.test(m.nota || '')).map(m => m.nota).sort();
+    assert.deepEqual(notas, ['ID corregido: 01FE → 01BL', 'ID corregido: 01FE → 02FE', 'ID corregido: 02TAUPE → 02TA', 'ID corregido: T-7 → 07TA', 'ID corregido: TA → 01TA']);
+    assert.match(await texto(page, '#toast'), /5 IDs corregidos al formato 02TA/);
+    assert.deepEqual(errores, []);
     await ctx.close();
   });
 });
@@ -399,7 +444,7 @@ describe('Taller · otros elementos del inventario (herrajes, cantos…)', () =>
     await page.click('#m-save'); await espera(page, 300);
     assert.match(await texto(page, '#toast'), /Entraron 1 par$/);
     await page.click('#i-view [data-v=historial]'); await espera(page);
-    assert.match(await texto(page, '#h-list .mv'), /^\+1 Bisagra cierre lento · Hettich · Herrajes Entrada · Wilmer/);
+    assert.match(await texto(page, '#h-list .mv'), /^\+1 👤 Wilmer entró 1 par Bisagra cierre lento · Hettich · Herrajes Entrada · /);
     await ctx.close();
   });
 

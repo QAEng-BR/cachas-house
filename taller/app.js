@@ -66,6 +66,15 @@
   const esMadera = it => !it || !it.material || String(it.material).split('|')[0] === MATERIAL;
   /* ID opcional de cada tabla: las reglas publicadas no tienen ese campo, así que va en material = 'Melamina|ID' */
   const idDe = it => (esMadera(it) && String((it && it.material) || '').split('|')[1]) || '';
+  /* Formato del ID: número + 2 letras del color. Dos palabras → iniciales (Fresno Europeo → FE); una palabra → sus 2 primeras letras
+     (Taupe → TA, Blanco → BL). "02", "2" o "02TAUPE" quedan 02TA. Sin número no hay ID válido. */
+  const codigoColor = color => { const w = norm(color).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); return !w.length ? '' : (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
+  const formatoId = (txt, color) => { const m = /\d+/.exec(String(txt || '')), cod = codigoColor(color), n = m ? parseInt(m[0], 10) : 0; return n > 0 && cod ? String(n).padStart(2, '0') + cod : null; };
+  const siguienteId = (cod, usados) => {
+    const ya = usados || new Set(Object.values(inventario).map(idDe).filter(Boolean));
+    let n = 1; while (ya.has(String(n).padStart(2, '0') + cod)) n++;
+    return String(n).padStart(2, '0') + cod;
+  };
   const catDe = it => String(it.material || '').split('|')[0] || 'Otros';
   const unidadDe = it => String(it.material || '').split('|')[1] || 'unidades';
   const cantTxt = (it, n) => esMadera(it) ? plural(n, 'tabla', 'tablas') : n + ' ' + (n === 1 ? UNIDADES[unidadDe(it)] || unidadDe(it) : unidadDe(it));
@@ -183,7 +192,7 @@
     listen(db.ref('cachas-projects'), v => { projects = v || {}; loaded.projects = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
     listen(db.ref('taller/avance'), v => { avance = v || {}; loaded.avance = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
     listen(db.ref('taller/comentarios'), v => { comentarios = v || {}; avisarComentarios(); loaded.comentarios = true; renderProjects(); if (current) renderDetail(); });
-    listen(db.ref('taller/inventario'), v => { inventario = v || {}; loaded.inventario = true; renderInv(); });
+    listen(db.ref('taller/inventario'), v => { inventario = v || {}; loaded.inventario = true; renderInv(); corregirIds().catch(err => console.warn('ids', err)); });
     listen(db.ref('taller/movimientos').orderByChild('createdAt').limitToLast(300), v => { movs = v || {}; loaded.movs = true; renderHist(); });
     /* aviso de conexión: sin señal se puede seguir registrando y se envía al volver */
     const con = db.ref('.info/connected'); let conTimer;
@@ -1073,6 +1082,30 @@
         </div>`;
       }).join('');
   }
+  /* IDs guardados antes con otro formato (02TAUPE, T-014, 2TA…) o repetidos: se pasan a número + 2 letras del color,
+     dejando su número si se puede (si no tienen número o ya está usado, el siguiente libre). Queda en el historial. */
+  let idsRevisados = false;
+  async function corregirIds() {
+    if (idsRevisados || !isJefe() || !loaded.inventario) return;
+    idsRevisados = true;
+    const conId = tablas().filter(it => idDe(it)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const usados = new Set(), malos = [];
+    conId.forEach(it => { const id = idDe(it); if (formatoId(id, it.color) === id && !usados.has(id)) usados.add(id); else malos.push(it); });
+    const cambios = malos.map(it => {
+      let nuevo = formatoId(idDe(it), it.color);
+      const cod = codigoColor(it.color);
+      if (!nuevo || usados.has(nuevo)) nuevo = cod ? siguienteId(cod, usados) : '';
+      if (nuevo) usados.add(nuevo);
+      return { it, nuevo };
+    });
+    for (const { it, nuevo } of cambios) {
+      const material = nuevo ? MATERIAL + '|' + nuevo : MATERIAL;
+      await db.ref('taller/inventario/' + it.id).update({ material, updatedAt: TS, updatedBy: quien() });
+      await logMove(it.id, { ...it, material }, 0, 'ajuste', { nota: 'ID corregido: ' + idDe(it) + ' → ' + (nuevo || 'sin ID') });
+    }
+    if (cambios.length) toast(plural(cambios.length, 'ID corregido', 'IDs corregidos') + ' al formato 02TA (número + letras del color).');
+  }
+
   /* ─── BUSCAR POR MEDIDA: "2222x345" (o 2222 × 345, 2222*345, "nogal 2222x345") o un solo número "2440" ───
      Muestra todas las tablas con cantidad, de la más cercana a la más lejana (se cuenta la tabla girada)
      y dice si alcanza para esa medida. El resto del texto filtra por color, marca o ID. */
@@ -1193,17 +1226,21 @@
   }
   llenarColores('');
   /* ID sugerido para la tabla: número + iniciales del color, p. ej. 01FE = tabla 01 de Fresno Europeo (el siguiente libre) */
-  const iniciales = color => norm(color).split(/[^a-z0-9]+/).filter(Boolean).map(w => w[0]).join('').toUpperCase();
+  const colorForm = () => { const cv = $('it-color').value; return cv === 'otro' ? $('it-color-other').value.trim() : cv ? cv.split('|')[1] : ''; };
   function sugerirId() {
-    const cv = $('it-color').value;
-    const color = cv === 'otro' ? $('it-color-other').value.trim() : cv ? cv.split('|')[1] : '';
-    const ini = iniciales(color);
-    if (!ini) { $('it-tid').placeholder = 'Ej. 01FE'; return ''; }
-    const re = new RegExp('^(\\d+)' + ini + '$');
-    const n = tablas().reduce((m, it) => { const x = re.exec(idDe(it)); return x ? Math.max(m, parseInt(x[1], 10)) : m; }, 0);
-    const sug = String(n + 1).padStart(2, '0') + ini;
+    const cod = codigoColor(colorForm());
+    if (!cod) { $('it-tid').placeholder = 'Ej. 01FE'; verIdHint(); return ''; }
+    const sug = siguienteId(cod);
     $('it-tid').placeholder = 'Ej. ' + sug;
+    verIdHint();
     return sug;
+  }
+  /* debajo del campo: cómo va a quedar el ID (02 → 02TA, 02TAUPE → 02TA) */
+  function verIdHint() {
+    const v = $('it-tid').value.trim(), cod = codigoColor(colorForm()), f = formatoId(v, colorForm());
+    $('it-tid-hint').textContent = !v ? (cod ? 'Escribe solo el número: las letras ' + cod + ' del color se ponen solas.' : 'Elige el color primero.')
+      : f ? 'Quedará: ' + f : !cod ? 'Elige el color primero.' : 'Escribe el número de la tabla (ej. 02).';
+    $('it-tid-hint').classList.toggle('ok', !!(v && f));
   }
   const verOtro = () => { $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro'); sugerirId(); };
   $('it-color').addEventListener('change', verOtro);
@@ -1211,6 +1248,7 @@
   $('it-tid').addEventListener('input', () => {   // en mayúsculas y sin espacios, como 01FE
     const t = $('it-tid'), v = t.value.toUpperCase().replace(/[\s|]+/g, '');
     if (v !== t.value) t.value = v;
+    verIdHint();
   });
   $('it-color-q').addEventListener('input', () => {
     const q = $('it-color-q').value.trim(), grupos = llenarColores(q);
@@ -1254,13 +1292,14 @@
     else if (cv) [marca, color] = cv.split('|');
     const largo = parseInt($('it-alto').value, 10), ancho = parseInt($('it-ancho').value, 10);
     const cantidad = parseInt($('it-qty').value, 10);
-    const tid = $('it-tid').value.toUpperCase().replace(/[\s|]+/g, '').slice(0, 31);
+    const tidTxt = $('it-tid').value.trim(), tid = tidTxt ? formatoId(tidTxt, color) : '';
     const gTxt = $('it-grosor').value.trim(), grosor = gTxt ? Math.round(parseFloat(gTxt.replace(',', '.')) * 10) / 10 : null;
     if (!color) return cv === 'otro' ? 'Escribe el color.' : 'Elige el color.';
     if (!(largo > 0 && largo <= 10000)) return 'Revisa el alto (en milímetros).';
     if (!(ancho > 0 && ancho <= 10000)) return 'Revisa el ancho (en milímetros).';
     if (gTxt && !(grosor >= 0.1 && grosor <= 200)) return 'Revisa el grosor (en milímetros, ej. 15).';
     if (!(cantidad >= (itId ? 0 : 1) && cantidad <= 100000)) return itId ? 'La cantidad no puede ser negativa.' : 'La cantidad debe ser 1 o más.';
+    if (tidTxt && !tid) return 'El ID lleva el número de la tabla (ej. 02); las letras del color se ponen solas.';
     return { material: tid ? MATERIAL + '|' + tid : MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, grosor, cantidad };
   }
   const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho && (a.grosor || null) === (b.grosor || null) && norm(idDe(a)) === norm(idDe(b));
@@ -1271,6 +1310,9 @@
     if (typeof d === 'string') { $('it-err').textContent = d; return; }
     $('it-save').disabled = true;
     try {
+      const ocupado = tid => tid && tablas().find(x => x.id !== itId && idDe(x) === tid && !sameItem(x, d));
+      const yaTiene = ocupado(idDe(d));
+      if (yaTiene) { $('it-err').textContent = 'El ID ' + idDe(d) + ' ya lo tiene otra tabla: ' + yaTiene.color + ' · ' + medidaTabla(yaTiene) + '. Usa otro número (ej. ' + siguienteId(codigoColor(d.color)) + ').'; return; }
       if (!itId) {
         const dup = tablas().find(x => sameItem(x, d));
         if (dup) {
@@ -1517,6 +1559,14 @@
   $('ex-go').addEventListener('click', () => descargarInventario().catch(fail));
   $('i-csv').addEventListener('click', abrirExport);
   $('o-csv').addEventListener('click', abrirExport);
+  /* "sacó 2 tablas para Cocina…", "entró 6 pares", "ajustó", … (con la unidad del elemento si todavía existe) */
+  function quienHizo(x) {
+    const n = Math.abs(x.delta || 0), it = inventario[x.itemId];
+    const cant = it ? cantTxt(it, n) : / RH( ·|$)/.test(x.desc || '') ? plural(n, 'tabla', 'tablas') : String(n);
+    const para = x.proyecto ? ' para ' + projName(x.proyecto) : '';
+    return x.tipo === 'salida' ? 'sacó ' + cant + para : x.tipo === 'entrada' ? 'entró ' + cant : x.tipo === 'nuevo' ? 'agregó ' + cant
+      : x.tipo === 'borrado' ? 'eliminó la referencia' : x.delta ? 'ajustó la cantidad (' + (x.delta > 0 ? '+' : '−') + n + ')' : 'hizo un ajuste';
+  }
   function renderHist() {
     if (!loaded.movs) return;
     const list = Object.values(movs).filter(x => hFilter === 'todos' || (hFilter === 'in' ? x.delta > 0 : x.delta < 0))
@@ -1533,8 +1583,9 @@
       const cls = x.tipo === 'ajuste' ? 'adj' : x.delta > 0 ? 'in' : 'out';
       const n = (x.delta > 0 ? '+' : x.delta < 0 ? '−' : '') + Math.abs(x.delta || 0);
       return head + `<div class="mv"><span class="mv-n ${cls}">${n}</span><div class="mv-main">
+        <div class="mv-who">👤 <b>${esc(x.authorName || 'Alguien')}</b> ${esc(quienHizo(x))}</div>
         <div class="mv-desc">${esc(x.desc || 'Tabla')}</div>
-        <div class="mv-meta">${esc(TIPO[x.tipo] || x.tipo)} · ${esc(x.authorName || '')} · ${esc(hora(x.createdAt || Date.now()))}${x.proyecto ? ' · ' + esc(projName(x.proyecto)) : ''} · quedan ${x.cantidad || 0}</div>
+        <div class="mv-meta">${esc(TIPO[x.tipo] || x.tipo)} · ${esc(hora(x.createdAt || Date.now()))} · quedan ${x.cantidad || 0}</div>
         ${x.nota ? `<div class="mv-note">${esc(x.nota)}</div>` : ''}</div></div>`;
     }).join('');
   }
