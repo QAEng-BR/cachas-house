@@ -102,7 +102,7 @@ describe('Taller · descargar inventario en Excel (escoger qué)', () => {
     s.taller.inventario = {
       n1: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 2150, grosor: 15, cantidad: 2 },
       n2: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 0 },
-      b1: { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, grosor: 18.5, cantidad: 14 },
+      b1: { material: 'Melamina|B-7', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, grosor: 18.5, cantidad: 14 },
       h1: { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 10 },
       h2: { material: 'Herrajes|unidades', marca: '', color: 'Brazo hidráulico', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 2 },
       c1: { material: 'Cantos|metros', marca: '', color: 'Canto blanco 19 mm <22>', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 0 },
@@ -133,12 +133,11 @@ describe('Taller · descargar inventario en Excel (escoger qué)', () => {
     assert.match(nombre, /^cachas-taller_inventario_\d{4}-\d{2}-\d{2}\.xlsx$/);
     assert.deepEqual(x.hojas, ['Madera', 'Herrajes', 'Cantos', 'Historial']);
     assert.deepEqual(x.filas.Madera, [
-      ['Color', 'Marca', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado'],
-      ['Blanco', 'Primadera', 2440, 1830, 18.5, 14, 'Disponible'],
-      ['Nogal Europeo', 'Pelikano', 2440, 2150, 15, 2, 'Pocas'],
-      ['Nogal Europeo', 'Pelikano', 2440, 1830, '', 0, 'Agotada'],
-      ['TOTAL', '', '', '', '', 16],
-    ]);
+      ['Color', 'Marca', 'ID', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado'],
+      ['Blanco', 'Primadera', 'B-7', 2440, 1830, 18.5, 14, 'Disponible'],
+      ['Nogal Europeo', 'Pelikano', '', 2440, 2150, 15, 2, 'Pocas'],
+      ['TOTAL', '', '', '', '', '', 16],
+    ], 'con ID y sin las tablas en 0');
     assert.deepEqual(x.filas.Herrajes, [['Elemento', 'Marca', 'Cantidad', 'Unidad', 'Estado'], ['Bisagra cierre lento', 'Hettich', 10, 'pares', 'Disponible'], ['Brazo hidráulico', '', 2, 'unidades', 'Pocos']]);
     assert.deepEqual(x.filas.Cantos[1], ['Canto blanco 19 mm <22>', '', 0, 'metros', 'Agotado'], 'caracteres especiales bien escritos');
     assert.equal(x.filas.Historial.length, 4, 'encabezado + todos los movimientos');
@@ -166,8 +165,9 @@ describe('Taller · descargar inventario en Excel (escoger qué)', () => {
     const { x } = await bajarExcel(page);
     assert.deepEqual(x.hojas, ['Madera', 'Historial']);
     assert.deepEqual(x.filas.Madera.map(f => f[0]), ['Color', 'Blanco', 'TOTAL']);
-    assert.equal(x.filas.Madera[2][5], 14);
+    assert.equal(x.filas.Madera[2][6], 14);
     assert.deepEqual(x.filas.Historial.slice(1).map(f => f[3]), ['Blanco RH · Primadera · 2440 × 1830 mm'], 'el historial solo trae lo marcado');
+    assert.deepEqual(x.filas.Madera[1].slice(0, 3), ['Blanco', 'Primadera', 'B-7']);
     await ctx.close();
   });
 

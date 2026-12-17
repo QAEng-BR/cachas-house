@@ -36,7 +36,7 @@ describe('Taller · inventario', () => {
     await alInventario(page);
     assert.equal(await texto(page, '#i-total'), '19');
     assert.equal(await texto(page, '#i-refs'), '3');
-    assert.equal(await texto(page, '#i-low'), '2', 'Nogal 1830 (2) y Ámbar (0)');
+    assert.equal(await texto(page, '#i-low'), '1', 'Nogal 1830 (2); Ámbar en 0 ya no cuenta');
     assert.deepEqual(await page.$$eval('.cg-head .item-name', e => e.map(x => x.textContent)), ['Ámbar', 'Blanco', 'Nogal Europeo']);
     assert.equal(await page.$$eval('.cgroup.open', e => e.length), 0, 'cerrados al entrar');
     await page.click(grupo('Nogal Europeo')); await espera(page);
@@ -93,12 +93,12 @@ describe('Taller · inventario', () => {
   it('entrar tablas suma (modo + Entrar)', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
     await alInventario(page, 'tomas');
-    await page.click(grupo('Ámbar')); await espera(page);
-    await page.click('[data-q=in][data-id=a1]'); await espera(page, 300);
+    await page.click(grupo('Nogal Europeo')); await espera(page);
+    await page.click('[data-q=in][data-id=n2]'); await espera(page, 300);
     assert.ok(await page.isHidden('#m-proj-f'), 'al entrar no se pide proyecto');
     await page.fill('#m-qty', '4'); await page.click('#m-save'); await espera(page, 300);
-    assert.equal(await db(page, 'taller/inventario/a1/cantidad'), 4);
-    assert.equal(await texto(page, '#i-low'), '1');
+    assert.equal(await db(page, 'taller/inventario/n2/cantidad'), 6);
+    assert.equal(await texto(page, '#i-low'), '0');
     await ctx.close();
   });
 
@@ -163,6 +163,123 @@ describe('Taller · inventario', () => {
     assert.equal(await db(page, 'taller/inventario/b1'), null);
     assert.ok((await movsDe(page, 'b1')).some(m => m.tipo === 'borrado' && m.delta === -10));
     assert.equal(await texto(page, '#i-refs'), '2');
+    await ctx.close();
+  });
+});
+
+describe('Taller · tablas en 0 salen del inventario', () => {
+  it('al sacar todas las de una medida, esa tabla se borra (el color sigue con sus otras medidas)', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    await page.click(grupo('Nogal Europeo')); await espera(page);
+    await page.click('[data-q=out][data-id=n2]'); await espera(page, 300);
+    await page.fill('#m-qty', '2'); await page.selectOption('#m-proj', 'KTR-482'); await page.click('#m-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/inventario/n2'), null, 'se borró de la base');
+    assert.deepEqual(await medidas(page), ['2440 × 2150 mm = 3'], 'ya no aparece');
+    const [m] = await movsDe(page, 'n2');
+    assert.deepEqual([m.tipo, m.delta, m.cantidad, m.proyecto], ['salida', -2, 0, 'KTR-482']);
+    assert.match(m.nota, /Se acabó: salió del inventario/);
+    assert.match(m.desc, /^Nogal Europeo RH · Pelikano · 2440 × 1830 mm/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('si era la última tabla del color, el color se queda como "agotado" sin mostrar la tabla en 0', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    await page.click(grupo('Blanco')); await espera(page);
+    await page.click('[data-q=out][data-id=b1]'); await espera(page, 300);
+    await page.fill('#m-qty', '14'); await page.click('#m-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/inventario/b1/cantidad'), 0, 'queda guardada en 0 para que el color siga');
+    assert.match(await texto(page, '.cg-head:has-text("Blanco")'), /Primadera · agotado\s*0\s*tablas/);
+    await page.click(grupo('Blanco')); await espera(page);
+    assert.deepEqual(await medidas(page), [], 'la tabla en 0 no se ve');
+    // se vuelve a llenar desde "+ Otra medida": la misma medida se suma a la guardada
+    await page.click('.cgroup.open [data-addcolor]'); await espera(page, 300);
+    await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '1830'); await page.fill('#it-qty', '5');
+    await page.click('#it-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/inventario/b1/cantidad'), 5);
+    await ctx.close();
+  });
+
+  it('corregir la cantidad a 0 también la saca; las de 0 no cuentan ni salen en el Excel', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    await page.click(grupo('Nogal Europeo')); await espera(page);
+    await page.click('[data-open=n1]'); await espera(page, 300);
+    await page.click('#m-edit'); await espera(page, 300);
+    await page.fill('#it-qty', '0'); await page.click('#it-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/inventario/n1'), null);
+    assert.equal(await texto(page, '#i-total'), '16');
+    assert.equal(await texto(page, '.cg-head:has-text("Ámbar") .cg-tot'), '0tablas', 'Ámbar sigue, agotado');
+    await ctx.close();
+  });
+});
+
+describe('Taller · ID de cada tabla', () => {
+  it('es opcional, se muestra en un recuadro verde y se puede buscar', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conInventario() });
+    await alInventario(page);
+    await page.click('#i-add'); await espera(page, 300);
+    assert.equal(await page.inputValue('#it-tid'), '');
+    await page.fill('#it-color-q', 'nogal'); await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '2150');
+    await page.fill('#it-tid', 't-014'); await page.fill('#it-qty', '2');
+    await page.click('#it-save'); await espera(page, 400);
+    const [id, it] = Object.entries(await db(page, 'taller/inventario')).find(([, x]) => String(x.material).includes('T-014'));
+    assert.equal(it.material, 'Melamina|T-014', 'guardado sin tocar las reglas de Firebase');
+    assert.equal(it.cantidad, 2, 'misma medida con otro ID es otra tabla (no se suma a la de 3)');
+    assert.equal(await db(page, 'taller/inventario/n1/cantidad'), 3);
+    const tid = page.locator(`[data-open="${id}"] .tid`);
+    assert.equal(await tid.textContent(), 'T-014');
+    const fondo = await tid.evaluate(e => getComputedStyle(e).backgroundColor);
+    assert.equal(fondo, 'rgb(227, 243, 232)', 'recuadro verde');
+    assert.match((await movsDe(page, id))[0].desc, /· ID T-014$/);
+    // buscar por ID
+    await page.fill('#i-search', 't-014'); await espera(page);
+    assert.deepEqual(await page.$$eval('.cg-head .item-name', e => e.map(x => x.textContent)), ['Nogal Europeo']);
+    // la hoja de sacar muestra el ID y editar lo conserva
+    await page.click(`[data-open="${id}"]`); await espera(page, 300);
+    assert.match(await texto(page, '#m-sub'), /ID T-014/);
+    await page.click('#m-edit'); await espera(page, 300);
+    assert.equal(await page.inputValue('#it-tid'), 'T-014');
+    await page.fill('#it-tid', ''); await page.click('#it-save'); await espera(page, 300);
+    assert.match(await texto(page, '#it-err'), /Ya existe otra tabla igual/, 'sin ID quedaría igual a la de 3');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('formato 01FE: queda en mayúsculas y sugiere el siguiente número del color', async () => {
+    const s = conInventario();
+    s.taller.inventario.f1 = { material: 'Melamina|01FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 4 };
+    s.taller.inventario.f2 = { material: 'Melamina|02FE', marca: 'Pelikano', color: 'Fresno Europeo', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 2 };
+    const { page, ctx } = await abrir(env, '/taller/', { seed: s });
+    await alInventario(page);
+    await page.click('#i-add'); await espera(page, 300);
+    assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 01FE');
+    await page.fill('#it-color-q', 'fresno'); await espera(page);
+    assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 03FE', 'ya existen 01FE y 02FE');
+    await page.fill('#it-color-q', 'nogal'); await espera(page);
+    assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 01NE');
+    await page.fill('#it-color-q', 'fresno'); await page.fill('#it-alto', '2800'); await page.fill('#it-ancho', '2070');
+    await page.locator('#it-tid').pressSequentially('03 fe'); await espera(page);
+    assert.equal(await page.inputValue('#it-tid'), '03FE');
+    await page.click('#it-save'); await espera(page, 400);
+    assert.ok(Object.values(await db(page, 'taller/inventario')).some(x => x.material === 'Melamina|03FE' && x.largo === 2800));
+    assert.deepEqual(await page.$$eval('.cgroup.open .tid', e => e.map(x => x.textContent)), ['03FE', '01FE', '02FE'], 'el color queda abierto al guardar');
+    await ctx.close();
+  });
+
+  it('una tabla nueva con el mismo ID y medida se suma', async () => {
+    const s = conInventario();
+    s.taller.inventario.t1 = { material: 'Melamina|A-1', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 2 };
+    const { page, ctx } = await abrir(env, '/taller/', { seed: s });
+    await alInventario(page);
+    await page.click('#i-add'); await espera(page, 300);
+    await page.selectOption('#it-color', 'Primadera|Blanco'); await page.fill('#it-alto', '2440'); await page.fill('#it-ancho', '1830');
+    await page.fill('#it-tid', 'a-1'); await page.fill('#it-qty', '3');
+    await page.click('#it-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/inventario/t1/cantidad'), 5);
+    assert.equal(await db(page, 'taller/inventario/b1/cantidad'), 14);
     await ctx.close();
   });
 });
@@ -330,6 +447,60 @@ describe('Taller · otros elementos del inventario (herrajes, cantos…)', () =>
     assert.deepEqual((await filas(page)).length, 1);
     await page.fill('#o-search', 'xyz'); await espera(page);
     assert.match(await texto(page, '#o-list'), /Ningún elemento coincide/);
+    await ctx.close();
+  });
+});
+
+describe('Taller · buscar por medida', () => {
+  const conPedazos = () => {
+    const s = conInventario();
+    s.taller.inventario.s1 = { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 600, ancho: 400, cantidad: 1 };
+    s.taller.inventario.s2 = { material: 'Melamina|05NE', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2300, ancho: 400, cantidad: 1 };
+    return s;
+  };
+  const cercanas = page => page.$$eval('#i-list .item.cerca', e => e.map(x => x.querySelector('.item-name').textContent.replace(/\s+/g, ' ').trim() + ' | ' + x.querySelector('.item-dim').textContent.replace(/\s+/g, ' ').trim()));
+
+  it('2222x345 muestra todas las tablas de la más cercana a la más lejana y si alcanza', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conPedazos() });
+    await alInventario(page);
+    await page.fill('#i-search', '2222x345'); await espera(page);
+    assert.match(await texto(page, '#i-list .group-h'), /Más cercanas a 2222 × 345 mm\s*5 tablas/);
+    assert.deepEqual(await cercanas(page), [
+      '05NE Nogal Europeo · 2300 × 400 mm | ✓ Alcanza · sobra 78 × 55 mm · Pelikano',
+      'Blanco · 2440 × 1830 mm | ✓ Alcanza · sobra 218 × 1485 mm · Primadera',
+      'Nogal Europeo · 2440 × 1830 mm | ✓ Alcanza · sobra 218 × 1485 mm · Pelikano',
+      'Blanco · 600 × 400 mm | ✕ No alcanza · Primadera',
+      'Nogal Europeo · 2440 × 2150 mm | ✓ Alcanza · sobra 218 × 1805 mm · Pelikano',
+    ], 'la de Ámbar en 0 no sale');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('acepta 2222 × 345, cuenta la tabla girada, filtra por color y un solo número', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conPedazos() });
+    await alInventario(page);
+    await page.fill('#i-search', 'nogal 345 × 2222'); await espera(page);
+    const n = await cercanas(page);
+    assert.equal(n.length, 3, 'solo Nogal');
+    assert.match(n[0], /^05NE Nogal Europeo · 2300 × 400 mm \| ✓ Alcanza · sobra 55 × 78 mm/, 'girada también alcanza');
+    await page.fill('#i-search', '2440'); await espera(page);
+    assert.deepEqual((await cercanas(page)).map(x => x.split(' | ')[0]), [
+      'Blanco · 2440 × 1830 mm', 'Nogal Europeo · 2440 × 2150 mm', 'Nogal Europeo · 2440 × 1830 mm', '05NE Nogal Europeo · 2300 × 400 mm', 'Blanco · 600 × 400 mm']);
+    await page.fill('#i-search', 'rojo 2222x345'); await espera(page);
+    assert.match(await texto(page, '#i-list'), /No hay tablas de ese color/);
+    await page.fill('#i-search', 'nogal'); await espera(page);
+    assert.equal(await page.$$eval('#i-list .item.cerca', e => e.length), 0, 'sin medida vuelve a la lista por color');
+    await ctx.close();
+  });
+
+  it('desde los resultados se puede sacar la tabla', async () => {
+    const { page, ctx } = await abrir(env, '/taller/', { seed: conPedazos() });
+    await alInventario(page);
+    await page.fill('#i-search', '2222*345'); await espera(page);
+    await page.click('#i-list .item.cerca [data-q=out][data-id=b1]'); await espera(page, 300);
+    await page.click('#m-save'); await espera(page, 400);
+    assert.equal(await db(page, 'taller/inventario/b1/cantidad'), 13);
+    assert.match((await cercanas(page))[1], /^Blanco · 2440 × 1830 mm/, 'el buscador sigue mostrando los resultados');
     await ctx.close();
   });
 });

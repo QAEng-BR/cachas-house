@@ -63,14 +63,16 @@
      marca = marca, tipo = 'estandar', largo = ancho = 1 (no se usan). Las tablas tienen material = 'Melamina'. */
   const CATS_INV = ['Herrajes', 'Cantos', 'Tornillería', 'Pegantes', 'Herramientas', 'Otros'];
   const UNIDADES = { unidades: 'unidad', pares: 'par', cajas: 'caja', paquetes: 'paquete', metros: 'metro', rollos: 'rollo', galones: 'galón', litros: 'litro', kilos: 'kilo' };
-  const esMadera = it => !it || !it.material || it.material === MATERIAL;
+  const esMadera = it => !it || !it.material || String(it.material).split('|')[0] === MATERIAL;
+  /* ID opcional de cada tabla: las reglas publicadas no tienen ese campo, así que va en material = 'Melamina|ID' */
+  const idDe = it => (esMadera(it) && String((it && it.material) || '').split('|')[1]) || '';
   const catDe = it => String(it.material || '').split('|')[0] || 'Otros';
   const unidadDe = it => String(it.material || '').split('|')[1] || 'unidades';
   const cantTxt = (it, n) => esMadera(it) ? plural(n, 'tabla', 'tablas') : n + ' ' + (n === 1 ? UNIDADES[unidadDe(it)] || unidadDe(it) : unidadDe(it));
   const medidaTabla = it => (it.largo || '?') + ' × ' + (it.ancho || '?') + ' mm' + (it.grosor ? ' · ' + String(it.grosor).replace('.', ',') + ' mm de grosor' : '');
   const medida = it => esMadera(it) ? medidaTabla(it) : unidadDe(it);
   const nombre = it => esMadera(it) ? it.color + ' RH' : it.color;
-  const descItem = it => (esMadera(it) ? [nombre(it), it.marca, medida(it)] : [nombre(it), it.marca, catDe(it)]).filter(Boolean).join(' · ');
+  const descItem = it => (esMadera(it) ? [nombre(it), it.marca, medida(it), idDe(it) && 'ID ' + idDe(it)] : [nombre(it), it.marca, catDe(it)]).filter(Boolean).join(' · ');
   const fecha = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '';
   const dia = ts => new Date(ts).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
   const hora = ts => new Date(ts).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
@@ -1031,33 +1033,35 @@
   function renderInv() {
     if (!loaded.inventario) return;
     renderOtros();
-    const all = tablas();
+    const todas = tablas(), all = todas.filter(it => (it.cantidad || 0) > 0);   // una tabla en 0 no se muestra
     $('i-total').textContent = all.reduce((s, it) => s + (it.cantidad || 0), 0).toLocaleString('es-CO');
-    $('i-refs').textContent = new Set(all.map(colorDe)).size;
+    $('i-refs').textContent = new Set(todas.map(colorDe)).size;
     $('i-low').textContent = all.filter(it => (it.cantidad || 0) <= POCAS).length;
     const q = norm($('i-search').value);
     const el = $('i-list');
-    if (!all.length) { el.innerHTML = '<div class="empty"><b>📦</b>El inventario está vacío.<br>Toca <b style="display:inline;font-size:inherit">+ Nueva tabla</b> para registrar las tablas del taller.</div>'; return; }
+    if (!todas.length) { el.innerHTML = '<div class="empty"><b>📦</b>El inventario está vacío.<br>Toca <b style="display:inline;font-size:inherit">+ Nueva tabla</b> para registrar las tablas del taller.</div>'; return; }
+    const bm = buscaMedida(q);
+    if (bm) { el.innerHTML = cercanasHtml(all, bm); return; }
     const grupos = {};
-    all.filter(it => !q || norm(it.color + ' ' + (it.marca || '')).includes(q)).forEach(it => (grupos[colorDe(it)] = grupos[colorDe(it)] || []).push(it));
+    todas.filter(it => !q || norm(it.color + ' ' + (it.marca || '') + ' ' + idDe(it)).includes(q)).forEach(it => (grupos[colorDe(it)] = grupos[colorDe(it)] || []).push(it));
     const lista = Object.entries(grupos).sort((a, b) => a[1][0].color.localeCompare(b[1][0].color));
     if (!lista.length) { el.innerHTML = '<div class="empty">Ningún color coincide.</div>'; return; }
     const solo = q && lista.length === 1;   // si la búsqueda deja un solo color, se abre solo
     el.innerHTML = `<div class="group-h" style="margin-top:1rem"><span>Melamina RH · toca un color</span><span>${lista.reduce((s, [, arr]) => s + arr.reduce((t, it) => t + (it.cantidad || 0), 0), 0)} tablas</span></div>` +
-      lista.map(([key, arr]) => {
-        const f = arr[0], tot = arr.reduce((s, it) => s + (it.cantidad || 0), 0), open = solo || abiertos.has(key);
+      lista.map(([key, arrTodas]) => {
+        const f = arrTodas[0], arr = arrTodas.filter(it => (it.cantidad || 0) > 0), tot = arr.reduce((s, it) => s + (it.cantidad || 0), 0), open = solo || abiertos.has(key);
         arr.sort((a, b) => (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0));
         return `<div class="cgroup ${open ? 'open' : ''} ${!tot ? 'zero' : tot <= POCAS ? 'low' : ''}">
           <button class="cg-head" type="button" data-color="${esc(key)}" aria-expanded="${open}">
             <span class="sw" style="background:${swatch(f.color)}"></span>
             <span class="item-main"><span class="item-name">${esc(f.color)}</span>
-              <span class="item-dim">${f.marca ? esc(f.marca) + ' · ' : ''}${plural(arr.length, 'medida', 'medidas')}</span></span>
+              <span class="item-dim">${f.marca ? esc(f.marca) + ' · ' : ''}${arr.length ? plural(arr.length, 'medida', 'medidas') : 'agotado'}</span></span>
             <span class="cg-tot">${tot}<small>tablas</small></span><span class="cg-chev" aria-hidden="true">›</span>
           </button>
           ${open ? `<div class="cg-body">${arr.map(it => `
             <div class="item sub ${!it.cantidad ? 'zero' : it.cantidad <= POCAS ? 'low' : ''}">
               <button class="item-main" type="button" data-open="${esc(it.id)}">
-                <div class="item-name">${esc(medida(it))}</div>
+                <div class="item-name">${idDe(it) ? `<span class="tid">${esc(idDe(it))}</span> ` : ''}${esc(medida(it))}</div>
               </button>
               <div class="stepper">
                 <button type="button" data-q="out" data-id="${esc(it.id)}" aria-label="Sacar">−</button>
@@ -1068,6 +1072,47 @@
             <button class="cg-add" type="button" data-addcolor="${esc(key)}">+ Otra medida de ${esc(f.color)}</button></div>` : ''}
         </div>`;
       }).join('');
+  }
+  /* ─── BUSCAR POR MEDIDA: "2222x345" (o 2222 × 345, 2222*345, "nogal 2222x345") o un solo número "2440" ───
+     Muestra todas las tablas con cantidad, de la más cercana a la más lejana (se cuenta la tabla girada)
+     y dice si alcanza para esa medida. El resto del texto filtra por color, marca o ID. */
+  function buscaMedida(q) {
+    const m = /(\d{2,5})\s*(?:x|×|\*|por)\s*(\d{2,5})/.exec(q);
+    if (m) return { a: +m[1], b: +m[2], resto: q.replace(m[0], ' ').trim() };
+    const u = /(?:^|\s)(\d{3,5})(?:\s*mm)?(?=\s|$)/.exec(q);
+    if (u) return { a: +u[1], b: null, resto: q.replace(u[0], ' ').trim() };
+    return null;
+  }
+  function cercania(it, bm) {
+    const L = it.largo || 0, W = it.ancho || 0;
+    if (bm.b === null) {   // un solo número: la medida (alto o ancho) más parecida
+      const d = Math.min(Math.abs(L - bm.a), Math.abs(W - bm.a));
+      return { d, alcanza: L >= bm.a || W >= bm.a };
+    }
+    const op = [[L, W], [W, L]].map(([x, y]) => ({ x, y, d: Math.hypot(x - bm.a, y - bm.b), cabe: x >= bm.a && y >= bm.b }));
+    const cabe = op.filter(o => o.cabe).sort((p, q2) => p.d - q2.d)[0];
+    const mejor = op.sort((p, q2) => p.d - q2.d)[0];
+    return { d: mejor.d, alcanza: !!cabe, sobra: cabe ? [cabe.x - bm.a, cabe.y - bm.b] : null };
+  }
+  function cercanasHtml(all, bm) {
+    const lista = all.filter(it => !bm.resto || norm(it.color + ' ' + (it.marca || '') + ' ' + idDe(it)).includes(bm.resto))
+      .map(it => ({ it, c: cercania(it, bm) })).sort((x, y) => x.c.d - y.c.d || (y.it.cantidad || 0) - (x.it.cantidad || 0));
+    const titulo = bm.b === null ? bm.a + ' mm' : bm.a + ' × ' + bm.b + ' mm';
+    if (!lista.length) return `<div class="empty">No hay tablas${bm.resto ? ' de ese color' : ''} para buscar ${esc(titulo)}.</div>`;
+    return `<div class="group-h" style="margin-top:1rem"><span>Más cercanas a ${esc(titulo)}</span><span>${plural(lista.length, 'tabla', 'tablas')}</span></div>` +
+      lista.map(({ it, c }) => `
+        <div class="item sub cerca ${it.cantidad <= POCAS ? 'low' : ''}">
+          <span class="sw" style="background:${swatch(it.color)}"></span>
+          <button class="item-main" type="button" data-open="${esc(it.id)}">
+            <div class="item-name">${idDe(it) ? `<span class="tid">${esc(idDe(it))}</span> ` : ''}${esc(it.color)} · ${esc(medidaTabla(it))}</div>
+            <div class="item-dim ${c.alcanza ? 'fit' : 'nofit'}">${c.alcanza ? '✓ Alcanza' + (c.sobra ? ' · sobra ' + c.sobra[0] + ' × ' + c.sobra[1] + ' mm' : '') : '✕ No alcanza'}${it.marca ? ' · ' + esc(it.marca) : ''}</div>
+          </button>
+          <div class="stepper">
+            <button type="button" data-q="out" data-id="${esc(it.id)}" aria-label="Sacar">−</button>
+            <span class="qty">${it.cantidad || 0}</span>
+            <button type="button" class="plus" data-q="in" data-id="${esc(it.id)}" aria-label="Entrar">+</button>
+          </div>
+        </div>`).join('');
   }
   $('i-list').addEventListener('click', e => {
     const q = e.target.closest('[data-q]'); if (q) { openMove(q.dataset.id, q.dataset.q); return; }
@@ -1090,7 +1135,7 @@
     const it = inventario[id]; if (!it) return;
     mvId = id;
     $('m-title').textContent = nombre(it);
-    $('m-sub').textContent = (esMadera(it) ? [it.marca, medida(it)] : [catDe(it), it.marca]).filter(Boolean).join(' · ') + ' · hay ' + cantTxt(it, it.cantidad || 0);
+    $('m-sub').textContent = (esMadera(it) ? [it.marca, medida(it), idDe(it) && 'ID ' + idDe(it)] : [catDe(it), it.marca]).filter(Boolean).join(' · ') + ' · hay ' + cantTxt(it, it.cantidad || 0);
     $('m-qty').value = 1; $('m-note').value = ''; $('m-proj').value = '';
     setMode(mode);
     openSheet('s-move');
@@ -1104,15 +1149,18 @@
   /* cambio de cantidad con transacción (dos personas a la vez no se pisan) + registro en el historial */
   async function moveQty(id, delta, tipo, extra) {
     const ref = db.ref('taller/inventario/' + id);
-    let short = null, shortIt = null;
+    let short = null, shortIt = null, antes = null, borrada = false;
     const r = await ref.transaction(cur => {
       if (cur === null) return cur;
       const now = (cur.cantidad || 0) + delta;
       if (now < 0) { short = cur.cantidad || 0; shortIt = cur; return; }
+      antes = cur; borrada = false;
+      if (now === 0 && esMadera(cur) && tablas().some(x => x.id !== id && colorDe(x) === colorDe(cur))) { borrada = true; return null; }
       return { ...cur, cantidad: now, updatedAt: Date.now(), updatedBy: quien() };
     });
     if (!r.committed) { if (short !== null) toast('Solo hay ' + cantTxt(shortIt, short) + '.'); return false; }
-    await logMove(id, r.snapshot.val(), delta, tipo, extra);
+    await logMove(id, r.snapshot.val() || { ...antes, cantidad: 0 }, delta, tipo, borrada ? { ...extra, nota: [extra && extra.nota, 'Se acabó: salió del inventario'].filter(Boolean).join(' · ') } : extra);
+    if (r.snapshot.val() && esMadera(antes) && !(r.snapshot.val().cantidad > 0)) abiertos.delete(colorDe(antes));
     return true;
   }
   function logMove(id, it, delta, tipo, extra = {}) {
@@ -1144,8 +1192,26 @@
     return grupos;
   }
   llenarColores('');
-  const verOtro = () => $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro');
+  /* ID sugerido para la tabla: número + iniciales del color, p. ej. 01FE = tabla 01 de Fresno Europeo (el siguiente libre) */
+  const iniciales = color => norm(color).split(/[^a-z0-9]+/).filter(Boolean).map(w => w[0]).join('').toUpperCase();
+  function sugerirId() {
+    const cv = $('it-color').value;
+    const color = cv === 'otro' ? $('it-color-other').value.trim() : cv ? cv.split('|')[1] : '';
+    const ini = iniciales(color);
+    if (!ini) { $('it-tid').placeholder = 'Ej. 01FE'; return ''; }
+    const re = new RegExp('^(\\d+)' + ini + '$');
+    const n = tablas().reduce((m, it) => { const x = re.exec(idDe(it)); return x ? Math.max(m, parseInt(x[1], 10)) : m; }, 0);
+    const sug = String(n + 1).padStart(2, '0') + ini;
+    $('it-tid').placeholder = 'Ej. ' + sug;
+    return sug;
+  }
+  const verOtro = () => { $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro'); sugerirId(); };
   $('it-color').addEventListener('change', verOtro);
+  $('it-color-other').addEventListener('input', sugerirId);
+  $('it-tid').addEventListener('input', () => {   // en mayúsculas y sin espacios, como 01FE
+    const t = $('it-tid'), v = t.value.toUpperCase().replace(/[\s|]+/g, '');
+    if (v !== t.value) t.value = v;
+  });
   $('it-color-q').addEventListener('input', () => {
     const q = $('it-color-q').value.trim(), grupos = llenarColores(q);
     if (!q) $('it-color').value = '';
@@ -1168,6 +1234,8 @@
     $('it-alto').value = it ? it.largo : '';
     $('it-ancho').value = it ? it.ancho : '';
     $('it-grosor').value = it && it.grosor ? it.grosor : '';
+    $('it-tid').value = it ? idDe(it) : '';
+    sugerirId();
     $('it-qty').value = it ? (it.cantidad || 0) : 1;
     $('it-qty').min = it ? 0 : 1;
     $('it-note').value = '';
@@ -1186,15 +1254,16 @@
     else if (cv) [marca, color] = cv.split('|');
     const largo = parseInt($('it-alto').value, 10), ancho = parseInt($('it-ancho').value, 10);
     const cantidad = parseInt($('it-qty').value, 10);
+    const tid = $('it-tid').value.toUpperCase().replace(/[\s|]+/g, '').slice(0, 31);
     const gTxt = $('it-grosor').value.trim(), grosor = gTxt ? Math.round(parseFloat(gTxt.replace(',', '.')) * 10) / 10 : null;
     if (!color) return cv === 'otro' ? 'Escribe el color.' : 'Elige el color.';
     if (!(largo > 0 && largo <= 10000)) return 'Revisa el alto (en milímetros).';
     if (!(ancho > 0 && ancho <= 10000)) return 'Revisa el ancho (en milímetros).';
     if (gTxt && !(grosor >= 0.1 && grosor <= 200)) return 'Revisa el grosor (en milímetros, ej. 15).';
     if (!(cantidad >= (itId ? 0 : 1) && cantidad <= 100000)) return itId ? 'La cantidad no puede ser negativa.' : 'La cantidad debe ser 1 o más.';
-    return { material: MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, grosor, cantidad };
+    return { material: tid ? MATERIAL + '|' + tid : MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, grosor, cantidad };
   }
-  const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho && (a.grosor || null) === (b.grosor || null);
+  const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho && (a.grosor || null) === (b.grosor || null) && norm(idDe(a)) === norm(idDe(b));
 
   $('it-form').addEventListener('submit', async e => {
     e.preventDefault();
@@ -1355,7 +1424,7 @@
   let exSel = new Set(), exAbiertas = new Set();
   function arbolExport() {
     const cats = [];
-    const tb = tablas(), colores = {};
+    const tb = tablas().filter(it => (it.cantidad || 0) > 0), colores = {};
     tb.forEach(it => { const k = colorDe(it); (colores[k] = colores[k] || []).push(it); });
     const hm = Object.entries(colores).sort((a, b) => String(a[1][0].color).localeCompare(String(b[1][0].color)))
       .map(([k, arr]) => ({ key: 'm:' + k, label: arr[0].color + (arr[0].marca ? ' · ' + arr[0].marca : ''), det: plural(arr.reduce((s2, it) => s2 + (it.cantidad || 0), 0), 'tabla', 'tablas'), ids: arr.map(it => it.id) }));
@@ -1418,10 +1487,10 @@
       if (c.key === 'Madera') {
         lista.sort((a, b) => String(a.color).localeCompare(String(b.color)) || String(a.marca || '').localeCompare(String(b.marca || ''))
           || (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0) || (a.grosor || 0) - (b.grosor || 0));
-        hojas.push({ nombre: 'Madera', anchos: [24, 14, 11, 11, 12, 10, 12], filas: [
-          ['Color', 'Marca', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado'],
-          ...lista.map(it => [it.color, it.marca || '', it.largo || '', it.ancho || '', it.grosor || '', it.cantidad || 0, estado(it, 'Agotada', 'Pocas')]),
-          ['TOTAL', '', '', '', '', lista.reduce((t, it) => t + (it.cantidad || 0), 0), ''],
+        hojas.push({ nombre: 'Madera', anchos: [24, 14, 12, 11, 11, 12, 10, 12], filas: [
+          ['Color', 'Marca', 'ID', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado'],
+          ...lista.map(it => [it.color, it.marca || '', idDe(it), it.largo || '', it.ancho || '', it.grosor || '', it.cantidad || 0, estado(it, 'Agotada', 'Pocas')]),
+          ['TOTAL', '', '', '', '', '', lista.reduce((t, it) => t + (it.cantidad || 0), 0), ''],
         ] });
       } else {
         hojas.push({ nombre: c.label, anchos: [34, 16, 10, 12, 12], filas: [

@@ -1,1 +1,1 @@
-{ "version": "2026.12.06-3", "notas": "Inventario: descargar en Excel escogiendo qué (cada categoría en su hoja)." }
+{ "version": "2026.12.17-3", "notas": "Inventario: tablas en 0 salen; ID opcional (01FE); buscar por medida (2222x345) de la más cercana a la más lejana." }
