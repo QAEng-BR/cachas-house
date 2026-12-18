@@ -116,6 +116,54 @@
     .fila input:focus { border-color: var(--accent); background: white; }
     .fila .f-tid { font-weight: 800; color: var(--ok); }
     .fila small { display: block; font-size: .7rem; color: var(--muted); margin: 0 0 .1rem .15rem; }
+    /* materiales del proyecto */
+    #d-mat-h h2 { flex: 0 0 auto; }
+    #d-mat-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mat-card { background: white; border: 1.5px solid var(--border); border-radius: 20px; padding: 1rem 1.05rem; }
+    .mat-res { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .mat-res b { font-size: 1.6rem; font-weight: 800; color: var(--dark); line-height: 1; }
+    .mat-res b small { font-size: .9rem; color: var(--muted); font-weight: 700; }
+    .mat-res .falta { color: var(--warn); font-weight: 800; font-size: .9rem; } .mat-res .ok { color: var(--ok); font-weight: 800; font-size: .9rem; }
+    .mat-card .bar { height: 10px; margin-top: .6rem; }
+    .mat-note { font-size: .8rem; color: var(--muted); margin-top: .5rem; }
+    .mat-tabs { margin: .8rem 0 .2rem; }
+    .mat { background: white; border: 1.5px solid var(--border); border-radius: 16px; padding: .75rem .8rem; margin-top: .55rem; }
+    .mat.ok { border-color: rgba(46,125,79,.35); background: #F6FBF7; } .mat.falta { border-color: rgba(180,83,42,.4); background: #FFF8F4; }
+    .mat-top { display: flex; align-items: flex-start; gap: .6rem; }
+    .mat-top .sw { width: 26px; height: 26px; border-radius: 8px; margin-top: .1rem; }
+    .mat-info { flex: 1; min-width: 0; }
+    .mat-info b { display: block; color: var(--dark); font-size: .95rem; line-height: 1.25; }
+    .mat-med { font-size: 1.05rem; font-weight: 800; color: var(--dark); }
+    .mat-info small { display: block; color: var(--muted); font-size: .76rem; margin-top: .15rem; }
+    .mat-cant { flex: 0 0 auto; text-align: right; font-weight: 800; font-size: 1.15rem; color: var(--dark); line-height: 1.1; }
+    .mat-cant small { display: block; font-size: .66rem; font-weight: 600; color: var(--muted); }
+    .mat.ok .mat-cant { color: var(--ok); } .mat.falta .mat-cant { color: var(--warn); }
+    .mat-btns { display: grid; grid-template-columns: 1.6fr 1fr; gap: .45rem; margin-top: .65rem; }
+    .mat-btns button { min-height: 50px; border-radius: 14px; font-weight: 800; font-size: .95rem; }
+    .mat-si { background: var(--ok); color: white; } .mat-no { background: white; color: var(--warn); border: 2px solid rgba(180,83,42,.45); }
+    .mat-est { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .5rem; font-size: .8rem; color: var(--muted); }
+    .mat-est button { font-weight: 700; color: var(--accentdk); padding: .3rem .4rem; }
+    .mat-nota { margin-top: .4rem; font-size: .85rem; color: var(--text); background: var(--surf); border-radius: 10px; padding: .4rem .6rem; }
+    .mat-edit { margin-top: .65rem; background: var(--surf); border-radius: 14px; padding: .7rem; }
+    .mat-edit label { display: block; font-size: .82rem; font-weight: 700; color: var(--dark); margin-bottom: .35rem; }
+    .mat-step { display: grid; grid-template-columns: 56px 1fr 56px; gap: .4rem; align-items: center; }
+    .mat-step button { height: 52px; border-radius: 14px; background: white; border: 2px solid var(--border); font-size: 1.5rem; font-weight: 800; color: var(--dark); }
+    .mat-step div { text-align: center; font-weight: 800; font-size: 1.3rem; color: var(--dark); } .mat-step div small { display: block; font-size: .72rem; color: var(--muted); font-weight: 600; }
+    .mat-edit input { width: 100%; margin-top: .55rem; background: white; border: 2px solid var(--border); border-radius: 12px; padding: .6rem .75rem; outline: none; font-size: 1rem; }
+    .mat-edit .row-btns { margin-top: .6rem; }
+    .mat-sug { margin-top: .6rem; border-radius: 14px; background: #EEF7F1; border: 1.5px solid rgba(46,125,79,.3); padding: .6rem .7rem; font-size: .85rem; color: var(--dark); }
+    .mat-sug .row-btns { margin-top: .5rem; grid-template-columns: 1fr 1fr; }
+    .mat-sug .btn { min-height: 44px; font-size: .88rem; }
+    .mat-alerta { margin-top: .7rem; border-radius: 14px; background: #EEF7F1; border: 1.5px solid rgba(46,125,79,.35); padding: .7rem .8rem; font-size: .9rem; color: var(--dark); }
+    .mat-alerta .btn { margin-top: .5rem; min-height: 46px; }
+    .mat-acc { display: grid; gap: .45rem; margin-top: .8rem; }
+    .mat-acc .btn { min-height: 46px; font-size: .9rem; }
+    .mp-prev { max-height: 46vh; overflow: auto; border: 1.5px solid var(--border); border-radius: 14px; background: white; margin-bottom: .8rem; }
+    .mp-row { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem .7rem; font-size: .85rem; border-bottom: 1px solid var(--border); }
+    .mp-row b { color: var(--dark); } .mp-row span { color: var(--muted); white-space: nowrap; }
+    .mp-h { padding: .45rem .7rem; font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surf); }
+    .mp-avisos { font-size: .8rem; color: var(--warn); margin-bottom: .7rem; }
+    .pinv .item-dim { white-space: normal; }
     /* árbol de casillas para descargar el inventario */
     .ex-tree { margin: .2rem 0 1rem; border: 1.5px solid var(--border); border-radius: 16px; background: white; overflow: hidden; }
     .ex-row { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .35rem .9rem; font-size: .95rem; color: var(--dark); }
@@ -530,6 +578,11 @@
       <button class="btn btn-ok mgr hidden" type="button" id="d-entregar"></button>
       <div id="d-aviso-cliente"></div>
 
+      <!-- MATERIALES DEL PROYECTO: lista del Excel de cortes, recepción y su inventario -->
+      <div class="h-sec" id="d-mat-h"><h2>Materiales</h2><span id="d-mat-hint"></span></div>
+      <div id="d-mat"></div>
+      <input type="file" id="d-mat-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+
       <div class="h-sec"><h2>Módulos</h2><span id="d-av-hint"></span></div>
       <div class="avance" id="d-avance"></div>
 
@@ -669,6 +722,37 @@
   <div class="row-btns">
     <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
     <button class="btn" type="button" id="q-save">Guardar módulo</button>
+  </div>
+</div>
+
+<!-- ═══ HOJA: vista previa de la lista de materiales (Excel de cortes) ═══ -->
+<div class="sheet" id="s-matprev" role="dialog" aria-modal="true" aria-labelledby="mp-title">
+  <div class="grab"></div>
+  <h3 id="mp-title">Lista de materiales</h3>
+  <p class="sub" id="mp-sub"></p>
+  <div id="mp-body"></div>
+  <div class="row-btns">
+    <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+    <button class="btn" type="button" id="mp-save">Guardar lista</button>
+  </div>
+</div>
+
+<!-- ═══ HOJA: pasar piezas del proyecto a sobrantes ═══ -->
+<div class="sheet" id="s-asob" role="dialog" aria-modal="true" aria-labelledby="as-title">
+  <div class="grab"></div>
+  <h3 id="as-title">Pasar a sobrantes</h3>
+  <p class="sub" id="as-sub"></p>
+  <div class="bigstep">
+    <button type="button" id="as-minus" aria-label="Menos">−</button>
+    <input id="as-qty" type="number" inputmode="numeric" min="1" value="1" aria-label="Cantidad">
+    <button type="button" id="as-plus" aria-label="Más">+</button>
+  </div>
+  <div class="f"><label for="as-tid">ID en sobrantes (opcional)</label><input id="as-tid" maxlength="31" autocomplete="off" autocapitalize="characters"><small class="tid-hint" id="as-tid-hint"></small></div>
+  <div class="f"><label for="as-nota">Nota (opcional)</label><input id="as-nota" maxlength="300" placeholder="Ej. sobró del corte"></div>
+  <div class="err" id="as-err" style="color:var(--warn)"></div>
+  <div class="row-btns">
+    <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+    <button class="btn" type="button" id="as-save">Pasar a sobrantes</button>
   </div>
 </div>
 
@@ -816,6 +900,8 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="xlsx.js"></script>
+<script src="xlsx-leer.js"></script>
+<script src="materiales.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

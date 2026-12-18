@@ -1,1 +1,1 @@
-{ "version": "2026.12.18-1", "notas": "Inventario: IDs en orden, ID siguiente puesto, buscar por color o por medida (con color), varias tablas en una pantalla." }
+{ "version": "2026.12.18-2", "notas": "Materiales del proyecto: lista del Excel de cortes, recepción, faltantes con sobrantes e inventario del proyecto." }

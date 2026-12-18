@@ -167,7 +167,7 @@
             ".validate": "newData.isString() && newData.val().length <= 40"
           },
           "tipo": {
-            ".validate": "newData.val() === 'entrada' || newData.val() === 'salida' || newData.val() === 'ajuste' || newData.val() === 'nuevo' || newData.val() === 'borrado'"
+            ".validate": "newData.val() === 'entrada' || newData.val() === 'salida' || newData.val() === 'ajuste' || newData.val() === 'nuevo' || newData.val() === 'borrado' || newData.val() === 'traslado'"
           },
           "delta": {
             ".validate": "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 100000"
@@ -192,6 +192,12 @@
           },
           "createdAt": {
             ".validate": "newData.isNumber()"
+          },
+          "origen": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "destino": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
           },
           "$other": {
             ".validate": false
@@ -286,6 +292,135 @@
           },
           "$other": {
             ".validate": false
+          }
+        }
+      },
+      "materiales": {
+        "$code": {
+          ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
+          "info": {
+            ".validate": "newData.hasChildren(['archivo', 'at', 'por'])",
+            "archivo": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "por": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "piezas": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+            },
+            "herrajes": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "items": {
+            "$id": {
+              ".validate": "newData.hasChildren(['tipo', 'nombre', 'cantidad'])",
+              "tipo": {
+                ".validate": "newData.val() === 'pieza' || newData.val() === 'fondo' || newData.val() === 'herraje'"
+              },
+              "nombre": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120"
+              },
+              "color": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "marca": {
+                ".validate": "newData.isString() && newData.val().length <= 30"
+              },
+              "grosor": {
+                ".validate": "newData.isNumber() && newData.val() >= 0.1 && newData.val() <= 200"
+              },
+              "largo": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000"
+              },
+              "ancho": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000"
+              },
+              "medida": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "cantidad": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+              },
+              "unidad": {
+                ".validate": "newData.isString() && newData.val().length <= 20"
+              },
+              "detalle": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "cantos": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "servicio": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "sinCantidad": {
+                ".validate": "newData.isBoolean()"
+              },
+              "orden": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+              },
+              "recibido": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "revisado": {
+                ".validate": "newData.isBoolean()",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "nota": {
+                ".validate": "newData.isString() && newData.val().length <= 300",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "por": {
+                ".validate": "newData.isString() && newData.val().length <= 60",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "at": {
+                ".validate": "newData.isNumber()",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "deSobrantes": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "usoSobrante": {
+                ".validate": "newData.isString() && newData.val().length <= 120",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "aSobrantes": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000",
+                ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "log": {
+            "$id": {
+              ".write": "((auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true)) && !data.exists() && newData.exists()",
+              ".validate": "newData.hasChildren(['texto', 'at', 'por'])",
+              "texto": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300"
+              },
+              "por": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "at": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           }
         }
       }

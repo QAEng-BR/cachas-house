@@ -41,7 +41,7 @@
   const CATS = { madera: 'Madera', materiales: 'Materiales y herrajes', transporte: 'Transporte', mano: 'Mano de obra', otros: 'Otros' };
 
   let me = null;                     // { uid, name, username, role }
-  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {}, marcas = {};
+  let projects = {}, avance = {}, comentarios = {}, inventario = {}, movs = {}, costos = {}, privados = {}, config = {}, marcas = {}, materiales = {};
   /* marcas = taller/modulos (nodo de la primera versión, ya permitido en las reglas publicadas; se reusa para no tocar Firebase):
      · term_{code}/{id} = quién terminó cada módulo: { name: nombres, done: true, order: número de módulo, updatedBy: quién registró, updatedAt }
      · ok_{code}/{idComentario} = comentario solucionado: { name: quién, done: true, updatedBy: quién, updatedAt } */
@@ -228,6 +228,7 @@
     offs.push(() => con.off('value', hc));
     listen(db.ref('config'), v => { config = v || {}; });
     listen(db.ref('taller/modulos'), v => { marcas = v || {}; if (current) renderDetail(); });
+    listen(db.ref('taller/materiales'), v => { materiales = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     route();
@@ -251,6 +252,7 @@
     current = h.startsWith('p-') ? h.slice(2) : null;
     if (avisoEtapa && avisoEtapa.code !== current) avisoEtapa = null;
     editEq = false;
+    if (current !== route.ultimo) { matEdit = null; matVista = 'recepcion'; matFiltro = 'todo'; matTab = 'pieza'; matBusca = ''; route.ultimo = current; }
     const verHist = h === 'historial', verOtros = h === 'otros';   // historial y otros elementos viven dentro de Inventario
     tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : (TITLES[h] ? h : 'proyectos');
     if (tab === 'costos' && !isJefe()) tab = 'proyectos';
@@ -405,6 +407,7 @@
     $('d-time').innerHTML = html;
 
     renderAvisoCliente();
+    renderMateriales();
     const cm = cmtsOf(current);
     marcarVisto(current);
     const jefeTel = waDigits(config.reviewerPhone), jefeNom = String(config.reviewerName || 'al jefe');
@@ -679,7 +682,7 @@
     const dinero = nAb || nGa ? `\n\nTambién se borran ${plural(nAb, 'abono', 'abonos')} y ${plural(nGa, 'gasto', 'gastos')} de Costos.` : '';
     if (!confirm(`¿Eliminar "${p.project || code}" (${code})?\n\nSe borran sus módulos, tiempos y comentarios.${dinero}\n\nNo se puede deshacer.`)) return;
     const up = {};
-    ['taller/avance/', 'taller/comentarios/', 'taller-costos/', 'taller/modulos/term_', 'taller/modulos/ok_'].forEach(r => { up[r + code] = null; });
+    ['taller/avance/', 'taller/comentarios/', 'taller-costos/', 'taller/modulos/term_', 'taller/modulos/ok_', 'taller/materiales/'].forEach(r => { up[r + code] = null; });
     if ((privados[code] || {}).phone) up['cachas-private/' + code + '/phone'] = null;
     if (me.role === 'admin') up['cachas-projects/' + code] = null;
     $('np-del').disabled = true;
@@ -1613,13 +1616,255 @@
     } catch (err) { fail(err); }
   });
 
+  /* ─── MATERIALES DEL PROYECTO ───
+     Lista del Excel de cortes (taller/materiales/{code}: info, items, log), agrupada por color, grosor y medida.
+     · Recepción (desde la etapa "Material en el taller"): cada línea con ✓ Llegaron todas / ✕ Falta (cuántas llegaron + comentario).
+       Se puede cambiar en cualquier revisión. Lo marca todo el equipo; la lista la suben los jefes.
+     · Si falta madera y en sobrantes hay una tabla del mismo color que alcanza: aviso con "Usar esta tabla" y WhatsApp al jefe.
+     · Inventario del proyecto: lo recibido; la madera se puede pasar a sobrantes (queda en el historial: de dónde, a dónde y quién). */
+  const ETAPA_RECEPCION = 1;   // "Material en el taller"
+  let matTab = 'pieza', matFiltro = 'todo', matEdit = null, matEditN = 0, matVista = 'recepcion', matBusca = '', matPrev = null;
+  const matItems = code => Object.entries(((materiales[code] || {}).items) || {}).map(([id, x]) => ({ id, ...x })).sort((a, b) => (a.orden || 0) - (b.orden || 0));
+  const esMadMat = x => x.tipo === 'pieza' || x.tipo === 'fondo';
+  const recib = x => (x.recibido || 0) + (x.deSobrantes || 0);
+  const estadoMat = x => !x.revisado ? 'pend' : recib(x) >= (x.cantidad || 0) ? 'ok' : 'falta';
+  const faltaMat = x => Math.max(0, (x.cantidad || 0) - recib(x));
+  const unidadMat = (x, n) => esMadMat(x) ? (n === 1 ? 'pieza' : 'piezas') : x.unidad === 'metros' ? (n === 1 ? 'metro' : 'metros') : n === 1 ? 'unidad' : x.unidad || 'unidades';
+  const medMat = x => esMadMat(x) ? x.largo + ' × ' + x.ancho : (x.medida || '');
+  /* tabla de sobrantes del mismo color que alcanza para una pieza que falta (la más cercana) */
+  function sobranteParaMat(x) {
+    if (!esMadMat(x) || !faltaMat(x) || !x.color) return null;
+    const c = norm(x.color);
+    return tablas().filter(it => (it.cantidad || 0) > 0 && norm(it.color) === c && (!x.grosor || !it.grosor || it.grosor === x.grosor))
+      .map(it => ({ it, c: cercania(it, { a: x.largo, b: x.ancho }) })).filter(o => o.c.alcanza).sort((a, b) => a.c.d - b.c.d)[0] || null;
+  }
+  const waFaltante = (code, x, s) => 'https://wa.me/' + waDigits(config.reviewerPhone) + '?text=' + encodeURIComponent('⚠️ Falta material en *' + projName(code) + '*\n'
+    + faltaMat(x) + ' ' + unidadMat(x, faltaMat(x)) + ' ' + x.nombre + ' · ' + medMat(x) + ' mm'
+    + (s ? '\n\n✅ En sobrantes hay ' + (idDe(s.it) ? s.it.color + ' ' + idDe(s.it) : s.it.color) + ' de ' + medidaTabla(s.it) + ' que alcanza.' : '')
+    + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + code);
+  function filaMat(code, x, editable) {
+    const est = estadoMat(x), n = x.cantidad || 0, f = faltaMat(x);
+    const cant = est === 'pend' ? `${n}<small>${unidadMat(x, n)}</small>` : `${recib(x)}/${n}<small>${est === 'ok' ? 'llegaron' : 'faltan ' + f}</small>`;
+    const info = esMadMat(x)
+      ? `<b>${esc(x.nombre)}</b><span class="mat-med">${esc(medMat(x))} mm</span><small>${esc([x.detalle, x.cantos && x.cantos !== 'varios' ? 'cantos ' + x.cantos : '', x.servicio].filter(Boolean).join(' · '))}</small>`
+      : `<b>${esc(x.nombre)}</b>${x.medida ? `<span class="mat-med">${esc(x.medida)}</span>` : ''}<small>${esc(unidadMat(x, n))}${x.sinCantidad ? ' · sin cantidad en el Excel' : ''}</small>`;
+    let acc = '';
+    if (matEdit === x.id) {
+      acc = `<div class="mat-edit"><label>¿Cuántas llegaron?</label>
+        <div class="mat-step"><button type="button" data-mn="-1" aria-label="Menos">−</button><div><span id="mat-n">${matEditN}</span><small>de ${n}</small></div><button type="button" data-mn="1" aria-label="Más">+</button></div>
+        <input id="mat-nota" maxlength="300" placeholder="Comentario (opcional)" value="${esc(x.nota || '')}">
+        <div class="row-btns"><button class="btn btn-ghost" type="button" data-mcancel>Cancelar</button><button class="btn" type="button" data-mguardar="${esc(x.id)}">Guardar</button></div></div>`;
+    } else if (editable && est === 'pend') {
+      acc = `<div class="mat-btns"><button type="button" class="mat-si" data-mok="${esc(x.id)}">✓ Llegaron ${n}</button><button type="button" class="mat-no" data-mfalta="${esc(x.id)}">✕ Falta</button></div>`;
+    } else if (est !== 'pend') {
+      acc = `<div class="mat-est"><span>${est === 'ok' ? '✓ Completo' : '✕ Faltan ' + f}${x.por ? ' · ' + esc(String(x.por).split(' ')[0]) : ''}${x.at ? ' · ' + esc(cuando(x.at)) : ''}${x.deSobrantes ? ' · ' + x.deSobrantes + ' cubierta' + (x.deSobrantes > 1 ? 's' : '') + ' con sobrantes' + (x.usoSobrante ? ' (' + esc(x.usoSobrante) + ')' : '') : ''}</span>${editable ? `<button type="button" data-mcambiar="${esc(x.id)}">Cambiar</button>` : ''}</div>`
+        + (x.nota ? `<div class="mat-nota">💬 ${esc(x.nota)}</div>` : '');
+      const sug = est === 'falta' && editable ? sobranteParaMat(x) : null;
+      if (sug) acc += `<div class="mat-sug">💡 En sobrantes: ${idDe(sug.it) ? `<span class="tid">${esc(idDe(sug.it))}</span> ` : ''}<b>${esc(sug.it.color)} ${esc(medidaTabla(sug.it))}</b> alcanza${sug.c.sobra ? ' (sobra ' + sug.c.sobra[0] + ' × ' + sug.c.sobra[1] + ' mm)' : ''}.
+        <div class="row-btns"><button class="btn btn-ok" type="button" data-musar="${esc(x.id)}|${esc(sug.it.id)}">Usar esta tabla</button>${waDigits(config.reviewerPhone).length >= 10 ? `<a class="btn btn-wa" href="${esc(waFaltante(code, x, sug))}" target="_blank" rel="noopener">📲 Avisar</a>` : ''}</div></div>`;
+    }
+    return `<div class="mat ${est}" data-mid="${esc(x.id)}"><div class="mat-top">${esMadMat(x) ? `<span class="sw" style="background:${swatch(x.color || '')}"></span>` : '<span class="sw" style="background:#D9D2C5">🔩</span>'}
+      <div class="mat-info">${info}</div><div class="mat-cant">${cant}</div></div>${acc}</div>`;
+  }
+  function renderMateriales() {
+    const code = current, cont = $('d-mat'); if (!cont) return;
+    const m = materiales[code], items = matItems(code), p = projects[code] || {};
+    const editable = stageOf(p) >= ETAPA_RECEPCION;
+    $('d-mat-h').classList.toggle('hidden', !items.length && !isJefe());
+    if (!items.length) {
+      $('d-mat-hint').textContent = '';
+      cont.innerHTML = isJefe() ? `<div class="mat-card"><p class="mat-note" style="margin:0 0 .7rem">Sube el Excel de cortes del proyecto (hojas "cortes" y "Herrajeria") para revisar lo que llega al taller.</p>
+        <button class="btn btn-dark" type="button" data-msubir>📄 Subir lista de materiales</button></div>` : '';
+      return;
+    }
+    const tot = items.length, ok = items.filter(x => estadoMat(x) === 'ok').length, faltan = items.filter(x => estadoMat(x) === 'falta'), pend = items.filter(x => estadoMat(x) === 'pend').length;
+    $('d-mat-hint').textContent = (m.info && m.info.archivo) || '';
+    const cubribles = faltan.filter(x => sobranteParaMat(x));
+    let html = `<div class="mat-card"><div class="mat-res"><b>${ok}<small> de ${tot} completos</small></b>${faltan.length ? `<span class="falta">✕ ${plural(faltan.length, 'faltante', 'faltantes')}</span>` : pend ? `<span>${plural(pend, 'por revisar', 'por revisar')}</span>` : '<span class="ok">✓ Todo llegó</span>'}</div>
+      <div class="bar"><i style="width:${pct(ok, tot)}%"></i></div>
+      ${editable ? '' : `<p class="mat-note">La recepción se marca cuando el proyecto esté en "${esc(STAGES[ETAPA_RECEPCION])}".</p>`}
+      ${editable && cubribles.length ? `<div class="mat-alerta">💡 <b>${plural(cubribles.length, 'faltante se puede', 'faltantes se pueden')} cubrir con sobrantes del taller.</b> Míralos en la lista (Faltan).
+        ${waDigits(config.reviewerPhone).length >= 10 ? `<a class="btn btn-wa" href="${esc('https://wa.me/' + waDigits(config.reviewerPhone) + '?text=' + encodeURIComponent('⚠️ Faltantes en *' + projName(code) + '* que se pueden cubrir con sobrantes:\n' + cubribles.map(x => { const s2 = sobranteParaMat(x); return '• ' + faltaMat(x) + ' ' + x.nombre + ' ' + medMat(x) + ' → ' + (idDe(s2.it) || s2.it.color) + ' ' + medidaTabla(s2.it); }).join('\n') + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + code))}" target="_blank" rel="noopener">📲 Avisar a ${esc(config.reviewerName || 'los jefes')} por WhatsApp</a>` : ''}</div>` : ''}
+      <div class="seg mat-tabs" id="mat-vista"><button type="button" data-mv="recepcion" class="${matVista === 'recepcion' ? 'on' : ''}">📋 Recepción</button><button type="button" data-mv="inventario" class="${matVista === 'inventario' ? 'on' : ''}">📦 Inventario</button></div></div>`;
+    if (matVista === 'inventario') html += inventarioProyectoHtml(code, items);
+    else {
+      const nP = items.filter(esMadMat).length, nH = items.length - nP;
+      if (!nH) matTab = 'pieza'; if (!nP) matTab = 'herraje';
+      const vis = items.filter(x => (matTab === 'pieza' ? esMadMat(x) : !esMadMat(x)) && (matFiltro === 'todo' || estadoMat(x) === matFiltro));
+      html += `<div class="chips" id="mat-tabs">${nP ? `<button type="button" class="chip ${matTab === 'pieza' ? 'on' : ''}" data-mt="pieza">Madera · ${nP}</button>` : ''}${nH ? `<button type="button" class="chip ${matTab === 'herraje' ? 'on' : ''}" data-mt="herraje">Herrajes y otros · ${nH}</button>` : ''}</div>
+        <div class="chips" id="mat-filtro">${[['todo', 'Todo'], ['pend', 'Por revisar'], ['falta', 'Faltan'], ['ok', 'Llegaron']].map(([k, t]) => `<button type="button" class="chip ${matFiltro === k ? 'on' : ''}" data-mf="${k}">${t}</button>`).join('')}</div>`
+        + (vis.length ? vis.map(x => filaMat(code, x, editable)).join('') : '<div class="empty" style="padding:1rem">Nada en este filtro.</div>')
+        + (editable && vis.some(x => estadoMat(x) === 'pend') ? `<div class="mat-acc"><button class="btn btn-ghost" type="button" data-mtodo>✓ Marcar como recibido todo lo que falta revisar aquí</button></div>` : '');
+    }
+    if (isJefe()) html += `<div class="mat-acc"><button class="btn btn-ghost" type="button" data-msubir>📄 Reemplazar con otro Excel</button></div>`;
+    cont.innerHTML = html;
+  }
+  /* inventario del proyecto: lo que llegó, con buscador (color o medida) y botón para pasar madera a sobrantes */
+  function inventarioProyectoHtml(code, items) {
+    const disp = x => Math.max(0, (x.recibido || 0) - (x.aSobrantes || 0));
+    const q = norm(matBusca), bm = buscaMedida(q);
+    let lista = items.filter(x => disp(x) > 0);
+    if (q) lista = lista.filter(x => { const t = norm([x.nombre, x.color, x.detalle, x.medida].join(' ')); return bm ? (!bm.resto || t.includes(bm.resto)) : t.includes(q); });
+    if (bm) lista = lista.filter(esMadMat).map(x => ({ x, d: cercania(x, bm).d })).sort((a, b) => a.d - b.d).map(o => o.x);
+    const vacio = !items.some(x => disp(x) > 0);
+    return `<input class="search" id="mat-busca" type="search" placeholder="Buscar color o medida (ej. 600x400)" value="${esc(matBusca)}">`
+      + (vacio ? '<div class="empty" style="padding:1rem">Todavía no ha llegado material a este proyecto. Lo que se marque en Recepción aparece aquí.</div>'
+        : !lista.length ? '<div class="empty" style="padding:1rem">Nada coincide.</div>'
+        : lista.map(x => `<div class="item sub pinv">${esMadMat(x) ? `<span class="sw" style="background:${swatch(x.color || '')}"></span>` : ''}
+          <div class="item-main"><div class="item-name">${esc(x.nombre)}${esMadMat(x) ? ' · ' + esc(medMat(x)) + ' mm' : x.medida ? ' · ' + esc(x.medida) : ''}</div>
+          <div class="item-dim">${disp(x)} ${esc(unidadMat(x, disp(x)))} en el proyecto${x.aSobrantes ? ' · ' + x.aSobrantes + ' pasadas a sobrantes' : ''}${x.detalle ? ' · ' + esc(x.detalle) : ''}</div></div>
+          ${esMadMat(x) ? `<button class="btn btn-ghost btn-sm" type="button" data-masob="${esc(x.id)}">→ Sobrantes</button>` : ''}</div>`).join(''));
+  }
+  $('d-mat').addEventListener('input', e => { if (e.target.id === 'mat-busca') { matBusca = e.target.value; const pos = e.target.selectionStart; renderMateriales(); const i = $('mat-busca'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
+  $('d-mat').addEventListener('click', async e => {
+    const t = e.target, code = current, items = Object.fromEntries(matItems(code).map(x => [x.id, x]));
+    const b = sel => t.closest(sel);
+    if (b('[data-msubir]')) { $('d-mat-file').value = ''; $('d-mat-file').click(); return; }
+    if (b('[data-mv]')) { matVista = b('[data-mv]').dataset.mv; matEdit = null; renderMateriales(); return; }
+    if (b('[data-mt]')) { matTab = b('[data-mt]').dataset.mt; matEdit = null; renderMateriales(); return; }
+    if (b('[data-mf]')) { matFiltro = b('[data-mf]').dataset.mf; matEdit = null; renderMateriales(); return; }
+    if (b('[data-mok]')) { const x = items[b('[data-mok]').dataset.mok]; if (x) marcarMat(code, x, x.cantidad || 0, '').catch(fail); return; }
+    if (b('[data-mfalta]') || b('[data-mcambiar]')) { const x = items[(b('[data-mfalta]') || b('[data-mcambiar]')).dataset.mfalta || b('[data-mcambiar]').dataset.mcambiar]; if (!x) return;
+      matEdit = x.id; matEditN = x.revisado ? (x.recibido || 0) : 0; renderMateriales(); return; }
+    if (b('[data-mn]')) { const x = items[matEdit]; if (!x) return; matEditN = Math.max(0, Math.min(x.cantidad || 0, matEditN + parseInt(b('[data-mn]').dataset.mn, 10))); $('mat-n').textContent = matEditN; return; }
+    if (b('[data-mcancel]')) { matEdit = null; renderMateriales(); return; }
+    if (b('[data-mguardar]')) { const x = items[b('[data-mguardar]').dataset.mguardar]; if (!x) return; const nota = ($('mat-nota').value || '').trim(); matEdit = null; marcarMat(code, x, matEditN, nota).catch(fail); return; }
+    if (b('[data-mtodo]')) {
+      const pend = matItems(code).filter(x => (matTab === 'pieza' ? esMadMat(x) : !esMadMat(x)) && estadoMat(x) === 'pend' && (matFiltro === 'todo' || matFiltro === 'pend'));
+      if (!pend.length || !confirm('¿Marcar ' + plural(pend.length, 'línea', 'líneas') + ' como recibidas completas?')) return;
+      const up = {};
+      pend.forEach(x => { Object.assign(up, { [x.id + '/recibido']: x.cantidad || 0, [x.id + '/revisado']: true, [x.id + '/por']: quien().slice(0, 60), [x.id + '/at']: TS }); });
+      try { await db.ref('taller/materiales/' + code + '/items').update(up); await logMat(code, 'marcó como recibidas ' + plural(pend.length, 'línea', 'líneas') + ' de ' + (matTab === 'pieza' ? 'madera' : 'herrajes')); toast('Recibido ✓'); } catch (err) { fail(err); }
+      return;
+    }
+    if (b('[data-musar]')) {
+      const [mid, iid] = b('[data-musar]').dataset.musar.split('|'), x = items[mid], it = inventario[iid]; if (!x || !it) return;
+      if (!confirm('¿Sacar 1 ' + it.color + ' ' + medidaTabla(it) + (idDe(it) ? ' (' + idDe(it) + ')' : '') + ' de sobrantes para cubrir ' + faltaMat(x) + ' ' + unidadMat(x, faltaMat(x)) + ' de ' + x.nombre + ' ' + medMat(x) + '?')) return;
+      try {
+        const ok = await moveQty(iid, -1, 'salida', { proyecto: code, nota: ('Para faltante: ' + x.nombre + ' ' + medMat(x)).slice(0, 300) });
+        if (!ok) return;
+        await db.ref('taller/materiales/' + code + '/items/' + mid).update({ deSobrantes: (x.deSobrantes || 0) + faltaMat(x), usoSobrante: (idDe(it) || it.color + ' ' + medidaTabla(it)).slice(0, 120), por: quien().slice(0, 60), at: TS });
+        await logMat(code, 'cubrió ' + faltaMat(x) + ' ' + x.nombre + ' ' + medMat(x) + ' con ' + (idDe(it) || it.color) + ' de sobrantes');
+        toast('Listo: se sacó de sobrantes para este proyecto');
+      } catch (err) { fail(err); }
+      return;
+    }
+    if (b('[data-masob]')) { abrirASob(code, items[b('[data-masob]').dataset.masob]); return; }
+  });
+  const logMat = (code, texto) => db.ref('taller/materiales/' + code + '/log').push({ texto: (quien() + ' ' + texto).slice(0, 300), por: quien().slice(0, 60), at: TS });
+  async function marcarMat(code, x, n, nota) {
+    await db.ref('taller/materiales/' + code + '/items/' + x.id).update({ recibido: n, revisado: true, nota: nota.slice(0, 300), por: quien().slice(0, 60), at: TS });
+    await logMat(code, 'marcó ' + x.nombre + ' ' + medMat(x) + ': llegaron ' + n + ' de ' + (x.cantidad || 0) + (nota ? ' · ' + nota : ''));
+  }
+
+  /* subir el Excel de cortes (jefes): leerlo, mostrar la vista previa y guardar; si ya había lista, se conservan las marcas de lo que siga igual */
+  const claveMat = x => [x.tipo, norm(x.nombre), x.largo || '', x.ancho || '', norm(x.medida || '')].join('|');
+  $('d-mat-file').addEventListener('change', async () => {
+    const f = $('d-mat-file').files[0]; if (!f || !current) return;
+    try {
+      const libro = await CHXlsxLeer.leer(await f.arrayBuffer());
+      const catalogo = Object.entries(CATALOGO).flatMap(([marca, cs]) => cs.map(color => ({ marca, color })));
+      const r = CHMateriales.interpretar(libro.hojas, catalogo);
+      if (!r.items.length) { toast('No encontré piezas ni herrajes en ese Excel (busco las hojas "cortes" y "Herrajeria").'); return; }
+      matPrev = { code: current, archivo: f.name.slice(0, 120), ...r };
+      const piezas = r.items.filter(esMadMat), herr = r.items.filter(x => !esMadMat(x));
+      const porNombre = {}; piezas.forEach(x => { porNombre[x.nombre] = (porNombre[x.nombre] || 0) + x.cantidad; });
+      $('mp-title').textContent = f.name;
+      $('mp-sub').textContent = plural(piezas.reduce((t, x) => t + x.cantidad, 0), 'pieza', 'piezas') + ' de madera en ' + plural(piezas.length, 'línea', 'líneas') + ' (iguales agrupadas) y ' + plural(herr.length, 'herraje o material', 'herrajes y materiales') + '.'
+        + (materiales[current] && materiales[current].items ? ' Reemplaza la lista actual; lo ya marcado se conserva si la línea sigue igual.' : '');
+      $('mp-body').innerHTML = (r.avisos.length ? `<div class="mp-avisos">⚠ ${r.avisos.map(esc).join('<br>⚠ ')}</div>` : '')
+        + `<div class="mp-prev"><div class="mp-h">Madera</div>${Object.entries(porNombre).map(([n, c]) => `<div class="mp-row"><b>${esc(n)}</b><span>${c} piezas</span></div>`).join('') || '<div class="mp-row"><span>—</span></div>'}
+        <div class="mp-h">Herrajes y otros</div>${herr.map(x => `<div class="mp-row"><b>${esc(x.nombre)}${x.medida ? ' · ' + esc(x.medida) : ''}</b><span>${x.cantidad} ${esc(x.unidad)}</span></div>`).join('') || '<div class="mp-row"><span>—</span></div>'}</div>`;
+      openSheet('s-matprev');
+    } catch (err) { console.warn(err); toast('No pude leer ese archivo. ¿Es el Excel (.xlsx) de cortes?'); }
+  });
+  $('mp-save').addEventListener('click', async () => {
+    if (!matPrev || !isJefe()) return;
+    const code = matPrev.code, antes = Object.fromEntries(matItems(code).map(x => [claveMat(x), x]));
+    const items = {};
+    matPrev.items.forEach((x, i) => {
+      const it = { tipo: x.tipo, nombre: String(x.nombre).slice(0, 120), cantidad: x.cantidad, unidad: String(x.unidad || '').slice(0, 20), orden: i };
+      if (x.color) it.color = x.color.slice(0, 60); if (x.marca) it.marca = x.marca.slice(0, 30); if (x.grosor) it.grosor = x.grosor;
+      if (x.largo) it.largo = x.largo; if (x.ancho) it.ancho = x.ancho; if (x.medida) it.medida = x.medida.slice(0, 40);
+      if (x.detalle) it.detalle = x.detalle.slice(0, 300); if (x.cantos) it.cantos = x.cantos.slice(0, 40); if (x.servicio) it.servicio = x.servicio.slice(0, 300);
+      if (x.sinCantidad) it.sinCantidad = true;
+      const prev = antes[claveMat(it)];   // conserva la recepción de lo que no cambió
+      if (prev) ['recibido', 'revisado', 'nota', 'por', 'at', 'deSobrantes', 'usoSobrante', 'aSobrantes'].forEach(k => { if (prev[k] !== undefined && prev[k] !== null && prev[k] !== '') it[k] = prev[k]; });
+      items['m' + String(i).padStart(4, '0')] = it;
+    });
+    const piezas = matPrev.items.filter(esMadMat).reduce((t, x) => t + x.cantidad, 0);
+    $('mp-save').disabled = true;
+    try {
+      await db.ref('taller/materiales/' + code).update({ info: { archivo: matPrev.archivo, por: quien().slice(0, 60), at: TS, piezas, herrajes: matPrev.items.length - matPrev.items.filter(esMadMat).length }, items });
+      await logMat(code, 'subió la lista de materiales (' + matPrev.archivo + ')');
+      matPrev = null; matTab = 'pieza'; matFiltro = 'todo'; matVista = 'recepcion';
+      closeSheets(); toast('Lista de materiales guardada');
+    } catch (err) { fail(err); } finally { $('mp-save').disabled = false; }
+  });
+
+  /* pasar madera del proyecto a sobrantes: cada tabla con su ID consecutivo (o sin ID, todas juntas) */
+  let asob = null;
+  function abrirASob(code, x) {
+    if (!x) return;
+    const disp = Math.max(0, (x.recibido || 0) - (x.aSobrantes || 0));
+    asob = { code, x, disp, tidAuto: true };
+    $('as-sub').textContent = x.nombre + ' · ' + medMat(x) + ' mm · hay ' + disp + ' en el proyecto. Pasan al inventario de sobrantes del taller.';
+    $('as-qty').value = 1; $('as-qty').max = disp; $('as-nota').value = ''; $('as-err').textContent = '';
+    asobId();
+    openSheet('s-asob');
+  }
+  function asobId() {
+    if (!asob) return;
+    const cod = codigoColor(asob.x.color || ''), n = parseInt($('as-qty').value, 10) || 1;
+    if (asob.tidAuto) $('as-tid').value = cod ? siguienteId(cod) : '';
+    const f = $('as-tid').value.trim() ? formatoId($('as-tid').value, asob.x.color || '') : '';
+    $('as-tid-hint').textContent = !$('as-tid').value.trim() ? 'Sin ID: entran juntas como una sola línea.' : !f ? 'Escribe el número (ej. 02).' : n > 1 ? 'Cada tabla con su ID: ' + f + ' y las siguientes libres.' : 'Quedará: ' + f;
+  }
+  $('as-minus').addEventListener('click', () => { $('as-qty').value = Math.max(1, (parseInt($('as-qty').value, 10) || 1) - 1); asobId(); });
+  $('as-plus').addEventListener('click', () => { $('as-qty').value = Math.min(asob ? asob.disp : 1, (parseInt($('as-qty').value, 10) || 1) + 1); asobId(); });
+  $('as-qty').addEventListener('input', asobId);
+  $('as-tid').addEventListener('input', () => { const t = $('as-tid'), v = t.value.toUpperCase().replace(/[\s|]+/g, ''); if (v !== t.value) t.value = v; if (asob) asob.tidAuto = false; asobId(); });
+  $('as-save').addEventListener('click', async () => {
+    if (!asob) return;
+    const { code, x, disp } = asob, n = parseInt($('as-qty').value, 10) || 0, nota = $('as-nota').value.trim();
+    if (!(n >= 1 && n <= disp)) { $('as-err').textContent = 'La cantidad va de 1 a ' + disp + '.'; return; }
+    const tTxt = $('as-tid').value.trim(), primero = tTxt ? formatoId(tTxt, x.color || '') : '';
+    if (tTxt && !primero) { $('as-err').textContent = 'El ID lleva el número de la tabla (ej. 02).'; return; }
+    const usados = new Set(Object.values(inventario).map(idDe).filter(Boolean));
+    if (primero && usados.has(primero)) { $('as-err').textContent = 'El ID ' + primero + ' ya lo tiene otra tabla.'; return; }
+    const cod = codigoColor(x.color || ''), ids = [];
+    if (primero) { ids.push(primero); usados.add(primero); for (let i = 1; i < n; i++) { const k = siguienteId(cod, usados); ids.push(k); usados.add(k); } }
+    const base = { material: MATERIAL, marca: (x.marca || '').slice(0, 30), color: (x.color || x.nombre).slice(0, 60), tipo: 'rh', largo: x.largo, ancho: x.ancho };
+    if (x.grosor) base.grosor = x.grosor;
+    const lotes = ids.length ? ids.map(id => ({ ...base, material: MATERIAL + '|' + id, cantidad: 1 })) : [{ ...base, cantidad: n }];
+    $('as-save').disabled = true;
+    try {
+      for (const d of lotes) {
+        const dup = tablas().find(t2 => sameItem(t2, d));
+        let id, it;
+        if (dup) {
+          const r = await db.ref('taller/inventario/' + dup.id).transaction(cur => (cur ? { ...cur, cantidad: (cur.cantidad || 0) + d.cantidad, updatedAt: Date.now(), updatedBy: quien() } : cur));
+          id = dup.id; it = r.snapshot.val();
+        } else {
+          const ref = db.ref('taller/inventario').push(); id = ref.key; it = d;
+          await ref.set({ ...d, updatedAt: TS, updatedBy: quien() });
+        }
+        await db.ref('taller/movimientos').push({ itemId: id, tipo: 'traslado', delta: d.cantidad, cantidad: it ? (it.cantidad || 0) : d.cantidad, desc: descItem(d).slice(0, 120),
+          nota: nota.slice(0, 300), proyecto: code, origen: ('Proyecto ' + projName(code)).slice(0, 60), destino: 'Sobrantes del taller', authorUid: me.uid, authorName: quien(), createdAt: TS });
+      }
+      await db.ref('taller/materiales/' + code + '/items/' + x.id).update({ aSobrantes: (x.aSobrantes || 0) + n, por: quien().slice(0, 60), at: TS });
+      await logMat(code, 'pasó ' + n + ' ' + x.nombre + ' ' + medMat(x) + ' a sobrantes' + (ids.length ? ' (' + ids.join(', ') + ')' : ''));
+      asob = null; closeSheets(); toast(plural(n, 'tabla pasada', 'tablas pasadas') + ' a sobrantes' + (ids.length ? ': ' + ids.join(', ') : ''));
+    } catch (err) { fail(err); } finally { $('as-save').disabled = false; }
+  });
+
   /* ─── HISTORIAL ─── */
   $('h-filter').addEventListener('click', e => {
     const b = e.target.closest('[data-f]'); if (!b) return;
     hFilter = b.dataset.f; $('h-filter').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     renderHist();
   });
-  const TIPO = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste', nuevo: 'Nueva tabla', borrado: 'Eliminada' };
+  const TIPO = { entrada: 'Entrada', salida: 'Salida', ajuste: 'Ajuste', nuevo: 'Nueva tabla', borrado: 'Eliminada', traslado: 'Traslado' };
 
   /* ─── DESCARGAR INVENTARIO EN EXCEL (todo el equipo) ───
      Primero una ventana con casillas en árbol: Todo › Madera › cada color, Herrajes › cada elemento, … e Historial.
@@ -1725,6 +1970,7 @@
     const n = Math.abs(x.delta || 0), it = inventario[x.itemId];
     const cant = it ? cantTxt(it, n) : / RH( ·|$)/.test(x.desc || '') ? plural(n, 'tabla', 'tablas') : String(n);
     const para = x.proyecto ? ' para ' + projName(x.proyecto) : '';
+    if (x.tipo === 'traslado') return 'pasó ' + (/ RH( ·|$)/.test(x.desc || '') || (it && esMadera(it)) ? plural(n, 'tabla', 'tablas') : String(n)) + ' de ' + (x.origen || '?') + ' → ' + (x.destino || '?');
     return x.tipo === 'salida' ? 'sacó ' + cant + para : x.tipo === 'entrada' ? 'entró ' + cant : x.tipo === 'nuevo' ? 'agregó ' + cant
       : x.tipo === 'borrado' ? 'eliminó la referencia' : x.delta ? 'ajustó la cantidad (' + (x.delta > 0 ? '+' : '−') + n + ')' : 'hizo un ajuste';
   }

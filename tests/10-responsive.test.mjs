@@ -55,6 +55,10 @@ const conTodo = () => {
     n1: { material: 'Melamina', marca: 'Pelikano', color: 'Nogal Europeo', tipo: 'rh', largo: 2440, ancho: 2150, grosor: 15, cantidad: 3 },
     b1: { material: 'Melamina', marca: 'Primadera', color: 'Blanco', tipo: 'rh', largo: 2440, ancho: 1830, cantidad: 14 },
   };
+  s.taller.materiales = { 'KTR-482': { info: { archivo: 'CORTES_prueba_con_nombre_largo.xlsx', por: 'Nicolás Rincón', at: Date.now() }, items: {
+    m0: { tipo: 'pieza', nombre: 'Fresno Europeo 15 mm', color: 'Fresno Europeo', largo: 2095, ancho: 497, cantidad: 8, unidad: 'piezas', detalle: 'PUERTAS · laterales con descripción larga para ver cómo baja de línea', cantos: '2·2·2·2', servicio: 'RANURADO DE 6MM A 8MM DE PROFUNDO Y 15MM DEL BORDE', orden: 0, recibido: 6, revisado: true, nota: 'Llegaron 2 rayadas', por: 'Wilmer', at: Date.now() },
+    m1: { tipo: 'pieza', nombre: 'Blanco', color: 'Blanco', largo: 600, ancho: 400, cantidad: 9, unidad: 'piezas', orden: 1 },
+    m2: { tipo: 'herraje', nombre: 'BONUIT AIR SE NIQ 500-1500KG*MM 600MM', medida: 'HSL302-00', cantidad: 2, unidad: 'unidades', orden: 2 } } } };
   s.taller.inventario.h1 = { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento 35 mm con nombre largo', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 2 };
   s.taller.movimientos = { m1: { itemId: 'b1', tipo: 'salida', delta: -3, cantidad: 14, desc: 'Blanco RH · Primadera · 2440 × 1830 mm', nota: 'Para la cocina, con nota larga para ver cómo se acomoda el texto', proyecto: 'KTR-482', authorName: 'Wilmer', createdAt: Date.now() - 3600e3 } };
   s['taller-costos'] = { 'KTR-482': { valor: 18500000, abonos: { a1: { monto: 11100000, fecha: Date.now(), autor: 'Nicolás Rincón', nota: 'Anticipo' } },
@@ -100,6 +104,8 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await revisar(page, 'taller proyectos');
       await page.click('[data-code="KTR-482"]'); await revisar(page, 'taller detalle');
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await revisar(page, 'taller detalle abajo');
+      await page.click('[data-mfalta="m1"]'); await revisar(page, 'materiales falta'); await page.click('[data-mcancel]');
+      await page.click('#mat-vista [data-mv=inventario]'); await revisar(page, 'materiales inventario'); await page.click('#mat-vista [data-mv=recepcion]');
       await page.click('#av-plus'); await revisar(page, 'hoja quien termino'); await page.click('#s-quien [data-close]');
       await page.click('#p-edit'); await revisar(page, 'hoja editar proyecto'); await page.click('#s-proj [data-close]');
       await page.click('.tabbar [data-tab=inventario]'); await page.click('.cg-head:has-text("Nogal")'); await revisar(page, 'inventario');
