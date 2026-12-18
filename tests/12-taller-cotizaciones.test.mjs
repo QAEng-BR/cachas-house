@@ -177,7 +177,7 @@ describe('Cotizaciones · planta y frente', () => {
     await espera(page, 800);
     const e = (await datos(page, id)).espacios.find(x => x.tipo === 'closet');
     const cl = Object.values(e.paredes)[0].cl;
-    assert.equal(cl.n, 3); assert.equal(cl.dist[0], 'doble'); assert.equal(cl.puertas, true);
+    assert.equal(cl.n, 3); assert.equal(cl.dist[0], 'doble'); assert.equal(e.cerrado, true, 'ver con puertas queda para todo el espacio');
     assert.deepEqual(errores, []);
     await ctx.close();
   });
@@ -245,7 +245,7 @@ describe('Cotizaciones · planta y frente', () => {
     assert.ok(!vals.includes('platero'), 'la ventana ocupa el lugar del platero');
     assert.ok(vals.includes('esquinero'), 'esquinero al final de la pared 1');
     await page.click('[data-pared]:nth-child(2)'); await espera(page, 100);
-    assert.match(await texto(page, '#cz-svgf'), /esquina/, 'la pared 2 arranca después de la esquina');
+    assert.match(await texto(page, '#cz-svgf'), /esquinero/, 'la pared 2 arranca después de la esquina');
     assert.deepEqual(errores, []);
     await ctx.close();
   });
@@ -262,6 +262,74 @@ describe('Cotizaciones · planta y frente', () => {
     await page.click('[data-despiece]'); await espera(page, 100);
     const desp = await texto(page, '.cz-desp');
     for (const t of [/Hoja corrediza/, /Riel corredizo inferior con rodamiento/, /Entrepaño zapatero/]) assert.match(desp, t);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('mueble de TV: 3 módulos (dos con puertas y uno vacío), se sube con las flechas, TV y recubrimiento con listones', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '3200'); await page.press('#qf-l', 'Enter'); await espera(page, 100);
+    assert.deepEqual(await page.$$eval('[data-tvdist]', els => els.map(e => e.value)), ['puertas', 'vacio', 'puertas']);
+    assert.equal(await page.inputValue('[data-tvk="piso"]'), '300');
+    await page.click('[data-mt=up]'); await page.click('[data-mt=up]'); await page.click('[data-mt=down]'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-tvk="piso"]'), '350', 'flechas: arriba y abajo en la pared');
+    await page.fill('[data-tvk="pulg"]', '65'); await page.press('[data-tvk="pulg"]', 'Tab'); await espera(page, 100);
+    assert.match(await texto(page, '#cz-svgf'), /TV 65"/);
+    await page.check('[data-tvrec]'); await espera(page, 100);
+    await page.fill('[data-tvk="recAncho"]', '2000'); await page.press('[data-tvk="recAncho"]', 'Tab');
+    await page.fill('[data-tvk="lisAncho"]', '40'); await page.press('[data-tvk="lisAncho"]', 'Tab');
+    await page.fill('[data-tvk="lisSep"]', '12'); await page.press('[data-tvk="lisSep"]', 'Tab'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf .cz-lis', e => e.length), 38, '(2000 + 12) / (40 + 12) = 38 listones');
+    await page.click('[data-tvn="1"]'); await espera(page, 100);
+    assert.equal(await page.$$eval('[data-tvdist]', e => e.length), 4);
+    await page.click('[data-despiece]'); await espera(page, 100);
+    const desp = await texto(page, '.cz-desp');
+    for (const t of [/Listón de recubrimiento/, /separación 12 mm/, /Tablero de fondo del recubrimiento/, /Listón de anclaje con chaflán/, /Soporte para mueble flotante/]) assert.match(desp, t);
+    await espera(page, 800);
+    const tv = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'tv').paredes)[0].tv;
+    assert.equal(tv.piso, 350); assert.equal(tv.pulg, 65); assert.equal(tv.rec, true); assert.equal(tv.lisSep, 12); assert.equal(tv.n, 4);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('con puertas cerradas se ven del color de madera elegido; bajos (B) y alacenas (A) con colores distintos', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page, { color: 'Nogal Europeo' });
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=l]'); await espera(page);
+    await page.fill('#cz-l', '3600'); await page.press('#cz-l', 'Enter'); await page.fill('#cz-l', '2400'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    assert.equal(await page.$$eval('#cz-svgf .cz-pta.mad', e => e.length), 0, 'abierto: puertas sin madera');
+    await page.check('[data-kp]'); await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf .cz-pta.mad', e => e.length) > 0, 'cerrado: puertas con la madera');
+    assert.equal(await page.$eval('#cz-madera image', e => e.getAttribute('href')), 'img/colores.jpg');
+    assert.equal(await page.$$eval('#cz-svgf .cz-ent', e => e.length), 0, 'cerrado: no se ven los entrepaños');
+    assert.ok(await page.$$eval('.cz-clr.kb', e => e.length) > 0 && await page.$$eval('.cz-clr.ka', e => e.length) > 0);
+    assert.ok(await page.$$eval('#cz-svgf .cz-cnum.ka', e => e.length) > 0 && await page.$$eval('#cz-svgf .cz-cnum.kb', e => e.length) > 0);
+    // esquina: esquinero abajo y alacena esquinera arriba en la pared 1; la pared 2 arranca con su lado
+    const vals = await page.$$eval('.cz-cl select', els => els.map(e => e.value));
+    assert.ok(vals.includes('esquinero') && vals.includes('esquinera'));
+    await page.click('[data-pared]:nth-child(2)'); await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf .cz-pta.mad', e => e.length) > 0, 'cerrado en todas las paredes del espacio');
+    assert.match(await texto(page, '#cz-svgf'), /esquinero.*esquinera|esquinera.*esquinero/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('se borra una cotización desde la lista (con confirmación)', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page, { cliente: 'Para borrar' });
+    const id = await idActual(page); await espera(page, 800);
+    await page.click('.tabbar [data-tab=cotizar]'); await espera(page, 100);
+    await page.click(`[data-delcot="${id}"]`); await espera(page, 100);
+    assert.match(await texto(page, '.cz-delc'), /Borrar la cotización de Para borrar/);
+    await page.click('[data-delno]'); await espera(page, 100);
+    assert.match(await texto(page, '#cz-lista'), /Para borrar/, 'No: sigue ahí');
+    await page.click(`[data-delcot="${id}"]`); await page.click(`[data-delsi="${id}"]`); await espera(page, 900);
+    assert.doesNotMatch(await texto(page, '#cz-lista'), /Para borrar/);
+    assert.equal((await nube(page))[id], undefined, 'también se borra en Firebase');
     assert.deepEqual(errores, []);
     await ctx.close();
   });

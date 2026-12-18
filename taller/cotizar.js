@@ -236,17 +236,24 @@
       <input class="search" id="cz-busca" type="search" placeholder="Buscar cliente o lugar" value="${esc(ui.busca)}">
       <div id="cz-lista">${listaHtml()}</div>`;
   }
+  const confirmarBorrar = c => `<div class="cz-delc" role="alert"><span>¿Borrar la cotización de <b>${esc(c.cliente)}</b>? Se borra en todos los equipos.</span><div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" data-delno>No</button><button class="btn btn-danger btn-sm" type="button" data-delsi="${esc(c.id)}">Sí, borrar</button></div></div>`;
+  function borrarCot(id) {
+    const c = cots[id]; if (!c) return;
+    c.borrada = true; guardar(c); ui.confirm = null; ctx.toast('Cotización borrada');
+    if (location.hash !== '#cotizar') location.hash = 'cotizar'; else render();
+  }
   function listaHtml() {
     const q = ctx.norm(ui.busca);
     const arr = Object.values(cots).filter(c => !c.borrada && (!q || ctx.norm(c.cliente + ' ' + c.ubicacion).includes(q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
     if (!arr.length) return `<div class="empty">${q ? 'No hay cotizaciones con esa búsqueda.' : 'Aún no hay cotizaciones.<br>Crea la primera con <b>+ Nueva cotización</b>.'}</div>`;
     return arr.map(c => {
       const es = c.espacios || [], med = es.filter(e => e.medido).length;
-      return `<button class="cz-card" type="button" data-cot="${esc(c.id)}">
+      return `<div class="cz-cardw"><button class="cz-card" type="button" data-cot="${esc(c.id)}">
         <b>${esc(c.cliente)}</b><span class="cz-ubi">${esc(c.ubicacion || '')}</span>
         <span class="cz-esp">${esc(resumenEsp(c))}</span>
         <span class="cz-meta"><span class="cz-chip ${med === es.length && es.length ? 'ok' : ''}">${med} de ${es.length} medidos</span>${c.pend ? '<span class="cz-chip wait">en este equipo</span>' : ''}<span>${hace(c.actualizado)}</span></span>
-      </button>`;
+      </button><button class="cz-del" type="button" data-delcot="${esc(c.id)}" aria-label="Borrar la cotización de ${esc(c.cliente)}" title="Borrar">🗑</button>
+      ${ui.confirm === 'del:' + c.id ? confirmarBorrar(c) : ''}</div>`;
     }).join('');
   }
 
@@ -332,7 +339,8 @@
         <div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" id="qe-cancel">Cancelar</button><button class="btn btn-sm" type="submit">Guardar</button></div>
       </form>`
       : `<div class="cz-datos">
-        <div class="cz-dh"><div><b>${esc(c.cliente)}</b><span>${esc(c.ubicacion)}</span></div><button class="btn btn-ghost btn-sm" type="button" id="cz-editar">Editar</button></div>
+        <div class="cz-dh"><div><b>${esc(c.cliente)}</b><span>${esc(c.ubicacion)}</span></div><button class="btn btn-ghost btn-sm" type="button" id="cz-editar">Editar</button><button class="cz-del cz-del2" type="button" data-delcot="${esc(c.id)}" aria-label="Borrar cotización" title="Borrar cotización">🗑</button></div>
+        ${ui.confirm === 'del:' + c.id ? confirmarBorrar(c) : ''}
         <div class="cz-dl">${c.color ? `<span class="cz-chip cz-chipc">${muestra(c.color)}${esc(c.color)}</span>` : '<span class="cz-chip">🎨 color por definir</span>'}
           ${c.telefono ? (wa ? `<a class="cz-chip wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(c.telefono)}</a>` : `<span class="cz-chip">${esc(c.telefono)}</span>`) : ''}</div>
       </div>`;
@@ -475,10 +483,10 @@
     return `<p class="cz-hint">${sin ? `Faltan <b>${sin}</b> ${sin > 1 ? 'medidas' : 'medida'}: toca una pared para escribir su largo.` : 'Todas las paredes tienen medida ✓.'} Las flechas al final de la pared agregan otra. Para poner nevera, estufa, ventana… toca el elemento arriba y luego la pared.</p>
       ${sin ? '<button class="btn btn-sm" type="button" data-siguiente>Medir la siguiente pared</button>' : ''}`;
   }
-  function dpad(p, enFrente) {
+  function dpad(p, enFrente, attr = 'mv') {
     const V = { up: [0, -1], left: [-1, 0], right: [1, 0], down: [0, 1] };
     const ok = d => enFrente || Math.abs(V[d][0] * p.dx + V[d][1] * p.dy) >= 0.5;
-    const bt = (d, t, l) => `<button type="button" class="cz-mv-${d}" data-mv="${d}" aria-label="${l}" ${ok(d) ? '' : 'disabled'}>${t}</button>`;
+    const bt = (d, t, l) => `<button type="button" class="cz-mv-${d}" data-${attr}="${d}" aria-label="${l}" ${ok(d) ? '' : 'disabled'}>${t}</button>`;
     return `<div class="cz-dpad" title="Mover ${PASO} mm por toque (mantén para seguir)">${bt('up', '▲', enFrente ? 'Subir' : 'Mover arriba')}${bt('left', '◀', 'Mover a la izquierda')}<span>${PASO}</span>${bt('right', '▶', 'Mover a la derecha')}${bt('down', '▼', enFrente ? 'Bajar' : 'Mover abajo')}</div>`;
   }
   function panelBloque(b, p, enFrente) {
@@ -514,9 +522,18 @@
           <label>Alto del techo<span class="cz-numl"><input class="cz-num" id="qf-techo" inputmode="decimal" value="${e.techo || ALTOS.techo}"><span>mm</span></span></label>
         </div>
         <div class="cz-zonas">${TIPOS[e.tipo].zonas.map(k => `<label class="cz-sw"><input type="checkbox" data-zona="${k}" ${z[k] ? 'checked' : ''}><span>${ZONAS[k]} en esta pared</span></label>`).join('')}</div>
-        ${z.closet ? panelCloset(e, p, z) : ''}${e.tipo === 'cocina' && (z.bajos || z.altos) ? panelCocina(e, p, z) : ''}
+        ${z.closet ? panelCloset(e, p, z) : ''}${e.tipo === 'cocina' && (z.bajos || z.altos) ? panelCocina(e, p, z) : ''}${e.tipo === 'tv' && z.mueble ? panelTV(e, p, z) : ''}
         <p class="cz-hint">Toca un elemento del dibujo (ventana, puerta…) para moverlo o cambiar su altura.</p>`}</div>`;
   }
+  /* textura de la madera elegida para puertas y frentes (patrón SVG con el recorte del catálogo) */
+  function colorEsp(e) { const { c } = rutaQ(); return (e && e.color) || (c && c.color) || ''; }
+  function maderaDefs(color) {
+    const i = MUESTRAS.indexOf(color); if (i < 0) return '';
+    const T = 700;
+    return `<defs><pattern id="cz-madera" width="${T}" height="${T}" patternUnits="userSpaceOnUse"><image href="img/colores.jpg" x="${-(i % 6) * T}" y="${-Math.floor(i / 6) * T}" width="${6 * T}" height="${6 * T}" preserveAspectRatio="none"/></pattern></defs>`;
+  }
+  let MAD = '', CER = false;   // MAD: ' mad' si hay textura de madera · CER: el espacio se ve cerrado (con puertas)
+
   /* cocina: módulos de la biblioteca (bajos, alacenas, torres) por pared */
   function esquinasDe(e, p) {
     for (const t of e.tramos) {
@@ -537,34 +554,38 @@
   const NOMBRE_FIJO = { lavaplatos: 'lavaplatos', estufa: 'estufa', horno: 'horno', nevera: 'nevera', esquina: 'esquina' };
   function grupoMod(m, zona, y0, h, mod, Y, u, conPuertas, num) {
     const Gr = RB.grosor, x0 = m.x, xi = x0 + Gr, wi = m.w - 2 * Gr, on = ui.mod === m.key;
-    let s = `<g class="cz-modg ${on ? 'sel' : ''}" data-mod="${m.key}">`;
+    let s = `<g class="cz-modg ${zona === 'alto' ? 'ka' : 'kb'} ${on ? 'sel' : ''}" data-mod="${m.key}">`;
     const cajaY0 = y0 + (m.tipo === 'campana' ? h - Math.min(350, h) : 0), cajaH = m.tipo === 'campana' ? Math.min(350, h) : h;
-    if (m.tipo !== 'ninguna') s += `<rect class="cz-mod" x="${x0}" y="${Y(cajaY0 + cajaH)}" width="${m.w}" height="${cajaH}"/>`;
+    if (m.tipo !== 'ninguna') s += `<rect class="cz-mod${conPuertas ? MAD : ''}" x="${x0}" y="${Y(cajaY0 + cajaH)}" width="${m.w}" height="${cajaH}"/>`;
+    const tienePuerta = mod.it.some(x => x.k === 'puerta');
     for (const it of mod.it) {
       const yb = y0 + it.y;
+      if (conPuertas && tienePuerta && /^(ent|cubiertero|escurridor|canasta|basura|magic)$/.test(it.k)) continue;   // cerrado: no se ve el interior
+      if (conPuertas && it.k === 'cubiertero') continue;
       if (it.k === 'ent') s += `<rect class="cz-ent ${wi > RB.reengrueseDesde ? 'rg' : ''}" x="${xi}" y="${Y(yb + Gr)}" width="${wi}" height="${Gr}"/>`;
-      if (it.k === 'cajon') s += `<rect class="cz-caj" x="${x0 + 1.5}" y="${Y(yb + it.h - 1.5)}" width="${m.w - 3}" height="${it.h - 3}"/><line class="cz-gola" x1="${x0 + 20}" y1="${Y(yb + it.h - 22)}" x2="${x0 + m.w - 20}" y2="${Y(yb + it.h - 22)}" stroke-width="${u * 0.3}"/>`;
+      if (it.k === 'cajon') s += `<rect class="cz-caj${CER ? MAD : ''}" x="${x0 + 1.5}" y="${Y(yb + it.h - 1.5)}" width="${m.w - 3}" height="${it.h - 3}"/><line class="cz-gola" x1="${x0 + 20}" y1="${Y(yb + it.h - 22)}" x2="${x0 + m.w - 20}" y2="${Y(yb + it.h - 22)}" stroke-width="${u * 0.3}"/>`;
       if (it.k === 'cubiertero') s += `<rect class="cz-cub" x="${xi + 20}" y="${Y(yb + it.h)}" width="${wi - 40}" height="${it.h}"/>`;
       if (it.k === 'puerta' || it.k === 'vidrio') {
         const px = x0 + (it.x || 0), pw = it.w || m.w;
-        s += `<rect class="${it.k === 'vidrio' ? 'cz-vid' : conPuertas ? 'cz-pta' : 'cz-ptal'}" x="${px + RB.luz / 2}" y="${Y(yb + it.h - RB.luz / 2)}" width="${pw - RB.luz}" height="${it.h - RB.luz}"/>`;
+        s += `<rect class="${it.k === 'vidrio' ? 'cz-vid' : conPuertas ? 'cz-pta' + MAD : 'cz-ptal'}" x="${px + RB.luz / 2}" y="${Y(yb + it.h - RB.luz / 2)}" width="${pw - RB.luz}" height="${it.h - RB.luz}"/>`;
       }
       if (it.k === 'horno' || it.k === 'micro') s += `<rect class="cz-horno" x="${xi + 10}" y="${Y(yb + it.h)}" width="${wi - 20}" height="${it.h}"/><rect class="cz-hvid" x="${xi + wi * 0.18}" y="${Y(yb + it.h * 0.78)}" width="${wi * 0.64}" height="${it.h * 0.5}"/>`;
       if (it.k === 'canasta') for (let k = 1; k <= 3; k++) s += `<rect class="cz-rej" x="${xi + 25}" y="${Y(yb + it.h * k / 3.4 + 60)}" width="${wi - 50}" height="${it.h / 6}"/>`;
       if (it.k === 'basura') s += `<rect class="cz-rej" x="${xi + 20}" y="${Y(yb + it.h * 0.75)}" width="${wi / 2 - 30}" height="${it.h * 0.6}"/><rect class="cz-rej" x="${xi + wi / 2 + 10}" y="${Y(yb + it.h * 0.75)}" width="${wi / 2 - 30}" height="${it.h * 0.6}"/>`;
       if (it.k === 'magic') s += `<path class="cz-rej" d="M${x0 + it.x + 30},${Y(yb + it.h * 0.3)} q${(it.w - 60) / 2},${-it.h * 0.25} ${it.w - 60},0 M${x0 + it.x + 30},${Y(yb + it.h * 0.7)} q${(it.w - 60) / 2},${-it.h * 0.25} ${it.w - 60},0"/>`;
       if (it.k === 'escurridor') { s += `<line class="cz-esc" x1="${xi + 20}" y1="${Y(yb)}" x2="${xi + wi - 20}" y2="${Y(yb)}" stroke-width="${u * 0.35}"/>`; for (let x = xi + 50; x < xi + wi - 30; x += 45) s += `<line class="cz-esc" x1="${x}" y1="${Y(yb)}" x2="${x}" y2="${Y(yb + 170)}" stroke-width="${u * 0.2}"/>`; }
+      if (it.k === 'oculto') s += `<rect class="cz-ocul" x="${x0 + it.x}" y="${Y(yb + it.h)}" width="${it.w}" height="${it.h}"/><text class="cz-ztit" x="${x0 + it.x + it.w / 2}" y="${Y(yb + it.h / 2)}" font-size="${u * 1.5}" style="text-anchor:middle">${it.txt}</text>`;
       if (it.k === 'campana') s += `<path class="cz-camp" d="M${x0 + m.w * 0.1},${Y(yb + it.h * 0.05)} L${x0 + m.w * 0.9},${Y(yb + it.h * 0.05)} L${x0 + m.w * 0.62},${Y(yb + it.h * 0.45)} L${x0 + m.w * 0.62},${Y(yb + it.h)} L${x0 + m.w * 0.38},${Y(yb + it.h)} L${x0 + m.w * 0.38},${Y(yb + it.h * 0.45)} Z"/>`;
     }
-    s += `<text class="cz-cnum" x="${x0 + m.w / 2}" y="${Y(y0 + h) + u * 1.8}" font-size="${u * 1.6}">${num}</text></g>`;
+    s += `<text class="cz-cnum ${zona === 'alto' ? 'ka' : 'kb'}" x="${x0 + m.w / 2}" y="${Y(y0 + h) + u * 1.8}" font-size="${u * 1.6}">${num}</text></g>`;
     return s;
   }
   function svgCocina(e, p, z, Y, u, H) {
     const lay = cocinaDe(e, p, z), cfg = z.mod || {}, esq = esquinasDe(e, p);
     let s = '', bi = 0, ai = 0;
     if (esq.ini) {   // los muebles de la otra pared, vistos de lado
-      if (z.bajos) s += `<rect class="cz-rell" x="0" y="${Y(lay.top0)}" width="${RB.bajo.fondo}" height="${RB.bajo.alto}"/><text class="cz-ztit" x="${RB.bajo.fondo / 2}" y="${Y(lay.Z + RB.bajo.alto / 2)}" font-size="${u * 1.6}" style="text-anchor:middle">esquina</text>`;
-      if (z.altos && lay.alac1 > lay.alac0) s += `<rect class="cz-rell" x="0" y="${Y(lay.alac1)}" width="${RB.alacena.fondo}" height="${lay.alac1 - lay.alac0}"/>`;
+      if (z.bajos) s += `<rect class="cz-zoc" x="0" y="${Y(lay.Z)}" width="${RB.bajo.fondo}" height="${lay.Z}"/><rect class="cz-lado${CER ? MAD : ''}" x="0" y="${Y(lay.top0)}" width="${RB.bajo.fondo}" height="${RB.bajo.alto}"/><rect class="cz-meson" x="0" y="${Y(lay.meson)}" width="${RB.bajo.fondo + 20}" height="${lay.meson - lay.top0}"/><text class="cz-ztit" x="${RB.bajo.fondo / 2}" y="${Y(lay.Z + RB.bajo.alto / 2)}" font-size="${u * 1.5}" style="text-anchor:middle">esquinero</text>`;
+      if (z.altos && lay.alac1 > lay.alac0) s += `<rect class="cz-lado${CER ? MAD : ''}" x="0" y="${Y(lay.alac1)}" width="${RB.alacena.fondo}" height="${lay.alac1 - lay.alac0}"/><text class="cz-ztit" x="${RB.alacena.fondo / 2}" y="${Y((lay.alac0 + lay.alac1) / 2)}" font-size="${u * 1.4}" style="text-anchor:middle">esquinera</text>`;
     }
     for (const m of lay.bajos) {
       if (m.tipo === '_nevera') {
@@ -574,13 +595,13 @@
       bi++;
       const torre = /^torre/.test(m.tipo), h = torre ? H - lay.Z : RB.bajo.alto;
       s += `<rect class="cz-zoc" x="${m.x}" y="${Y(lay.Z)}" width="${m.w}" height="${lay.Z}"/>`;
-      s += grupoMod(m, 'bajo', lay.Z, h, CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, h), Y, u, cfg.puertas, 'B' + bi);
+      s += grupoMod(m, 'bajo', lay.Z, h, CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, h), Y, u, CER, 'B' + bi);
       if (!torre) s += `<rect class="cz-meson" x="${m.x}" y="${Y(lay.meson)}" width="${m.w}" height="${lay.meson - lay.top0}"/>`;
     }
     for (const m of lay.altos) {
       ai++;
       const y0 = m.y0 || lay.alac0, h = m.h || lay.alac1 - lay.alac0;
-      s += grupoMod(m, 'alto', y0, h, CHBiblio.moduloCocina(m.tipo, 'alto', m.w, h), Y, u, cfg.puertas, 'A' + ai);
+      s += grupoMod(m, 'alto', y0, h, CHBiblio.moduloCocina(m.tipo, 'alto', m.w, h), Y, u, CER, 'A' + ai);
     }
     for (const r of lay.rellenos) {
       const y0 = r.zona === 'alto' ? lay.alac0 : lay.Z, h = r.zona === 'alto' ? lay.alac1 - lay.alac0 : RB.bajo.alto;
@@ -594,17 +615,17 @@
     const bajos = lay.bajos.filter(m => m.tipo !== '_nevera');
     if (!bajos.length && !lay.altos.length) return '<p class="cz-hint">No queda espacio para módulos en esta pared.</p>';
     const opt = (dic, sel) => Object.entries(dic).map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${n}</option>`).join('');
-    const fila = (m, num, dic, attr) => `<label class="cz-clr ${ui.mod === m.key ? 'on' : ''}"><span>${num} · ${fmt(m.w)} mm${m.fijo ? ' · ' + NOMBRE_FIJO[m.fijo] : ''}</span><select data-${attr}="${m.key}" aria-label="Módulo ${num}">${opt(dic, m.tipo)}</select></label>`;
+    const fila = (m, num, dic, attr) => `<label class="cz-clr ${attr} ${ui.mod === m.key ? 'on' : ''}"><span><i class="cz-tag">${num}</i> ${fmt(m.w)} mm${m.fijo ? ' · ' + NOMBRE_FIJO[m.fijo] : ''}</span><select data-${attr}="${m.key}" aria-label="Módulo ${num}">${opt(dic, m.tipo)}</select></label>`;
     const cuenta = {}; bajos.forEach(m => { if (m.tramo != null) cuenta[m.tramo] = (cuenta[m.tramo] || 0) + 1; });
     const mods = bajos.map(m => CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, /^torre/.test(m.tipo) ? (e.techo || ALTOS.techo) - lay.Z : RB.bajo.alto))
       .concat(lay.altos.map(m => CHBiblio.moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0)));
     const n = k => mods.reduce((a, m) => a + m.it.filter(x => x.k === k).length, 0);
     let html = `<div class="cz-cl">`;
-    if (bajos.length) html += `<div class="cz-clh"><b>Muebles bajos</b></div>
+    if (bajos.length) html += `<div class="cz-clh"><b class="cz-zt kb">B · Muebles bajos</b></div>
       ${lay.libres.map(([a, b], ti) => `<div class="cz-clh cz-tramo"><span>Espacio libre ${ti + 1} · ${fmt(b - a)} mm</span><div class="wz-cnt"><button type="button" data-kn="${ti}" data-kd="-1" aria-label="Menos módulos">−</button><b>${cuenta[ti] || 0}</b><button type="button" data-kn="${ti}" data-kd="1" aria-label="Más módulos">+</button></div></div>`).join('')}
       ${bajos.map((m, i) => fila(m, 'B' + (i + 1), CHBiblio.BAJOS, 'kb')).join('')}`;
-    if (lay.altos.length) html += `<div class="cz-clh"><b>Alacenas</b></div>${lay.altos.map((m, i) => fila(m, 'A' + (i + 1), CHBiblio.ALTAS, 'ka')).join('')}`;
-    html += `<label class="cz-sw"><input type="checkbox" data-kp ${cfg.puertas ? 'checked' : ''}><span>Ver con puertas</span></label>
+    if (lay.altos.length) html += `<div class="cz-clh"><b class="cz-zt ka">A · Alacenas (arriba)</b></div>${lay.altos.map((m, i) => fila(m, 'A' + (i + 1), CHBiblio.ALTAS, 'ka')).join('')}`;
+    html += `<label class="cz-sw"><input type="checkbox" data-kp ${e.cerrado ? 'checked' : ''}><span>Ver con puertas</span></label>
       <p class="cz-hint cz-clres">${bajos.length} bajos · ${lay.altos.length} alacenas · ${n('cajon')} cajones · ${n('puerta') + n('vidrio')} puertas · ${n('ent')} entrepaños${n('escurridor') ? ' · platero' : ''} · mesón a ${fmt(lay.meson)} mm</p>
       <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>`;
     if (ui.despiece) html += tablaDespiece(CHBiblio.despieceCocina(lay, e.techo || ALTOS.techo));
@@ -614,6 +635,73 @@
     return `<div class="cz-desp"><table><thead><tr><th>Pieza</th><th>Cant.</th><th>Largo × ancho</th><th>Gr.</th><th>Cantos</th></tr></thead><tbody>${
       d.piezas.map(x => `<tr><td>${esc(x.nombre)}${x.detalle ? `<small>${esc(x.detalle)}</small>` : ''}</td><td>${x.cant}</td><td>${fmt(x.largo)} × ${fmt(x.ancho)}</td><td>${x.grosor}</td><td>${esc(x.cantos)}</td></tr>`).join('')}</tbody></table>
       <p class="cz-hint"><b>Herrajes:</b> ${d.herrajes.map(h => `${h.cant} ${esc(h.nombre)}`).join(' · ')}</p></div>`;
+  }
+
+  /* mueble de TV: módulos (dos con puertas y uno vacío), altura en la pared, TV y recubrimiento con listones */
+  const tvDe = (e, p, z) => CHBiblio.distribuirTV(p.s.l, e.techo || ALTOS.techo, z.tv || {});
+  function svgTV(e, p, z, Y, u, H) {
+    const lay = tvDe(e, p, z), cfg = z.tv || {}, Gr = RB.grosor;
+    let s = '';
+    if (lay.rec) {
+      const r = lay.rec;
+      if (r.fondo) s += `<rect class="cz-recf" x="${r.x}" y="${Y(r.y + r.h)}" width="${r.w}" height="${r.h}"/>`;
+      for (let k = 0; k < r.n; k++) s += `<rect class="cz-lis${MAD}" x="${r.x0 + k * (r.la + r.sep)}" y="${Y(r.y + r.h)}" width="${r.la}" height="${r.h}"/>`;
+    }
+    s += `<rect class="cz-tvp" x="${lay.tv.x}" y="${Y(lay.tv.y + lay.tv.h)}" width="${lay.tv.w}" height="${lay.tv.h}" rx="12"/><text class="cz-tvt" x="${lay.tv.x + lay.tv.w / 2}" y="${Y(lay.tv.y + lay.tv.h / 2)}" font-size="${u * 2.2}">TV ${cfg.pulg || 55}"</text>`;
+    if (!lay.flotante) s += `<rect class="cz-zoc" x="${lay.x}" y="${Y(RB.bajo.zocalo)}" width="${lay.ancho}" height="${RB.bajo.zocalo}"/>`;
+    const y0 = lay.flotante ? lay.piso : RB.bajo.zocalo;
+    for (const m of lay.mods) {
+      const mod = CHBiblio.moduloTV(m.tipo, m.w, lay.alto, lay.fondo), on = ui.cuerpo === m.i, xi = m.x + Gr, wi = m.w - 2 * Gr;
+      s += `<g class="cz-modg kb ${on ? 'sel' : ''}" data-tvm="${m.i}"><rect class="cz-mod${CER ? MAD : ''}" x="${m.x}" y="${Y(y0 + lay.alto)}" width="${m.w}" height="${lay.alto}"/>`;
+      for (const it of mod.it) {
+        const yb = y0 + it.y;
+        if (CER && it.k === 'ent' && mod.it.some(x => x.k === 'puerta')) continue;
+        if (it.k === 'ent') s += `<rect class="cz-ent" x="${xi}" y="${Y(yb + Gr)}" width="${wi}" height="${Gr}"/>`;
+        if (it.k === 'cajon') s += `<rect class="cz-caj${CER ? MAD : ''}" x="${m.x + 1.5}" y="${Y(yb + it.h - 1.5)}" width="${m.w - 3}" height="${it.h - 3}"/><line class="cz-gola" x1="${m.x + 20}" y1="${Y(yb + it.h - 22)}" x2="${m.x + m.w - 20}" y2="${Y(yb + it.h - 22)}" stroke-width="${u * 0.3}"/>`;
+        if (it.k === 'puerta') s += `<rect class="${CER ? 'cz-pta' + MAD : 'cz-ptal'}" x="${m.x + (it.x || 0) + RB.luz / 2}" y="${Y(yb + it.h - RB.luz / 2)}" width="${(it.w || m.w) - RB.luz}" height="${it.h - RB.luz}"/>`;
+        if (it.k === 'pasacables') s += `<circle class="cz-pas" cx="${m.x + m.w / 2}" cy="${Y(y0 + lay.alto - 60)}" r="30"/>`;
+      }
+      s += `<text class="cz-cnum kb" x="${m.x + m.w / 2}" y="${Y(y0) + u * 2}" font-size="${u * 1.6}">M${m.i + 1}</text></g>`;
+    }
+    if (lay.flotante) s += `<line class="cz-cota" x1="${lay.x - u * 2}" y1="${Y(0)}" x2="${lay.x - u * 2}" y2="${Y(lay.piso)}" stroke-width="${u * 0.25}"/><text class="cz-ztit" x="${lay.x - u * 2.6}" y="${Y(lay.piso / 2)}" font-size="${u * 1.6}" style="text-anchor:end">${fmt(lay.piso)}</text>`;
+    return s;
+  }
+  function panelTV(e, p, z) {
+    const lay = tvDe(e, p, z), cfg = z.tv || {};
+    const campo = (k, t, v, unidad = 'mm') => `<label>${t}<span class="cz-numl"><input class="cz-num" data-tvk="${k}" inputmode="numeric" value="${v}"><span>${unidad}</span></span></label>`;
+    const opts = sel => Object.entries(CHBiblio.TVTIPOS).map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${n}</option>`).join('');
+    const mod = lay.mods.map(m => CHBiblio.moduloTV(m.tipo, m.w, lay.alto, lay.fondo));
+    const n = k => mod.reduce((a, m) => a + m.it.filter(x => x.k === k).length, 0);
+    let html = `<div class="cz-tv">
+      <div class="cz-blh"><span class="cz-ptit">Mueble de TV <small>${lay.flotante ? 'flotante' : 'sobre zócalo'}</small></span>${dpad(p, true, 'mt')}</div>
+      <div class="cz-grid2">${campo('ancho', 'Ancho del mueble', lay.ancho)}${campo('piso', 'Altura desde el piso (0 = sobre zócalo)', lay.piso)}${campo('x', 'Desde la izquierda', Math.round(lay.x))}${campo('alto', 'Alto', lay.alto)}${campo('fondo', 'Fondo', lay.fondo)}${campo('pulg', 'Tamaño del TV', cfg.pulg || 55, 'pulgadas')}</div>
+      <label class="cz-sw"><input type="checkbox" data-tvrec ${cfg.rec ? 'checked' : ''}><span>Recubrimiento de pared con listones</span></label>
+      ${cfg.rec ? `<div class="cz-grid2">${campo('recAncho', 'Ancho a cubrir', lay.rec.w)}${campo('recAlto', 'Alto a cubrir', lay.rec.h)}${campo('recDesde', 'Desde el piso', lay.rec.y)}${campo('lisAncho', 'Ancho del listón', lay.rec.la)}${campo('lisSep', 'Separación entre listones', lay.rec.sep)}</div>
+        <label class="cz-sw"><input type="checkbox" data-tvfondo ${lay.rec.fondo ? 'checked' : ''}><span>Con tablero de fondo detrás de los listones</span></label>` : ''}
+    </div>
+    <div class="cz-cl"><div class="cz-clh"><b class="cz-zt kb">Módulos del mueble</b><div class="wz-cnt"><button type="button" data-tvn="-1" aria-label="Menos módulos">−</button><b>${lay.mods.length}</b><button type="button" data-tvn="1" aria-label="Más módulos">+</button></div></div>
+      ${lay.mods.map(m => `<label class="cz-clr kb ${ui.cuerpo === m.i ? 'on' : ''}"><span><i class="cz-tag">M${m.i + 1}</i> ${fmt(m.w)} mm</span><select data-tvdist="${m.i}" aria-label="Módulo ${m.i + 1}">${opts(m.tipo)}</select></label>`).join('')}
+      <label class="cz-sw"><input type="checkbox" data-tvp ${e.cerrado ? 'checked' : ''}><span>Ver con puertas</span></label>
+      <p class="cz-hint cz-clres">${lay.mods.length} módulos de ${fmt(lay.alto)} × ${fmt(lay.fondo)} · ${n('puerta')} puertas · ${n('cajon')} cajones · TV de ${fmt(lay.tv.w)} × ${fmt(lay.tv.h)} mm${lay.rec ? ` · ${lay.rec.n} listones de ${lay.rec.la} mm cada ${lay.rec.sep} mm` : ''}</p>
+      <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>
+      ${ui.despiece ? tablaDespiece(CHBiblio.despieceTV(lay)) : ''}</div>`;
+    return html;
+  }
+  function cambiarTV(fn) {
+    const r = actual(); if (!r) return;
+    const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
+    const lay0 = tvDe(r.e, p, zonasDe(r.e, p.s));
+    cambiar(e => { const zz = { ...zonasDe(e, p.s) }, tv = { ...(zz.tv || {}) }; fn(tv, lay0, p); zz.tv = tv; e.paredes[pid] = zz; });
+  }
+  function moverTV(dir) {
+    cambiarTV((tv, lay) => {
+      if (dir === 'up' || dir === 'down') tv.piso = Math.max(0, lay.piso + (dir === 'up' ? PASO : -PASO));
+      else tv.x = Math.max(0, lay.x + (dir === 'right' ? PASO : -PASO));
+    });
+    const r = actual(), p = paredes(r.e).find(x => x.s.id === ui.pared[r.e.id]), lay = tvDe(r.e, p, zonasDe(r.e, p.s));
+    root().querySelectorAll('[data-tvk="piso"]').forEach(i => { i.value = lay.piso; });
+    root().querySelectorAll('[data-tvk="x"]').forEach(i => { i.value = Math.round(lay.x); });
+    redibujar();
   }
 
   /* closet: cuerpos (módulos de la biblioteca) con su distribución interior */
@@ -644,7 +732,7 @@
     let html = `<div class="cz-cl"><div class="cz-clh"><b>Cuerpos del closet</b>${un ? `<div class="wz-cnt"><button type="button" data-cln="-1" aria-label="Menos cuerpos">−</button><b>${cs.length}</b><button type="button" data-cln="1" aria-label="Más cuerpos">+</button></div>` : ''}</div>
       ${cs.map(c => `<label class="cz-clr ${ui.cuerpo === c.i ? 'on' : ''}"><span>C${c.i + 1} · ${fmt(c.w)} mm${corr ? '' : ` · ${c.nd} ${c.nd > 1 ? 'puertas' : 'puerta'}`}</span><select data-cdist="${c.i}" aria-label="Distribución del cuerpo ${c.i + 1}">${opts(c.dist)}</select></label>`).join('')}
       <label class="cz-clr"><span>Puertas</span><select data-clt aria-label="Tipo de puertas"><option value="batientes">Batientes (con bisagra)</option><option value="corredizas" ${corr ? 'selected' : ''}>Corredizas (riel abajo)</option></select></label>
-      <label class="cz-sw"><input type="checkbox" data-clp ${cl.puertas ? 'checked' : ''}><span>Ver con puertas</span></label>
+      <label class="cz-sw"><input type="checkbox" data-clp ${e.cerrado ? 'checked' : ''}><span>Ver con puertas</span></label>
       <p class="cz-hint cz-clres">${cs.length} ${cs.length > 1 ? 'cuerpos' : 'cuerpo'} de ${fmt(lay.alto)} mm${lay.maletero ? ` + ${cs.length} ${cs.length > 1 ? 'maleteros' : 'maletero'} de ${fmt(lay.maletero)} mm` : ''} · ${puertas} puertas${corr ? ` (${hojas} hojas corredizas)` : ''} · ${cuenta('cajon')} cajones · ${cuenta('entrepano')} entrepaños · ${cuenta('tubo')} tubos · fondo ${fmt(lay.fondo)} mm</p>
       <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>`;
     if (ui.despiece) html += tablaDespiece(despieceDe(lay, corr));
@@ -657,31 +745,32 @@
       const x0 = c.x, x1 = c.x + c.w, on = ui.cuerpo === c.i;
       s += `<g class="cz-cuerpo ${on ? 'sel' : ''}" data-cuerpo="${c.i}">`;
       s += `<rect class="cz-zoc" x="${x0}" y="${Y(lay.Z)}" width="${c.w}" height="${lay.Z}"/>`;
-      s += `<rect class="cz-mod" x="${x0}" y="${Y(lay.top)}" width="${c.w}" height="${lay.alto}"/>`;
+      s += `<rect class="cz-mod${CER ? MAD : ''}" x="${x0}" y="${Y(lay.top)}" width="${c.w}" height="${lay.alto}"/>`;
       const base = lay.Z + Gr, xi = x0 + Gr, wi = c.w - 2 * Gr;
-      for (const d of CHBiblio.interior(c.dist, lay.alto - 2 * Gr)) {
+      for (const d of CER ? [] : CHBiblio.interior(c.dist, lay.alto - 2 * Gr)) {   // cerrado: no se ve el interior
         if (d.k === 'entrepano') s += `<rect class="cz-ent ${wi > RB.reengrueseDesde ? 'rg' : ''}" x="${xi}" y="${Y(base + d.y + Gr)}" width="${wi}" height="${Gr * (wi > RB.reengrueseDesde ? 2 : 1)}"/>`;
         if (d.k === 'tubo') s += `<line class="cz-tubo" x1="${xi + 30}" y1="${Y(base + d.y)}" x2="${xi + wi - 30}" y2="${Y(base + d.y)}" stroke-width="${u * 0.6}"/><path class="cz-gancho" d="M${xi + wi / 2},${Y(base + d.y)} l0,${u * 2.2}" stroke-width="${u * 0.25}"/>`;
-        if (d.k === 'cajon') s += `<rect class="cz-caj" x="${xi + 1.5}" y="${Y(base + d.y + d.h - 1.5)}" width="${wi - 3}" height="${d.h - 3}"/><line class="cz-tir" x1="${xi + wi / 2 - wi * 0.12}" y1="${Y(base + d.y + d.h - 40)}" x2="${xi + wi / 2 + wi * 0.12}" y2="${Y(base + d.y + d.h - 40)}" stroke-width="${u * 0.35}"/>`;
+        if (d.k === 'cajon') s += `<rect class="cz-caj${CER ? MAD : ''}" x="${xi + 1.5}" y="${Y(base + d.y + d.h - 1.5)}" width="${wi - 3}" height="${d.h - 3}"/><line class="cz-tir" x1="${xi + wi / 2 - wi * 0.12}" y1="${Y(base + d.y + d.h - 40)}" x2="${xi + wi / 2 + wi * 0.12}" y2="${Y(base + d.y + d.h - 40)}" stroke-width="${u * 0.35}"/>`;
         if (d.k === 'zapato') s += `<line class="cz-zap" x1="${xi}" y1="${Y(base + d.y)}" x2="${xi + wi}" y2="${Y(base + d.y + 70)}" stroke-width="${Gr}"/>`;
         if (d.k === 'pantalon') for (let x = xi + 40; x < xi + wi - 30; x += 60) s += `<line class="cz-tubo" x1="${x}" y1="${Y(base + d.y + d.h - 40)}" x2="${x}" y2="${Y(base + d.y + 100)}" stroke-width="${u * 0.3}"/>`;
       }
-      if (lay.maletero) s += `<rect class="cz-mod male" x="${x0}" y="${Y(lay.top + lay.maletero)}" width="${c.w}" height="${lay.maletero}"/>`;
-      const hojas = (yb, h) => { let t = ''; for (let k = 0; k < c.nd; k++) { const pw = c.w / c.nd; t += `<rect class="${cl.puertas ? 'cz-pta' : 'cz-ptal'}" x="${x0 + k * pw + RB.luz / 2}" y="${Y(yb + h - RB.luz / 2)}" width="${pw - RB.luz}" height="${h - RB.luz}"/>`; } return t; };
+      if (lay.maletero) s += `<rect class="cz-mod male${CER ? MAD : ''}" x="${x0}" y="${Y(lay.top + lay.maletero)}" width="${c.w}" height="${lay.maletero}"/>`;
+      const hojas = (yb, h) => { let t = ''; for (let k = 0; k < c.nd; k++) { const pw = c.w / c.nd; t += `<rect class="${CER ? 'cz-pta' + MAD : 'cz-ptal'}" x="${x0 + k * pw + RB.luz / 2}" y="${Y(yb + h - RB.luz / 2)}" width="${pw - RB.luz}" height="${h - RB.luz}"/>`; } return t; };
       if (cl.tipoP !== 'corredizas') s += hojas(lay.Z, lay.alto);
       if (lay.maletero) s += hojas(lay.top, lay.maletero);
       s += `<text class="cz-cnum" x="${(x0 + x1) / 2}" y="${Y(lay.Z / 2)}" font-size="${u * 1.7}">C${c.i + 1} · ${fmt(c.w)}</text></g>`;
     }
     if (cl.tipoP === 'corredizas' && lay.cuerpos.length) {
       const a = lay.cuerpos[0].x, W = lay.cuerpos[lay.cuerpos.length - 1].x + lay.cuerpos[lay.cuerpos.length - 1].w - a, c = CHBiblio.corredizas(W, lay.alto);
-      for (let k = 0; k < c.n; k++) s += `<rect class="${cl.puertas ? 'cz-pta' : 'cz-ptal'} ${k % 2 ? 'atras' : ''}" x="${a + k * (c.hw - 30)}" y="${Y(lay.top - RB.luz / 2)}" width="${c.hw}" height="${lay.alto - RB.luz}"/>`;
+      for (let k = 0; k < c.n; k++) s += `<rect class="${CER ? 'cz-pta' + MAD : 'cz-ptal'} ${k % 2 ? 'atras' : ''}" x="${a + k * (c.hw - 30)}" y="${Y(lay.top - RB.luz / 2)}" width="${c.hw}" height="${lay.alto - RB.luz}"/>`;
     }
     return s;
   }
   function svgFrente(e, p, z) {
     const L = p.s.l, H = e.techo || ALTOS.techo, pad = Math.max(L, H) * 0.12, u = Math.max(L + 2 * pad, H + 2 * pad) / 100;
     const Y = h => H - h;   // y del dibujo desde la altura sobre el piso
-    let s = `<svg id="cz-svgf" class="cz-svg cz-fr" viewBox="${-pad} ${-pad} ${L + 2 * pad} ${H + 2 * pad}" style="aspect-ratio:${Math.round(L + 2 * pad)} / ${Math.round(H + 2 * pad)}" role="img" aria-label="Frente de la pared">
+    const defs = maderaDefs(colorEsp(e)); MAD = defs ? ' mad' : ''; CER = !!e.cerrado;
+    let s = `<svg id="cz-svgf" class="cz-svg cz-fr" viewBox="${-pad} ${-pad} ${L + 2 * pad} ${H + 2 * pad}" style="aspect-ratio:${Math.round(L + 2 * pad)} / ${Math.round(H + 2 * pad)}" role="img" aria-label="Frente de la pared">${defs}
       <rect class="cz-muro" x="0" y="0" width="${L}" height="${H}"/>`;
     const blqs = e.bloques.filter(b => b.p === p.s.id).sort((a, b) => (/^(estufa|lavaplatos|horno)$/.test(a.t) ? 1 : 0) - (/^(estufa|lavaplatos|horno)$/.test(b.t) ? 1 : 0));   // la línea del mesón va encima
     const zona = (y0, y1, cls, txt, bloquea) => {
@@ -702,7 +791,8 @@
       if (z.altos && alac1 > alac0) zona(alac0, alac1, 'alto', 'Alacenas', b => BLQ[b.t].campana || b.t === 'nevera' || solapa(b, alac0, alac1));
     }
     if (z.closet) s += svgCloset(e, p, z, Y, u);
-    if (z.mueble) zona(0, A.mueble, 'bajo', 'Mueble', b => solapa(b, 0, A.mueble));
+    if (z.mueble && e.tipo === 'tv') s += svgTV(e, p, z, Y, u, H);
+    else if (z.mueble) zona(0, A.mueble, 'bajo', 'Mueble', b => solapa(b, 0, A.mueble));
     for (const b of blqs) {
       const B = BLQ[b.t], top = B.punto ? b.piso + b.alto : b.alto ? b.piso + b.alto : H, x0 = clamp(b.d, 0, L), x1 = clamp(b.d + b.w, 0, L);
       const on = ui.sel && ui.sel.k === 'blq' && ui.sel.id === b.id;
@@ -834,12 +924,12 @@
   function montarSvg() {
     const fr = $('cz-svgf');
     if (fr) fr.addEventListener('click', ev => {
-      const b = ev.target.closest('[data-blq]'), c = ev.target.closest('[data-cuerpo]'), m = ev.target.closest('[data-mod]');
+      const b = ev.target.closest('[data-blq]'), c = ev.target.closest('[data-cuerpo],[data-tvm]'), m = ev.target.closest('[data-mod]');
       ui.sel = b ? { k: 'blq', id: b.dataset.blq } : null;
-      ui.cuerpo = !b && c ? +c.dataset.cuerpo : null;
+      ui.cuerpo = !b && c ? +(c.dataset.cuerpo || c.dataset.tvm) : null;
       ui.mod = !b && m ? m.dataset.mod : null;
       render();
-      if (ui.cuerpo != null) { const s = root().querySelector(`[data-cdist="${ui.cuerpo}"]`); if (s) s.focus(); }
+      if (ui.cuerpo != null) { const s = root().querySelector(`[data-cdist="${ui.cuerpo}"],[data-tvdist="${ui.cuerpo}"]`); if (s) s.focus(); }
       if (ui.mod) { const s = root().querySelector(`[data-kb="${ui.mod}"],[data-ka="${ui.mod}"]`); if (s) { s.focus(); s.scrollIntoView({ block: 'nearest' }); } }
     });
     const svg = $('cz-svg'); if (!svg) return;
@@ -895,9 +985,10 @@
     if (cb) cb.addEventListener('input', () => { ui.wz.cbusca = cb.value; const pos = cb.selectionStart; render(); const n = $('wz-cbusca'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } });
     if (!el.dataset.on) {
       el.addEventListener('pointerdown', ev => {
-        const b = ev.target.closest('[data-mv]'); if (!b || b.disabled) return;
-        ev.preventDefault(); pararMover(); mover(b.dataset.mv);
-        const dir = b.dataset.mv; tMover = setTimeout(() => { tMover = setInterval(() => mover(dir), 110); }, 420);
+        const b = ev.target.closest('[data-mv],[data-mt]'); if (!b || b.disabled) return;
+        const fn = b.dataset.mt ? moverTV : mover, dir = b.dataset.mt || b.dataset.mv;
+        ev.preventDefault(); pararMover(); fn(dir);
+        tMover = setTimeout(() => { tMover = setInterval(() => fn(dir), 110); }, 420);
       });
       ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, pararMover));
     }
@@ -906,10 +997,13 @@
   function clic(ev) {
     const b = ev.target.closest('button, a'); if (!b || b.disabled) return;
     const d = b.dataset;
-    if (d.mv) return;   // flechas: se manejan con pointerdown (mantener = repetir)
+    if (d.mv || d.mt) return;   // flechas: se manejan con pointerdown (mantener = repetir)
     if (d.ir) { location.hash = d.ir; return; }
     if (b.id === 'cz-nueva') { ui.wz = null; location.hash = 'cotizar-nueva'; return; }
     if (d.cot) { location.hash = "q-" + d.cot; return; }
+    if (d.delcot) { ui.confirm = 'del:' + d.delcot; render(); return; }
+    if (d.delno !== undefined) { ui.confirm = null; render(); return; }
+    if (d.delsi) { borrarCot(d.delsi); return; }
     /* asistente */
     if (b.id === 'wz-atras') { wzTomar(); ui.wz.paso--; render(); const i = $('wz-in'); if (i) i.focus(); return; }
     if (d.wt || d.wp || d.wm) {
@@ -933,7 +1027,7 @@
     if (d.esp && r.c) { location.hash = 'q-' + r.c.id + '/' + d.esp; return; }
     if (b.id === 'cz-borrar' && r.c) {
       if (ui.confirm !== 'cot') { ui.confirm = 'cot'; render(); return; }
-      r.c.borrada = true; guardar(r.c); ui.confirm = null; ctx.toast('Cotización borrada'); location.hash = 'cotizar'; return;
+      borrarCot(r.c.id); return;
     }
     /* espacio */
     if (!r.e) return;
@@ -983,6 +1077,7 @@
       render(); return;
     }
     if (d.despiece !== undefined) { ui.despiece = !ui.despiece; render(); return; }
+    if (d.tvn) { cambiarTV((tv, lay) => { const n = Math.max(1, Math.min(8, lay.mods.length + Number(d.tvn))); if (lay.ancho / n < RB.bajo.anchoMin) return; tv.n = n; tv.dist = null; }); render(); return; }
     if (d.kn !== undefined) {
       const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
       const z0 = zonasDe(r.e, p.s), lay = cocinaDe(r.e, p, z0), ti = +d.kn;
@@ -1028,11 +1123,25 @@
       cambiar(e => { if (t.id === 'qf-techo') e.techo = v; else { const s = paredes(e).find(p => p.s.id === pid).s; s.l = v; s.ok = true; } e.medido = false; });
       redibujar(); return;
     }
+    if (t.dataset.tvk) {
+      const v = num(t.value); if (!t.value.trim() || !(v >= 0) || v > 20000) { ctx.toast('Medida no válida'); return; }
+      cambiarTV(tv => { tv[t.dataset.tvk] = t.dataset.tvk === 'pulg' ? Math.max(20, Math.min(120, parseInt(t.value, 10) || 55)) : v; });
+      redibujar(); return;
+    }
+    if (t.dataset.tvrec !== undefined || t.dataset.tvfondo !== undefined || t.dataset.tvp !== undefined || t.dataset.tvdist !== undefined) {
+      cambiarTV((tv, lay) => {
+        if (t.dataset.tvrec !== undefined) tv.rec = t.checked;
+        else if (t.dataset.tvfondo !== undefined) tv.recFondo = t.checked;
+        else if (t.dataset.tvp !== undefined) actual().e.cerrado = t.checked;
+        else { tv.dist = lay.mods.map(m => m.tipo); tv.dist[+t.dataset.tvdist] = t.value; ui.cuerpo = +t.dataset.tvdist; }
+      });
+      render(); return;
+    }
     if (t.dataset.kb !== undefined || t.dataset.ka !== undefined || t.dataset.kp !== undefined) {
       const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
       cambiar(e => {
         const zz = { ...zonasDe(e, p.s) }, mod = { ...(zz.mod || {}) };
-        if (t.dataset.kp !== undefined) mod.puertas = t.checked;
+        if (t.dataset.kp !== undefined) e.cerrado = t.checked;
         else if (t.dataset.kb !== undefined) { mod.b = { ...(mod.b || {}), [t.dataset.kb]: t.value }; ui.mod = t.dataset.kb; }
         else { mod.a = { ...(mod.a || {}), [t.dataset.ka]: t.value }; ui.mod = t.dataset.ka; }
         zz.mod = mod; e.paredes[pid] = zz;
@@ -1049,7 +1158,7 @@
       const actuales = closetDe(r.e, p, zonasDe(r.e, p.s)).cuerpos.map(c => c.dist);
       cambiar(e => {
         const zz = { ...zonasDe(e, p.s) }, cl = { ...(zz.cl || {}) };
-        if (t.dataset.clp !== undefined) cl.puertas = t.checked;
+        if (t.dataset.clp !== undefined) e.cerrado = t.checked;
         else { cl.dist = actuales.slice(); cl.dist[+t.dataset.cdist] = t.value; ui.cuerpo = +t.dataset.cdist; }
         zz.cl = cl; e.paredes[pid] = zz;
       });

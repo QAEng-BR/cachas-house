@@ -228,3 +228,40 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-modg.sel .cz-mod { stroke: var(--cz-sel); stroke-width: 24; }
 .cz-tramo { font-size: .82rem; color: var(--muted); font-weight: 600; }
 .cz-cl > .cz-clh + .cz-clh.cz-tramo { margin-top: -.2rem; }
+
+/* borrar cotización */
+.cz-cardw { position: relative; }
+.cz-cardw .cz-card { padding-right: 3.4rem; }
+.cz-del { position: absolute; top: .55rem; right: .55rem; width: 44px; height: 44px; border-radius: 12px; background: var(--warnbg); font-size: 1.05rem; }
+.cz-del2 { position: static; flex: none; }
+.cz-delc { margin-top: .5rem; padding: .75rem .9rem; border-radius: 14px; background: var(--warnbg); color: var(--warn); font-size: .9rem; display: grid; gap: .5rem; }
+.cz-delc .row-btns { grid-template-columns: 1fr 1fr; margin: 0; }
+.cz-dh { align-items: center; }
+
+/* madera elegida en puertas y frentes */
+.cz-svg .mad { fill: url(#cz-madera) !important; }
+.cz-svg .cz-pta.mad { stroke: rgba(0,0,0,.35); }
+.cz-cnum { paint-order: stroke; stroke: rgba(255,255,255,.9); stroke-width: .35em; stroke-linejoin: round; }
+
+/* esquinas de cocina */
+.cz-ocul { fill: rgba(61,57,53,.12); stroke: rgba(61,57,53,.35); stroke-width: 6; stroke-dasharray: 30 20; }
+.cz-lado { fill: #EFE6DA; stroke: var(--cz-wall); stroke-width: 10; }
+
+/* A arriba y B abajo con colores distintos (solo para saber qué se está cambiando) */
+.cz-tag { font-style: normal; display: inline-block; min-width: 2.1rem; text-align: center; border-radius: 8px; padding: .1rem .35rem; margin-right: .25rem; font-weight: 800; }
+.cz-clr.kb .cz-tag, .cz-zt.kb { background: #F6DFC6; color: #8A4B17; }
+.cz-clr.ka .cz-tag, .cz-zt.ka { background: #D7E8F7; color: #1F5A8A; }
+.cz-zt { border-radius: 8px; padding: .15rem .55rem; }
+.cz-clr.kb.on { background: #FDF1E4; } .cz-clr.ka.on { background: #EAF3FB; }
+.cz-cnum.kb { fill: #8A4B17; } .cz-cnum.ka { fill: #1F5A8A; }
+.cz-modg.ka.sel .cz-mod { stroke: #1F5A8A; stroke-width: 26; }
+.cz-modg.kb.sel .cz-mod { stroke: #A8672F; stroke-width: 26; }
+
+/* mueble de TV */
+.cz-tv { display: grid; gap: .5rem; border-top: 1px solid var(--border); margin-top: .4rem; padding-top: .7rem; }
+.cz-recf { fill: #4A4440; }
+.cz-lis { fill: #C9A27A; stroke: rgba(0,0,0,.25); stroke-width: 3; }
+.cz-tvp { fill: #1E1C1B; stroke: #000; stroke-width: 10; }
+.cz-tvt { fill: #E9E4DD; font-weight: 700; text-anchor: middle; dominant-baseline: middle; }
+.cz-pas { fill: #3D3935; }
+.cz-cota { stroke: var(--muted); stroke-dasharray: 20 14; }

@@ -125,7 +125,7 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('.tabbar [data-tab=cotizar]'); await revisar(page, 'cotizar lista');
       await page.click('#cz-nueva'); await page.fill('#wz-in', 'Cliente con un nombre bastante largo'); await page.press('#wz-in', 'Enter');
       await page.fill('#wz-in', 'Barrio Manga, calle larga de Cartagena'); await page.press('#wz-in', 'Enter');
-      await page.click('[data-wt=cocina]'); await page.click('[data-wp=closet]'); await page.click('[data-wp=closet]'); await revisar(page, 'cotizar espacios');
+      await page.click('[data-wt=cocina]'); await page.click('[data-wp=closet]'); await page.click('[data-wp=closet]'); await page.click('[data-wt=tv]'); await revisar(page, 'cotizar espacios');
       await page.click('#wz-sig'); await revisar(page, 'cotizar color');
       await page.click('#wz-sig'); await page.click('#wz-sig'); await revisar(page, 'cotización');
       await page.click('.cz-espr:has-text("Cocina")'); await revisar(page, 'cotizar forma');
@@ -136,6 +136,9 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('[data-despiece]'); await revisar(page, 'cotizar cocina despiece'); await page.click('[data-despiece]');
       await page.click('.cz-back'); await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]');
       await page.click('[data-despiece]'); await revisar(page, 'cotizar closet frente y despiece');
+      await page.click('.cz-back'); await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]');
+      await page.check('[data-tvrec]'); await revisar(page, 'cotizar mueble de TV');
+      await page.click('.tabbar [data-tab=cotizar]'); await page.click('[data-delcot]'); await revisar(page, 'cotizar borrar');
       assert.deepEqual(errores, []);
       await ctx.close();
       if (problemas.length) console.log('\n[responsive] ' + nombre + ':\n  ' + problemas.join('\n  '));

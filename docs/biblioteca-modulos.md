@@ -93,4 +93,8 @@ Todo en milímetros.
 | Torre (`cocina`, zona bajo) | despensa piso a techo, horno + microondas | caja con techo, puertas divididas si pasan de 1800, entrepaños, bases de horno y microondas |
 | Alacena (`cocina`, zona alto) | puertas + entrepaños (uno cada 300), platero (escurridor), abatible con pistón, vitrina de vidrio con aluminio, nicho abierto, sobre la campana, sobre la nevera, sin alacena | caja con techo, puertas, entrepaños, escurridor, pistones |
 
+| Mueble de TV (`moduloTV`) | puertas, vacío (nicho con pasacables), puerta abatible, cajón, 2 cajones, abierto con entrepaño; por defecto 3 módulos: puertas · vacío · puertas | caja, puertas, cajones, entrepaño; flotante: listón de anclaje con chaflán (21) y soportes; sobre zócalo: zócalo y patas |
+| Recubrimiento de pared | ancho y alto a cubrir, desde el piso, ancho del listón, separación entre listones (mm), con o sin tablero de fondo | listones (cantos en los dos lados largos) y tablero de fondo |
+| Alacena esquinera | esquina de cocinas en L / U | caja, puerta visible, relleno de esquina |
+
 **Cómo se reparte una pared de cocina** (`distribuirCocina`): primero los fijos — bajo la estufa 2 cajones (con alacena sobre la campana), bajo el lavaplatos el fregadero de 800 (con platero encima, salvo que haya ventana), horno empotrado, nevera con 50 mm por lado, laterales hasta el piso y mueble encima — y en las esquinas en L/U un esquinero magic corner (la otra pared arranca después de 600). Lo libre se llena con módulos iguales de 200 a 1000 mm (máx. 900 por defecto), con canasta en los angostos y al menos un módulo de cajones. Las alacenas van alineadas con los bajos, hasta el techo, sin pasar por ventanas, torres ni la nevera.
