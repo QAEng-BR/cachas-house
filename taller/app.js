@@ -1335,7 +1335,9 @@
     verIdHint();
   });
   // un ID puesto por la app se selecciona al tocarlo: lo que escribas lo reemplaza
-  $('it-tid').addEventListener('focus', () => { if (tidAuto) setTimeout(() => $('it-tid').select(), 0); });
+  let tidRecien = false;   // al tocar el campo, el clic no debe quitar la selección del ID automático
+  $('it-tid').addEventListener('focus', () => { if (tidAuto) { tidRecien = true; $('it-tid').select(); setTimeout(() => { if (tidAuto) $('it-tid').select(); }, 0); } });
+  $('it-tid').addEventListener('mouseup', e => { if (tidRecien && tidAuto) { e.preventDefault(); $('it-tid').select(); } tidRecien = false; });
   $('it-color-q').addEventListener('input', () => {
     const q = $('it-color-q').value.trim(), grupos = llenarColores(q);
     if (!q) $('it-color').value = '';

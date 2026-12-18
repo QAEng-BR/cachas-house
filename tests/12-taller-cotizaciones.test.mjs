@@ -149,13 +149,94 @@ describe('Cotizaciones · planta y frente', () => {
     await ctx.close();
   });
 
-  it('closet de una pared: va directo al frente para el ancho', async () => {
+  it('closet de una pared: va directo al frente y muestra los cuerpos con entrepaños, cajones y tubos', async () => {
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
     await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]'); await espera(page);
     assert.ok(await page.isVisible('#cz-svgf'), 'abre el frente');
-    await page.fill('#qf-l', '2150'); await page.press('#qf-l', 'Enter'); await espera(page, 150);
-    assert.match(await texto(page, '#cz-svgf'), /Closet.*2\.150 mm/);
+    await page.fill('#qf-l', '3200'); await page.press('#qf-l', 'Enter'); await espera(page, 150);
+    // 3200 − 2 rellenos de 40 = 3120 → 4 cuerpos de 780 (máximo 1000 por cuerpo, puertas de 500 máximo)
+    assert.equal(await page.$$eval('#cz-svgf .cz-cuerpo', e => e.length), 4);
+    assert.match(await texto(page, '.cz-cl'), /C1 · 780 mm · 2 puertas.*C4 · 780 mm/);
+    assert.match(await texto(page, '.cz-clres'), /4 cuerpos de 1\.900 mm \+ 4 maleteros de 380 mm · 16 puertas · 4 cajones/);
+    assert.equal(await page.$$eval('#cz-svgf .cz-caj', e => e.length), 4, 'siempre una cajonera de 4 cajones');
+    assert.ok(await page.$$eval('#cz-svgf .cz-ent', e => e.length) > 0, 'entrepaños');
+    assert.ok(await page.$$eval('#cz-svgf .cz-tubo', e => e.length) > 0, 'tubos');
+    // menos cuerpos y otra distribución
+    await page.click('[data-cln="-1"]'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf .cz-cuerpo', e => e.length), 3);
+    await page.selectOption('[data-cdist="0"]', 'doble'); await espera(page, 100);
+    assert.equal(await page.$eval('[data-cdist="0"]', e => e.value), 'doble');
+    // con puertas y despiece
+    await page.check('[data-clp]'); await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf .cz-pta', e => e.length) >= 6);
+    await page.click('[data-despiece]'); await espera(page, 100);
+    const desp = await texto(page, '.cz-desp');
+    for (const t of [/Lateral/, /Entrepaño/, /Frente de cajón/, /Puerta/, /Fondo.*ranurado/, /Riel oculto 450 mm/, /Bisagra cazoleta 35 mm cierre lento/, /Tubo colgador ovalado/]) assert.match(desp, t);
+    await espera(page, 800);
+    const e = (await datos(page, id)).espacios.find(x => x.tipo === 'closet');
+    const cl = Object.values(e.paredes)[0].cl;
+    assert.equal(cl.n, 3); assert.equal(cl.dist[0], 'doble'); assert.equal(cl.puertas, true);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('flechas para mover la nevera por la pared y subir una ventana en el frente', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=lineal]'); await espera(page);
+    await page.fill('#cz-l', '3600'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    await page.click('[data-add=nevera]'); const bx = await page.locator('.cz-hit').first().boundingBox();
+    await page.mouse.click(bx.x + 20, bx.y + bx.height / 2); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-k=d]'), '0');
+    assert.ok(await page.isDisabled('[data-mv=up]'), 'en una pared horizontal no se mueve hacia arriba');
+    await page.click('[data-mv=right]'); await page.click('[data-mv=right]'); await page.click('[data-mv=left]'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-k=d]'), '50');
+    await page.click('#cz-blf [type=submit]');
+    await page.click('[data-add=ventana]'); await page.mouse.click(bx.x + bx.width * 0.6, bx.y + bx.height / 2); await espera(page, 100);
+    await page.click('#cz-blf [type=submit]');
+    await page.click('[data-paso=frente]'); await espera(page, 100);
+    await page.click('#cz-svgf .cz-bl.ventana'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-k=piso]'), '1000');
+    await page.click('[data-mv=up]'); await page.click('[data-mv=up]'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-k=piso]'), '1100');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('el color de la madera no muestra cuántas tablas hay en el inventario', async () => {
+    const s = conProyectos(); s.taller.inventario = { t1: { material: 'Melamina', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 6 } };
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
+    await entrar(page, 'nicolas');
+    await page.click('.tabbar [data-tab=cotizar]'); await page.click('#cz-nueva');
+    await page.fill('#wz-in', 'X'); await page.press('#wz-in', 'Enter'); await page.fill('#wz-in', 'Y'); await page.press('#wz-in', 'Enter');
+    await page.click('[data-wt=cocina]'); await page.click('#wz-sig'); await espera(page, 100);
+    assert.match(await texto(page, '[data-wc="Taupe"]'), /^Taupe ?Pelikano$/);
+    assert.doesNotMatch(await texto(page, '.wz-colores'), /en taller/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Biblioteca de módulos (reglas de Nicolás)', () => {
+  it('cuerpo de closet de 1000 × 1900: despiece con puertas, bisagras, cajones, entrepaños y patas', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await page.waitForFunction(() => window.CHBiblio);
+    const d = await page.evaluate(() => CHBiblio.MODULOS.closet.despiece({ w: 1000, h: 1900, dist: 'cajonera' }));
+    const p = n => d.piezas.find(x => x.nombre === n), h = n => d.herrajes.find(x => x.nombre.startsWith(n));
+    assert.deepEqual([p('Lateral').cant, p('Lateral').largo, p('Lateral').ancho, p('Lateral').cantos], [2, 1870, 600, '1·0·0·0']);   // piso debajo, techo encima, solo canto adelante
+    assert.deepEqual([p('Piso').largo, p('Techo').largo], [1000, 1000]);
+    assert.deepEqual([p('Fondo').grosor, p('Fondo').largo, p('Fondo').ancho], [6, 1886, 986]);   // 6 mm en ranura de 8
+    assert.deepEqual([p('Puerta').cant, p('Puerta').largo, p('Puerta').ancho, p('Puerta').cantos], [2, 1897, 497, '2·2·2·2']);   // luz 3 mm, 4 lados canto grueso
+    assert.equal(h('Bisagra').cant, 8, 'puertas de más de 1600 mm: 4 bisagras');
+    assert.equal(h('Riel oculto 450').cant, 4);
+    assert.equal(p('Frente de cajón').cant, 4);
+    assert.match(p('Entrepaño').detalle, /reengruese/, 'más de 800 mm');
+    assert.equal(h('Pata niveladora').cant, 6, 'más de 800 mm: 6 patas');
+    const lay = await page.evaluate(() => CHBiblio.distribuirCloset(2000, 2400, [[0, 2000]]));
+    assert.deepEqual(lay.cuerpos.map(c => [c.w, c.nd]), [[960, 2], [960, 2]]);
+    assert.equal(lay.cuerpos.filter(c => c.dist === 'cajonera').length, 1);
     assert.deepEqual(errores, []);
     await ctx.close();
   });

@@ -261,7 +261,7 @@ describe('Taller · ID de cada tabla (número + 2 letras del color)', () => {
     await page.fill('#it-color-q', 'blanco'); await page.selectOption('#it-color', 'Primadera|Blanco'); await espera(page);
     assert.equal(await page.getAttribute('#it-tid', 'placeholder'), 'Ej. 01BL');
     await page.fill('#it-color-q', 'nogal'); await espera(page);
-    await page.locator('#it-tid').pressSequentially('07 ne'); await espera(page);
+    await page.click('#it-tid'); await page.locator('#it-tid').pressSequentially('07 ne'); await espera(page);   // al tocarlo se selecciona el ID automático
     assert.equal(await page.inputValue('#it-tid'), '07NE', 'en mayúsculas y sin espacios');
     assert.equal(await texto(page, '#it-tid-hint'), 'Quedará: 07NE');
     await ctx.close();
