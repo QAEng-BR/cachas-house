@@ -97,6 +97,25 @@
     .chips { display: flex; gap: .45rem; overflow-x: auto; padding: .75rem 0 .1rem; scrollbar-width: none; }
     .chips::-webkit-scrollbar { display: none; }
     .chips.chips-wrap { flex-wrap: wrap; overflow: visible; padding-top: .2rem; }
+    /* buscador por color o por medida */
+    .i-modo { margin: .9rem 0 .1rem; }
+    .bmed { margin-top: .75rem; display: grid; gap: .5rem; }
+    .bmed-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .4rem; }
+    .bmed-row span { color: var(--muted); font-weight: 700; }
+    .bmed input, .bmed select { width: 100%; min-height: 50px; background: white; border: 2px solid var(--border); border-radius: 14px; padding: .6rem .85rem; outline: none; font-size: 1rem; }
+    .bmed input:focus, .bmed select:focus { border-color: var(--accent); }
+    /* varias tablas en una pantalla */
+    .multi-toggle { display: flex; align-items: center; gap: .6rem; margin: -.2rem 0 1rem; padding: .7rem .85rem; border-radius: 14px; background: white; border: 2px dashed var(--accent); font-size: .92rem; color: var(--dark); }
+    .multi-toggle input { width: 22px; height: 22px; accent-color: var(--dark); flex: 0 0 auto; }
+    .fila { background: white; border: 1.5px solid var(--border); border-radius: 14px; padding: .6rem .7rem .7rem; margin-bottom: .55rem; }
+    .fila-h { display: flex; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--dark); margin-bottom: .35rem; }
+    .fila-x { width: 32px; height: 32px; border-radius: 10px; background: var(--surf2); font-size: 1.1rem; color: var(--muted); }
+    .fila-g { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; margin-top: .45rem; }
+    .fila-g.med { grid-template-columns: 1fr auto 1fr; align-items: center; } .fila-g.med span { color: var(--muted); font-weight: 700; }
+    .fila input { width: 100%; min-width: 0; background: var(--surf); border: 2px solid var(--border); border-radius: 10px; padding: .55rem .65rem; outline: none; font-size: 1rem; }
+    .fila input:focus { border-color: var(--accent); background: white; }
+    .fila .f-tid { font-weight: 800; color: var(--ok); }
+    .fila small { display: block; font-size: .7rem; color: var(--muted); margin: 0 0 .1rem .15rem; }
     /* árbol de casillas para descargar el inventario */
     .ex-tree { margin: .2rem 0 1rem; border: 1.5px solid var(--border); border-radius: 16px; background: white; overflow: hidden; }
     .ex-row { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .35rem .9rem; font-size: .95rem; color: var(--dark); }
@@ -540,7 +559,19 @@
         <div class="sum"><b id="i-refs">0</b><span>colores</span></div>
         <div class="sum"><b id="i-low">0</b><span>con 2 o menos</span></div>
       </div>
-      <input class="search" id="i-search" type="search" placeholder="Buscar color, ID o medida (ej. 2222x345)">
+      <div class="seg i-modo" id="i-modo">
+        <button type="button" class="on" data-m="color">🎨 Por color</button>
+        <button type="button" data-m="medida">📏 Por medida</button>
+      </div>
+      <input class="search" id="i-search" type="search" placeholder="Buscar color o ID">
+      <div class="bmed hidden" id="i-bmed">
+        <div class="bmed-row">
+          <input id="i-alto" type="number" inputmode="numeric" min="1" placeholder="Alto (mm)" aria-label="Alto que necesitas en mm">
+          <span>×</span>
+          <input id="i-ancho" type="number" inputmode="numeric" min="1" placeholder="Ancho (mm)" aria-label="Ancho que necesitas en mm">
+        </div>
+        <select id="i-mcolor" aria-label="Color"><option value="">Todos los colores</option></select>
+      </div>
       <div id="i-list"><div class="loading">Cargando…</div></div>
       <button class="btn btn-ghost csv-btn" type="button" id="i-csv" style="margin-top:1.2rem">⬇ Descargar inventario (Excel)</button>
       <button class="fab" id="i-add" type="button"><span>+</span> Nueva tabla</button>
@@ -686,12 +717,17 @@
       <input id="it-color-q" type="search" autocomplete="off" placeholder="🔍 Escribe para buscar el color (ej. nogal)" style="margin-bottom:.5rem">
       <select id="it-color" aria-label="Color"></select>
       <input id="it-color-other" class="hidden" maxlength="60" placeholder="Escribe el color" style="margin-top:.5rem"></div>
-    <div class="two">
+    <label class="multi-toggle" id="it-multi-f"><input type="checkbox" id="it-multi"> <span><b>Varias tablas</b> del mismo color en esta pantalla</span></label>
+    <div id="it-filas-f" class="hidden">
+      <div id="it-filas"></div>
+      <button class="cg-add" type="button" id="it-fila-add">+ Otra tabla</button>
+    </div>
+    <div class="two" id="it-medidas">
       <div class="f"><label for="it-alto">Alto (mm)</label><input id="it-alto" type="number" inputmode="numeric" min="1" max="10000" placeholder="Ej. 2440" required></div>
       <div class="f"><label for="it-ancho">Ancho (mm)</label><input id="it-ancho" type="number" inputmode="numeric" min="1" max="10000" placeholder="Ej. 2150" required></div>
     </div>
-    <div class="f"><label for="it-tid">ID de la tabla (opcional)</label><input id="it-tid" maxlength="31" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="Ej. 01FE"><small class="tid-hint" id="it-tid-hint"></small></div>
-    <div class="f"><label for="it-grosor">Grosor (mm, opcional)</label><input id="it-grosor" type="text" inputmode="decimal" maxlength="6" placeholder="Ej. 15"></div>
+    <div class="f" id="it-tid-f"><label for="it-tid">ID de la tabla (opcional)</label><input id="it-tid" maxlength="31" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="Ej. 01FE"><small class="tid-hint" id="it-tid-hint"></small></div>
+    <div class="f"><label for="it-grosor" id="it-grosor-l">Grosor (mm, opcional)</label><input id="it-grosor" type="text" inputmode="decimal" maxlength="6" placeholder="Ej. 15"></div>
     <div class="f" id="it-qty-f"><label for="it-qty">Cantidad de tablas</label>
       <input id="it-qty" type="number" inputmode="numeric" min="0" value="1" required></div>
     <div class="f hidden" id="it-note-f"><label for="it-note">Motivo del cambio (opcional)</label><input id="it-note" maxlength="300" placeholder="Ej. conteo físico"></div>

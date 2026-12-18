@@ -1,1 +1,1 @@
-{ "version": "2026.12.17-5", "notas": "ID de tabla: cada color con sus letras propias (Capri CA, Cartagena CTG…)." }
+{ "version": "2026.12.18-1", "notas": "Inventario: IDs en orden, ID siguiente puesto, buscar por color o por medida (con color), varias tablas en una pantalla." }

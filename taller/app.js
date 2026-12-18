@@ -97,6 +97,7 @@
     return codigoBase(color);
   }
   const formatoId = (txt, color) => { const m = /\d+/.exec(String(txt || '')), cod = codigoColor(color), n = m ? parseInt(m[0], 10) : 0; return n > 0 && cod ? String(n).padStart(2, '0') + cod : null; };
+  const numId = it => { const m = /^(\d+)/.exec(idDe(it)); return m ? parseInt(m[1], 10) : Infinity; };   // para ordenar 01, 02, 03…
   const siguienteId = (cod, usados) => {
     const ya = usados || new Set(Object.values(inventario).map(idDe).filter(Boolean));
     let n = 1; while (ya.has(String(n).padStart(2, '0') + cod)) n++;
@@ -1060,6 +1061,18 @@
 
   /* ─── INVENTARIO (solo melamina RH) ─── */
   $('i-search').addEventListener('input', renderInv);
+  let iModo = 'color';
+  $('i-modo').addEventListener('click', e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    iModo = b.dataset.m;
+    $('i-modo').querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b));
+    $('i-search').classList.toggle('hidden', iModo !== 'color');
+    $('i-bmed').classList.toggle('hidden', iModo !== 'medida');
+    renderInv();
+    (iModo === 'medida' ? $('i-alto') : $('i-search')).focus();
+  });
+  ['i-alto', 'i-ancho'].forEach(id => $(id).addEventListener('input', renderInv));
+  $('i-mcolor').addEventListener('change', renderInv);
   const items = () => Object.entries(inventario).map(([id, it]) => ({ id, ...it }));
   const tablas = () => items().filter(esMadera);
   const otros = () => items().filter(it => !esMadera(it));
@@ -1073,20 +1086,32 @@
     $('i-total').textContent = all.reduce((s, it) => s + (it.cantidad || 0), 0).toLocaleString('es-CO');
     $('i-refs').textContent = new Set(todas.map(colorDe)).size;
     $('i-low').textContent = all.filter(it => (it.cantidad || 0) <= POCAS).length;
-    const q = norm($('i-search').value);
+    // colores para el filtro de "Por medida" (los que tienen tablas)
+    const sel = $('i-mcolor').value, cols = {};
+    all.forEach(it => { cols[colorDe(it)] = cols[colorDe(it)] || it; });
+    $('i-mcolor').innerHTML = '<option value="">Todos los colores</option>' + Object.entries(cols).sort((a, b) => String(a[1].color).localeCompare(String(b[1].color)))
+      .map(([k, it]) => `<option value="${esc(k)}">${esc(it.color)}${it.marca ? ' · ' + esc(it.marca) : ''}</option>`).join('');
+    $('i-mcolor').value = cols[sel] ? sel : '';
+    const porMedida = iModo === 'medida', colorSel = porMedida ? $('i-mcolor').value : '';
+    const q = porMedida ? '' : norm($('i-search').value);
     const el = $('i-list');
     if (!todas.length) { el.innerHTML = '<div class="empty"><b>📦</b>El inventario está vacío.<br>Toca <b style="display:inline;font-size:inherit">+ Nueva tabla</b> para registrar las tablas del taller.</div>'; return; }
-    const bm = buscaMedida(q);
+    let bm = porMedida ? null : buscaMedida(q);
+    if (porMedida) {
+      const a = parseInt($('i-alto').value, 10) || 0, b = parseInt($('i-ancho').value, 10) || 0;
+      if (a || b) bm = { a: a || b, b: a && b ? b : null, resto: '', key: colorSel };
+      else if (!colorSel) { el.innerHTML = '<div class="empty"><b>📏</b>Escribe el alto y el ancho que necesitas.<br>Te muestro las tablas de la más cercana a la más lejana.</div>'; return; }
+    }
     if (bm) { el.innerHTML = cercanasHtml(all, bm); return; }
     const grupos = {};
-    todas.filter(it => !q || norm(it.color + ' ' + (it.marca || '') + ' ' + idDe(it)).includes(q)).forEach(it => (grupos[colorDe(it)] = grupos[colorDe(it)] || []).push(it));
+    todas.filter(it => (!q || norm(it.color + ' ' + (it.marca || '') + ' ' + idDe(it)).includes(q)) && (!colorSel || colorDe(it) === colorSel)).forEach(it => (grupos[colorDe(it)] = grupos[colorDe(it)] || []).push(it));
     const lista = Object.entries(grupos).sort((a, b) => a[1][0].color.localeCompare(b[1][0].color));
     if (!lista.length) { el.innerHTML = '<div class="empty">Ningún color coincide.</div>'; return; }
-    const solo = q && lista.length === 1;   // si la búsqueda deja un solo color, se abre solo
+    const solo = (q || colorSel) && lista.length === 1;   // si la búsqueda deja un solo color, se abre solo
     el.innerHTML = `<div class="group-h" style="margin-top:1rem"><span>Melamina RH · toca un color</span><span>${lista.reduce((s, [, arr]) => s + arr.reduce((t, it) => t + (it.cantidad || 0), 0), 0)} tablas</span></div>` +
       lista.map(([key, arrTodas]) => {
         const f = arrTodas[0], arr = arrTodas.filter(it => (it.cantidad || 0) > 0), tot = arr.reduce((s, it) => s + (it.cantidad || 0), 0), open = solo || abiertos.has(key);
-        arr.sort((a, b) => (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0));
+        arr.sort((a, b) => (numId(a) - numId(b)) || (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0));   // por ID; sin ID al final
         return `<div class="cgroup ${open ? 'open' : ''} ${!tot ? 'zero' : tot <= POCAS ? 'low' : ''}">
           <button class="cg-head" type="button" data-color="${esc(key)}" aria-expanded="${open}">
             <span class="sw" style="background:${swatch(f.color)}"></span>
@@ -1155,10 +1180,10 @@
     return { d: mejor.d, alcanza: !!cabe, sobra: cabe ? [cabe.x - bm.a, cabe.y - bm.b] : null };
   }
   function cercanasHtml(all, bm) {
-    const lista = all.filter(it => !bm.resto || norm(it.color + ' ' + (it.marca || '') + ' ' + idDe(it)).includes(bm.resto))
+    const lista = all.filter(it => (!bm.resto || norm(it.color + ' ' + (it.marca || '') + ' ' + idDe(it)).includes(bm.resto)) && (!bm.key || colorDe(it) === bm.key))
       .map(it => ({ it, c: cercania(it, bm) })).sort((x, y) => x.c.d - y.c.d || (y.it.cantidad || 0) - (x.it.cantidad || 0));
     const titulo = bm.b === null ? bm.a + ' mm' : bm.a + ' × ' + bm.b + ' mm';
-    if (!lista.length) return `<div class="empty">No hay tablas${bm.resto ? ' de ese color' : ''} para buscar ${esc(titulo)}.</div>`;
+    if (!lista.length) return `<div class="empty">No hay tablas${bm.resto || bm.key ? ' de ese color' : ''} para buscar ${esc(titulo)}.</div>`;
     return `<div class="group-h" style="margin-top:1rem"><span>Más cercanas a ${esc(titulo)}</span><span>${plural(lista.length, 'tabla', 'tablas')}</span></div>` +
       lista.map(({ it, c }) => `
         <div class="item sub cerca ${it.cantidad <= POCAS ? 'low' : ''}">
@@ -1254,19 +1279,22 @@
   llenarColores('');
   /* ID sugerido para la tabla: número + iniciales del color, p. ej. 01FE = tabla 01 de Fresno Europeo (el siguiente libre) */
   const colorForm = () => { const cv = $('it-color').value; return cv === 'otro' ? $('it-color-other').value.trim() : cv ? cv.split('|')[1] : ''; };
+  let tidAuto = false;   // true: el ID lo pone la app (siguiente libre); al escribir en el campo pasa a ser del usuario
   function sugerirId() {
     const cod = codigoColor(colorForm());
-    if (!cod) { $('it-tid').placeholder = 'Ej. 01FE'; verIdHint(); return ''; }
+    if (!cod) { $('it-tid').placeholder = 'Ej. 01FE'; if (tidAuto) $('it-tid').value = ''; verIdHint(); refrescarIdsFilas(); return ''; }
     const sug = siguienteId(cod);
     $('it-tid').placeholder = 'Ej. ' + sug;
+    if (tidAuto) $('it-tid').value = sug;
     verIdHint();
+    refrescarIdsFilas();
     return sug;
   }
   /* debajo del campo: cómo va a quedar el ID (02 → 02TA, 02TAUPE → 02TA) */
   function verIdHint() {
     const v = $('it-tid').value.trim(), cod = codigoColor(colorForm()), f = formatoId(v, colorForm());
-    $('it-tid-hint').textContent = !v ? (cod ? 'Escribe solo el número: las letras ' + cod + ' del color se ponen solas.' : 'Elige el color primero.')
-      : f ? 'Quedará: ' + f : !cod ? 'Elige el color primero.' : 'Escribe el número de la tabla (ej. 02).';
+    $('it-tid-hint').textContent = !v ? (cod ? 'Sin ID. Escribe solo el número: las letras ' + cod + ' del color se ponen solas.' : 'Elige el color primero.')
+      : f ? (tidAuto && f === v ? 'Siguiente libre: ' + f + ' (puedes cambiarlo o borrarlo)' : 'Quedará: ' + f) : !cod ? 'Elige el color primero.' : 'Escribe el número de la tabla (ej. 02).';
     $('it-tid-hint').classList.toggle('ok', !!(v && f));
   }
   const verOtro = () => { $('it-color-other').classList.toggle('hidden', $('it-color').value !== 'otro'); sugerirId(); };
@@ -1275,8 +1303,11 @@
   $('it-tid').addEventListener('input', () => {   // en mayúsculas y sin espacios, como 01FE
     const t = $('it-tid'), v = t.value.toUpperCase().replace(/[\s|]+/g, '');
     if (v !== t.value) t.value = v;
+    tidAuto = false;
     verIdHint();
   });
+  // un ID puesto por la app se selecciona al tocarlo: lo que escribas lo reemplaza
+  $('it-tid').addEventListener('focus', () => { if (tidAuto) setTimeout(() => $('it-tid').select(), 0); });
   $('it-color-q').addEventListener('input', () => {
     const q = $('it-color-q').value.trim(), grupos = llenarColores(q);
     if (!q) $('it-color').value = '';
@@ -1284,6 +1315,65 @@
     else { $('it-color').value = 'otro'; $('it-color-other').value = q; }                  // no está en el catálogo: color propio
     verOtro();
   });
+
+  /* Varias tablas del mismo color en una pantalla: cada fila con su ID (consecutivo), alto, ancho y cantidad. */
+  let multi = false, filas = [];
+  const filaNueva = prev => ({ tid: '', auto: true, alto: prev ? prev.alto : '', ancho: prev ? prev.ancho : '', qty: '1' });
+  function idsFilas() {   // IDs automáticos consecutivos que no choquen con el inventario ni con las otras filas
+    const cod = codigoColor(colorForm());
+    const usados = new Set(Object.values(inventario).map(idDe).filter(Boolean));
+    filas.forEach(f => { if (!f.auto) { const x = formatoId(f.tid, colorForm()); if (x) usados.add(x); } });
+    filas.forEach(f => { if (f.auto) { f.tid = cod ? siguienteId(cod, usados) : ''; if (f.tid) usados.add(f.tid); } });
+  }
+  function renderFilas() {
+    if (!multi) return;
+    idsFilas();
+    $('it-filas').innerHTML = filas.map((f, i) => `
+      <div class="fila" data-i="${i}">
+        <div class="fila-h"><b>Tabla ${i + 1}</b>${filas.length > 1 ? `<button type="button" class="fila-x" data-x="${i}" aria-label="Quitar tabla ${i + 1}">×</button>` : ''}</div>
+        <div class="fila-g"><div><small>ID (opcional)</small><input class="f-tid" data-k="tid" value="${esc(f.tid)}" maxlength="31" autocomplete="off" autocapitalize="characters" aria-label="ID de la tabla ${i + 1}"></div>
+          <div><small>Cantidad</small><input data-k="qty" type="number" inputmode="numeric" min="1" value="${esc(f.qty)}" aria-label="Cantidad de la tabla ${i + 1}"></div></div>
+        <div class="fila-g med"><input data-k="alto" type="number" inputmode="numeric" min="1" placeholder="Alto (mm)" value="${esc(f.alto)}" aria-label="Alto de la tabla ${i + 1}">
+          <span>×</span><input data-k="ancho" type="number" inputmode="numeric" min="1" placeholder="Ancho (mm)" value="${esc(f.ancho)}" aria-label="Ancho de la tabla ${i + 1}"></div>
+      </div>`).join('');
+  }
+  function verMulti() {
+    $('it-filas-f').classList.toggle('hidden', !multi);
+    ['it-medidas', 'it-tid-f', 'it-qty-f'].forEach(id => $(id).classList.toggle('hidden', multi));
+    ['it-alto', 'it-ancho', 'it-qty', 'it-tid'].forEach(id => { $(id).disabled = multi; });   // ocultos: no se validan
+    $('it-grosor-l').textContent = multi ? 'Grosor de todas (mm, opcional)' : 'Grosor (mm, opcional)';
+    $('it-save').textContent = multi ? 'Agregar ' + plural(filas.length, 'tabla', 'tablas') : itId ? 'Guardar cambios' : 'Agregar al inventario';
+    renderFilas();
+  }
+  $('it-multi').addEventListener('change', () => {
+    multi = $('it-multi').checked;
+    if (multi && !filas.length) {
+      const primera = filaNueva({ alto: $('it-alto').value, ancho: $('it-ancho').value });
+      if (!tidAuto && $('it-tid').value.trim()) { primera.tid = $('it-tid').value.trim(); primera.auto = false; }
+      primera.qty = $('it-qty').value || '1';
+      filas = [primera, filaNueva(primera)];
+    }
+    verMulti();
+  });
+  $('it-fila-add').addEventListener('click', () => { filas.push(filaNueva(filas[filas.length - 1])); verMulti(); const ins = $('it-filas').querySelectorAll('[data-k=alto]'); ins[ins.length - 1].focus(); });
+  $('it-filas').addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { filas.splice(+x.dataset.x, 1); verMulti(); } });
+  $('it-filas').addEventListener('input', e => {
+    const inp = e.target.closest('[data-k]'), fila = e.target.closest('[data-i]'); if (!inp || !fila) return;
+    const f = filas[+fila.dataset.i], k = inp.dataset.k;
+    if (k === 'tid') { const v = inp.value.toUpperCase().replace(/[\s|]+/g, ''); if (v !== inp.value) inp.value = v; f.tid = v; f.auto = false; }
+    else f[k] = inp.value;
+  });
+  $('it-filas').addEventListener('focusin', e => {
+    const inp = e.target.closest('[data-k=tid]'), fila = e.target.closest('[data-i]');
+    if (inp && fila && filas[+fila.dataset.i] && filas[+fila.dataset.i].auto) setTimeout(() => inp.select(), 0);
+  });
+  // al cambiar un ID a mano, los automáticos de las demás filas se reacomodan EN SU LUGAR (sin redibujar: no se pierde lo que estás tocando)
+  function refrescarIdsFilas() {
+    if (!multi) return;
+    idsFilas();
+    $('it-filas').querySelectorAll('[data-i]').forEach(el => { const f = filas[+el.dataset.i], inp = el.querySelector('[data-k=tid]'); if (f && f.auto && inp && inp.value !== f.tid) inp.value = f.tid; });
+  }
+  $('it-filas').addEventListener('change', e => { if (e.target.dataset.k === 'tid') refrescarIdsFilas(); });
 
   function openItem(id, preset) {
     const it = id ? inventario[id] : null;
@@ -1300,15 +1390,18 @@
     $('it-ancho').value = it ? it.ancho : '';
     $('it-grosor').value = it && it.grosor ? it.grosor : '';
     $('it-tid').value = it ? idDe(it) : '';
+    tidAuto = !it;   // tabla nueva: el ID siguiente ya queda puesto
+    multi = false; $('it-multi').checked = false; filas = []; verMulti();
+    $('it-multi-f').classList.toggle('hidden', !!it);
     sugerirId();
     $('it-qty').value = it ? (it.cantidad || 0) : 1;
     $('it-qty').min = it ? 0 : 1;
     $('it-note').value = '';
     $('it-note-f').classList.toggle('hidden', !it);
     $('it-del').classList.toggle('hidden', !it);
-    $('it-save').textContent = it ? 'Guardar cambios' : 'Agregar al inventario';
     openSheet('s-item');
     itId = id || null;
+    $('it-save').textContent = it ? 'Guardar cambios' : 'Agregar al inventario';
   }
   $('i-add').addEventListener('click', () => openItem(null));
 
@@ -1331,8 +1424,58 @@
   }
   const sameItem = (a, b) => norm(a.color) === norm(b.color) && norm(a.marca) === norm(b.marca) && a.largo === b.largo && a.ancho === b.ancho && (a.grosor || null) === (b.grosor || null) && norm(idDe(a)) === norm(idDe(b));
 
+  /* guarda una tabla nueva: si ya hay una igual (color, medida, grosor e ID) se suma a esa; si no, se crea */
+  async function guardarNueva(d) {
+    const dup = tablas().find(x => sameItem(x, d));
+    if (dup) { await moveQty(dup.id, d.cantidad, 'entrada', { nota: 'Agregada como tabla nueva' }); return dup; }
+    const ref = db.ref('taller/inventario').push();
+    await ref.set({ ...d, grosor: d.grosor || null, updatedAt: TS, updatedBy: quien() });
+    await logMove(ref.key, d, d.cantidad, 'nuevo');
+    abiertos.add(colorDe(d));
+    return null;
+  }
+  async function guardarVarias() {
+    const cv = $('it-color').value;
+    let marca = '', color = '';
+    if (cv === 'otro') color = $('it-color-other').value.trim().replace(/\s+/g, ' ');
+    else if (cv) [marca, color] = cv.split('|');
+    if (!color) return cv === 'otro' ? 'Escribe el color.' : 'Elige el color.';
+    const gTxt = $('it-grosor').value.trim(), grosor = gTxt ? Math.round(parseFloat(gTxt.replace(',', '.')) * 10) / 10 : null;
+    if (gTxt && !(grosor >= 0.1 && grosor <= 200)) return 'Revisa el grosor (en milímetros, ej. 15).';
+    const lista = [], vistos = new Map();
+    for (let i = 0; i < filas.length; i++) {
+      const f = filas[i], n = 'Tabla ' + (i + 1) + ': ';
+      const largo = parseInt(f.alto, 10), ancho = parseInt(f.ancho, 10), cantidad = parseInt(f.qty, 10);
+      if (!f.alto && !f.ancho) continue;   // fila vacía: se ignora
+      if (!(largo > 0 && largo <= 10000)) return n + 'revisa el alto (en milímetros).';
+      if (!(ancho > 0 && ancho <= 10000)) return n + 'revisa el ancho (en milímetros).';
+      if (!(cantidad >= 1 && cantidad <= 100000)) return n + 'la cantidad debe ser 1 o más.';
+      const tid = f.tid.trim() ? formatoId(f.tid, color) : '';
+      if (f.tid.trim() && !tid) return n + 'el ID lleva el número de la tabla (ej. 02).';
+      const d = { material: tid ? MATERIAL + '|' + tid : MATERIAL, marca: marca.slice(0, 30), color: color.slice(0, 60), tipo: 'rh', largo, ancho, grosor, cantidad };
+      if (tid) {
+        if (vistos.has(tid)) return n + 'el ID ' + tid + ' ya está en la tabla ' + vistos.get(tid) + ' de esta lista.';
+        vistos.set(tid, i + 1);
+        const otra = tablas().find(x => idDe(x) === tid && !sameItem(x, d));
+        if (otra) return n + 'el ID ' + tid + ' ya lo tiene otra tabla: ' + otra.color + ' · ' + medidaTabla(otra) + '.';
+      }
+      lista.push(d);
+    }
+    if (!lista.length) return 'Escribe el alto y el ancho de al menos una tabla.';
+    for (const d of lista) await guardarNueva(d);
+    toast(plural(lista.length, 'tabla agregada', 'tablas agregadas') + ' · ' + color);
+    return null;
+  }
+
   $('it-form').addEventListener('submit', async e => {
     e.preventDefault();
+    $('it-err').textContent = '';
+    if (multi && !itId) {
+      $('it-save').disabled = true;
+      try { const err = await guardarVarias(); if (err) $('it-err').textContent = err; else closeSheets(); }
+      catch (err) { fail(err); } finally { $('it-save').disabled = false; }
+      return;
+    }
     const d = readItemForm();
     if (typeof d === 'string') { $('it-err').textContent = d; return; }
     $('it-save').disabled = true;
@@ -1341,17 +1484,8 @@
       const yaTiene = ocupado(idDe(d));
       if (yaTiene) { $('it-err').textContent = 'El ID ' + idDe(d) + ' ya lo tiene otra tabla: ' + yaTiene.color + ' · ' + medidaTabla(yaTiene) + '. Usa otro número (ej. ' + siguienteId(codigoColor(d.color)) + ').'; return; }
       if (!itId) {
-        const dup = tablas().find(x => sameItem(x, d));
-        if (dup) {
-          await moveQty(dup.id, d.cantidad, 'entrada', { nota: 'Agregada como tabla nueva' });
-          toast('Ya existía: se sumaron ' + d.cantidad + ' a ' + dup.color);
-        } else {
-          const ref = db.ref('taller/inventario').push();
-          await ref.set({ ...d, grosor: d.grosor || null, updatedAt: TS, updatedBy: quien() });
-          await logMove(ref.key, d, d.cantidad, 'nuevo');
-          abiertos.add(colorDe(d));
-          toast('Tabla agregada al inventario');
-        }
+        const sumada = await guardarNueva(d);
+        toast(sumada ? 'Ya existía: se sumaron ' + d.cantidad + ' a ' + sumada.color : 'Tabla agregada al inventario');
       } else {
         const old = inventario[itId]; if (!old) throw new Error('no-existe');
         const dup = tablas().find(x => x.id !== itId && sameItem(x, d));
@@ -1555,7 +1689,7 @@
       lista.forEach(it => ids.add(it.id));
       if (c.key === 'Madera') {
         lista.sort((a, b) => String(a.color).localeCompare(String(b.color)) || String(a.marca || '').localeCompare(String(b.marca || ''))
-          || (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0) || (a.grosor || 0) - (b.grosor || 0));
+          || (numId(a) - numId(b)) || (b.largo || 0) - (a.largo || 0) || (b.ancho || 0) - (a.ancho || 0) || (a.grosor || 0) - (b.grosor || 0));
         hojas.push({ nombre: 'Madera', anchos: [24, 14, 12, 11, 11, 12, 10, 12], filas: [
           ['Color', 'Marca', 'ID', 'Alto (mm)', 'Ancho (mm)', 'Grosor (mm)', 'Cantidad', 'Estado'],
           ...lista.map(it => [it.color, it.marca || '', idDe(it), it.largo || '', it.ancho || '', it.grosor || '', it.cantidad || 0, estado(it, 'Agotada', 'Pocas')]),

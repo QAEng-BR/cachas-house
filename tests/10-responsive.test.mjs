@@ -104,7 +104,9 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('#p-edit'); await revisar(page, 'hoja editar proyecto'); await page.click('#s-proj [data-close]');
       await page.click('.tabbar [data-tab=inventario]'); await page.click('.cg-head:has-text("Nogal")'); await revisar(page, 'inventario');
       await page.click('[data-q=out][data-id=n1]'); await revisar(page, 'hoja sacar tablas'); await page.click('#s-move [data-close]');
-      await page.click('#i-add'); await revisar(page, 'hoja nueva tabla'); await page.click('#s-item [data-close]');
+      await page.click('#i-add'); await revisar(page, 'hoja nueva tabla');
+      await page.fill('#it-color-q', 'blanco'); await page.check('#it-multi'); await revisar(page, 'hoja varias tablas'); await page.click('#s-item [data-close]');
+      await page.click('#i-modo [data-m=medida]'); await page.fill('#i-alto', '2222'); await page.fill('#i-ancho', '345'); await revisar(page, 'buscar por medida'); await page.click('#i-modo [data-m=color]');
       await page.click('#i-csv'); await page.click('[data-tg="Madera"]'); await revisar(page, 'hoja descargar inventario'); await page.click('#s-export [data-close]');
       await page.click('#i-view [data-v=otros]'); await revisar(page, 'inventario otros');
       await page.click('#o-add'); await revisar(page, 'hoja nuevo elemento'); await page.click('#s-otro [data-close]');
