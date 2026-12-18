@@ -1,0 +1,221 @@
+/* Cotizaciones · toma de medidas (solo jefes): 5 preguntas, espacios (cocina, closets de varios cuartos, TV),
+   forma → planta (paredes con medida, elementos fijos, espacio libre) → frente, y funcionamiento sin internet
+   (se guarda en el equipo y se sube a Firebase al volver la señal). */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { entorno, abrir, entrar, texto, espera, db, dbSet } from './support/helpers.mjs';
+import { conProyectos } from './support/seed.mjs';
+
+let env;
+before(async () => { env = await entorno(); });
+after(async () => { await env.cerrar(); });
+
+const nube = async page => (await db(page, 'taller-cotizaciones')) || {};
+const datos = async (page, id) => JSON.parse((await nube(page))[id].datos);
+const idActual = page => page.evaluate(() => /^#q-([^/]+)/.exec(location.hash)[1]);
+
+/* responde las 5 preguntas: cocina + 2 closets + mueble de TV */
+async function nueva(page, { cliente = 'Carolina Pérez', ubicacion = 'Serena del Mar, Cartagena', color = 'Taupe', tel = '300 123 4567' } = {}) {
+  await page.click('.tabbar [data-tab=cotizar]'); await espera(page);
+  await page.click('#cz-nueva'); await espera(page);
+  await page.fill('#wz-in', cliente); await page.press('#wz-in', 'Enter'); await espera(page, 100);
+  await page.fill('#wz-in', ubicacion); await page.press('#wz-in', 'Enter'); await espera(page, 100);
+  await page.click('[data-wt=cocina]'); await page.click('[data-wp=closet]'); await page.click('[data-wp=closet]'); await page.click('[data-wt=tv]');
+  await page.click('#wz-sig'); await espera(page, 100);
+  if (color) await page.click(`[data-wc="${color}"]`);
+  await page.click('#wz-sig'); await espera(page, 100);
+  await page.fill('#wz-in', tel); await page.click('#wz-sig'); await espera(page, 300);
+}
+
+describe('Cotizaciones · acceso', () => {
+  it('solo los jefes ven la pestaña Cotizar', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'tomas');
+    assert.equal(await page.isVisible('#tab-cotizar'), false);
+    await page.evaluate(() => { location.hash = 'cotizar'; }); await espera(page);
+    assert.equal(await page.isVisible('#t-cotizar'), false, 'un constructor no entra por el enlace');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Cotizaciones · 5 preguntas y espacios', () => {
+  it('crea la cotización con cliente, ubicación, espacios, color y teléfono, y la sube a Firebase', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    assert.ok(await page.isVisible('#tab-cotizar'));
+    await page.click('.tabbar [data-tab=cotizar]'); await espera(page);
+    await page.click('#cz-nueva');
+    assert.match(await texto(page, '.wz-n'), /Pregunta 1 de 5/);
+    await page.click('#wz-sig');
+    assert.match(await texto(page, '#wz-err'), /nombre del cliente/, 'el nombre es obligatorio');
+    await page.click('[data-ir=cotizar]'); await espera(page);
+    await nueva(page);
+    assert.match(await page.evaluate(() => location.hash), /^#q-c/);
+    assert.equal(await texto(page, '#top-title'), 'Carolina Pérez');
+    const filas = await page.$$eval('.cz-espr b', els => els.map(e => e.textContent));
+    assert.deepEqual(filas, ['Cocina', 'Closet principal', 'Closet cuarto 2', 'Mueble de TV']);
+    assert.match(await texto(page, '.cz-datos'), /Taupe/);
+    assert.equal(await page.getAttribute('.cz-chip.wa', 'href'), 'https://wa.me/573001234567');
+    await espera(page, 800);
+    const id = await idActual(page), d = await datos(page, id);
+    assert.equal(d.cliente, 'Carolina Pérez'); assert.equal(d.ubicacion, 'Serena del Mar, Cartagena'); assert.equal(d.color, 'Taupe');
+    assert.equal(d.espacios.length, 4);
+    assert.equal((await nube(page))[id].por, 'Nicolás Rincón');
+    assert.match(await texto(page, '.cz-sync'), /sincronizado/);
+    // otro jefe la ve en la lista
+    await page.click('.tabbar [data-tab=cotizar]'); await espera(page);
+    assert.match(await texto(page, '#cz-lista'), /Carolina Pérez.*Serena del Mar.*Cocina · 2 closets · Mueble de TV.*0 de 4 medidos/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('agrega un closet de otro cuarto y quita un espacio', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'ale'); await nueva(page);
+    await page.click('#cz-addesp'); await page.click('[data-addesp=closet]'); await espera(page);
+    assert.equal(await texto(page, '#top-title'), 'Closet cuarto 3');
+    await page.click('#cz-delesp'); await page.click('#cz-delesp'); await espera(page);
+    assert.equal(await page.$$eval('.cz-espr', e => e.length), 4);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Cotizaciones · planta y frente', () => {
+  it('cocina en L: medidas con Enter, nevera en la pared, espacio libre y frente', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await espera(page);
+    assert.match(await texto(page, '.cz-h3'), /forma/);
+    await page.click('[data-forma=l]'); await espera(page);
+    // primera pared seleccionada, se escribe y Enter pasa a la siguiente
+    assert.match(await texto(page, '.cz-ptit'), /Pared 1/);
+    await page.fill('#cz-l', '3200'); await page.press('#cz-l', 'Enter'); await espera(page, 150);
+    assert.match(await texto(page, '.cz-ptit'), /Pared 2/);
+    await page.fill('#cz-l', '2,45'); await page.press('#cz-l', 'Enter'); await espera(page, 150);   // 2,45 m = 2450 mm
+    assert.match(await texto(page, '#cz-panel'), /Todas las paredes tienen medida/);
+    assert.match(await texto(page, '.cz-libres'), /P1 3\.200 mm · libre: 3\.200 mm.*P2 2\.450 mm/);
+    // nevera en la pared 1
+    await page.click('[data-add=nevera]');
+    const hit = page.locator('.cz-hit').first(); const bx = await hit.boundingBox();
+    await page.mouse.click(bx.x + bx.width * 0.85, bx.y + bx.height / 2); await espera(page, 150);
+    assert.match(await texto(page, '.cz-ptit'), /Nevera.*pared 1/);
+    await page.fill('[data-k=w]', '750'); await page.fill('[data-k=d]', '2450'); await page.click('#cz-blf [type=submit]'); await espera(page, 150);
+    assert.match(await texto(page, '.cz-libres'), /P1 3\.200 mm · libre: 2\.450 mm/);
+    // frente de la pared 1: zonas y alto del techo
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    assert.ok(await page.isVisible('#cz-svgf'));
+    const fr = await texto(page, '#cz-svgf');
+    for (const t of [/Bajos/, /Alacenas/, /Nevera/, /3\.200 mm/, /techo 2\.400/]) assert.match(fr, t);
+    await page.fill('#qf-techo', '2600'); await page.press('#qf-techo', 'Enter'); await espera(page, 150);
+    assert.match(await texto(page, '#cz-svgf'), /techo 2\.600/);
+    await page.uncheck('[data-zona=altos]'); await espera(page, 100);
+    assert.doesNotMatch(await texto(page, '#cz-svgf'), /Alacenas/);
+    await page.click('#cz-medido'); await espera(page, 900);
+    assert.match(await texto(page, '.cz-espr:has-text("Cocina")'), /Medido ✓/);
+    const e = (await datos(page, id)).espacios[0];
+    assert.equal(e.forma, 'l'); assert.equal(e.medido, true); assert.equal(e.techo, 2600);
+    assert.deepEqual(e.tramos[0].segs.map(s => [s.l, s.ok]), [[3200, true], [2450, true]]);
+    assert.equal(e.bloques[0].t, 'nevera'); assert.equal(e.bloques[0].w, 750); assert.equal(e.bloques[0].d, 2450);
+    assert.equal(Object.values(e.paredes)[0].altos, false);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('no deja marcar medido si faltan medidas, y se puede dibujar una pared con el dedo', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=libre]'); await espera(page);
+    assert.equal(await page.$$eval('.cz-hit', e => e.length), 0);
+    const svg = await page.locator('#cz-svg').boundingBox();
+    await page.mouse.move(svg.x + svg.width * 0.25, svg.y + svg.height * 0.4); await page.mouse.down();
+    await page.mouse.move(svg.x + svg.width * 0.55, svg.y + svg.height * 0.42, { steps: 5 });
+    await page.mouse.move(svg.x + svg.width * 0.75, svg.y + svg.height * 0.41, { steps: 5 }); await page.mouse.up(); await espera(page, 150);
+    assert.equal(await page.$$eval('.cz-hit', e => e.length), 1, 'una pared dibujada');
+    assert.match(await texto(page, '.cz-ptit'), /Pared 1.*hacia la derecha/);
+    // la flecha agrega la siguiente pared hacia abajo
+    await page.click('[data-paso=planta]');
+    await page.click('#cz-medido'); await espera(page, 150);
+    assert.match(await texto(page, '#toast'), /Falta 1 medida/);
+    await page.fill('#cz-l', '2800'); await page.press('#cz-l', 'Enter'); await espera(page, 150);
+    await page.click('[data-modo=tocar]');
+    await page.locator('[data-arrow$=":90"]').dispatchEvent('pointerdown'); await espera(page, 150);
+    assert.match(await texto(page, '.cz-ptit'), /Pared 2.*hacia abajo/);
+    await page.fill('#cz-l', '1900'); await page.press('#cz-l', 'Enter'); await espera(page, 150);
+    assert.match(await texto(page, '.cz-libres'), /P1 2\.800 mm.*P2 1\.900 mm/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('closet de una pared: va directo al frente para el ancho', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]'); await espera(page);
+    assert.ok(await page.isVisible('#cz-svgf'), 'abre el frente');
+    await page.fill('#qf-l', '2150'); await page.press('#qf-l', 'Enter'); await espera(page, 150);
+    assert.match(await texto(page, '#cz-svgf'), /Closet.*2\.150 mm/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Cotizaciones · sin internet', () => {
+  it('sin señal guarda en el equipo; al volver la señal se sube', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.evaluate(() => window.__mockDB.conectado(false)); await espera(page, 100);
+    await nueva(page, { cliente: 'Cliente sin señal' });
+    const id = await idActual(page);
+    await espera(page, 800);
+    assert.match(await texto(page, '.cz-sync'), /Sin internet/);
+    assert.equal((await nube(page))[id], undefined, 'todavía no sube');
+    assert.ok(await page.evaluate(i => JSON.parse(localStorage.getItem('ch-cotizaciones-v1'))[i].pend, id), 'guardada en el equipo');
+    await page.evaluate(() => window.__mockDB.conectado(true)); await espera(page, 900);
+    assert.equal((await nube(page))[id].cliente, 'Cliente sin señal');
+    assert.match(await texto(page, '.cz-sync'), /sincronizado/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('lo creado sin señal sigue ahí después de cerrar y abrir la app', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.evaluate(() => window.__mockDB.conectado(false));
+    await nueva(page, { cliente: 'Visita en obra' }); await espera(page, 300);
+    await page.reload(); await entrar(page, 'nicolas');   // al abrir de nuevo hay señal
+    await page.click('.tabbar [data-tab=cotizar]'); await espera(page, 900);
+    assert.match(await texto(page, '#cz-lista'), /Visita en obra/);
+    const id = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ch-cotizaciones-v1')))[0]);
+    assert.equal((await nube(page))[id].cliente, 'Visita en obra', 'se subió al volver');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('toma los cambios hechos en otro equipo y los borrados', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page, { cliente: 'Andrés Gómez' });
+    const id = await idActual(page); await espera(page, 800);
+    const d = await datos(page, id); d.cliente = 'Andrés Gómez (casa 2)'; d.actualizado = Date.now() + 1000;
+    await dbSet(page, 'taller-cotizaciones/' + id, { datos: JSON.stringify(d), cliente: d.cliente, ubicacion: d.ubicacion, estado: 'medicion', actualizado: d.actualizado, por: 'Ale' });
+    await espera(page, 300);
+    assert.equal(await texto(page, '.cz-dh b'), 'Andrés Gómez (casa 2)');
+    await dbSet(page, 'taller-cotizaciones/' + id, null); await espera(page, 300);
+    assert.match(await texto(page, '#t-cotizar'), /ya no existe/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('un jefe entra sin internet con el perfil guardado en el equipo', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('#btn-logout'); await espera(page, 200);   // confirm() se acepta solo
+    await page.evaluate(() => { window.__mockDB.sinRed(true); });
+    await entrar(page, 'nicolas');
+    assert.ok(await page.isVisible('#tab-cotizar'));
+    await page.evaluate(() => { window.__mockDB.sinRed(false); });
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});

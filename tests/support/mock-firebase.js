@@ -3,7 +3,7 @@
    · Cuentas del equipo: seed.__auth = { usuario: { uid, pin } }  (correo usuario@constructores.cachashouse.com).
    · Admin con Google: window.__CH_GOOGLE__ = { uid, email, emailVerified, displayName }.
    · Las pruebas leen y escriben la base con window.__mockDB.get(ruta) / .set(ruta, valor) / .push(ruta, valor)
-     y simulan la señal con window.__mockDB.conectado(false | true).
+     y simulan la señal con window.__mockDB.conectado(false | true); con .sinRed(true) las lecturas con get() fallan como sin internet.
    · Aplica las reglas reales de firebase/database.rules.json (support/reglas.js): lo que Firebase rechazaría,
      aquí también falla con PERMISSION_DENIED. Así las pruebas detectan si la app necesita cambiar las reglas.
      window.__mockDB.* escribe directo (sin reglas), para preparar escenarios. */
@@ -15,7 +15,7 @@
   let data = seed;
   const listeners = [];
   const parts = p => String(p || '').split('/').filter(Boolean);
-  let conectado = true;
+  let conectado = true, sinRed = false;
   const getAt = p => (p === '.info/connected' ? conectado : parts(p).reduce((o, k) => (o == null ? undefined : o[k]), data));
   const resolve = v => {
     if (v && typeof v === 'object') {
@@ -88,7 +88,7 @@
       },
       off(ev, cb) { const i = listeners.findIndex(l => l.cb === cb); if (i >= 0) listeners.splice(i, 1); },
       once: async () => { leerONo(); return snap(path, q); },
-      get: async () => { leerONo(); return snap(path, q); },
+      get: async () => { if (sinRed) throw new Error('Error: Client is offline.'); leerONo(); return snap(path, q); },
       set: async v => { escribir({ [path]: v }, getAuth); },
       update: async o => { const c = {}; for (const k in o) c[unir(path, k)] = o[k]; escribir(c, getAuth); },
       remove: async () => { escribir({ [path]: null }, getAuth); },
@@ -163,5 +163,6 @@
     cuentas: () => clone(cuentas),
     rechazos: () => window.__mockDB_rechazos.slice(),   // escrituras que las reglas habrían rechazado
     conectado: v => { conectado = !!v; fire(); },   // simula perder / recuperar la señal
+    sinRed: v => { sinRed = !!v; },                  // get() falla como sin internet
   };
 })();

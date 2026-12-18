@@ -7,7 +7,9 @@
        proyectos, cambian la etapa y ven la pestaña Costos.
      · Todo el equipo: marca módulos hechos, pone su estimado de días, comenta y maneja el inventario.
 
-   Datos (reglas en firebase/database.rules.json → nodos "taller" y "taller-costos"):
+   Cotizaciones (pestaña Cotizar, solo jefes): toma de medidas en taller/cotizar.js → taller-cotizaciones/{id}.
+
+   Datos (reglas en firebase/database.rules.json → nodos "taller", "taller-costos" y "taller-cotizaciones"):
      cachas-projects/{code}          proyectos (compartido con el portal y el seguimiento del cliente)
      taller/avance/{code}            { total, hechos, diasNico, diasEquipo, inicio, fin, updatedAt, updatedBy }
      taller/comentarios/{code}/{id}  { text, authorUid, authorName, createdAt }
@@ -201,19 +203,31 @@
     if (CH.isAdminUser(user)) {
       me = { uid: user.uid, name: user.displayName || 'Admin', username: '', role: 'admin' };
     } else {
+      /* el perfil se guarda en el equipo: sin internet se entra con el último perfil leído (la sesión de Firebase sigue abierta) */
+      const PERFIL = 'ch-perfil-' + user.uid;
+      let sinRed = false;
       try {
-        const p = (await db.ref('users/' + user.uid).get()).val();
+        let p;
+        try {
+          p = (await Promise.race([db.ref('users/' + user.uid).get(), new Promise((_, no) => setTimeout(() => no(new Error('sin-red')), 8000))])).val();
+          try { localStorage.setItem(PERFIL, JSON.stringify(p)); } catch (x) { /* sin espacio */ }
+        } catch (e) {
+          if (/permission/i.test(String(e.code || e.message))) throw e;
+          sinRed = true;
+          try { p = JSON.parse(localStorage.getItem(PERFIL) || 'null'); } catch (x) { p = null; }
+        }
         if (!p || p.active !== true || (p.role !== 'constructor' && p.role !== 'supervisor')) throw new Error('sin-perfil');
         me = { uid: user.uid, name: p.name || p.username, username: p.username || '', role: p.role };
       } catch (e) {
         await auth.signOut();
-        $('login-err').textContent = 'Tu cuenta no tiene acceso al taller. Habla con el administrador.';
+        $('login-err').textContent = sinRed ? 'Sin internet. Entra una vez con internet en este equipo.' : 'Tu cuenta no tiene acceso al taller. Habla con el administrador.';
         return;
       }
     }
     document.querySelectorAll('.mgr').forEach(el => el.classList.toggle('hidden', !isJefe()));
     $('p-add').classList.toggle('hidden', !isJefe());
     $('tab-costos').classList.toggle('hidden', !isJefe());
+    $('tab-cotizar').classList.toggle('hidden', !isJefe());
     document.querySelector('.tabbar').classList.toggle('four', isJefe());
     $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
     cargarVisto(); avisadoHasta = Date.now();
@@ -231,6 +245,8 @@
     listen(db.ref('taller/materiales'), v => { materiales = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
+    if (isJefe() && window.CHCotizar) CHCotizar.iniciar({ db, toast, norm, quien, alSalir: f => offs.push(f), colores: coloresCatalogo,
+      retitular: () => { if (tab === 'cotizar') $('top-title').textContent = CHCotizar.titulo(); } });
     route();
   });
 
@@ -240,7 +256,13 @@
   }
 
   /* ─── NAVEGACIÓN (con #hash para que el botón atrás del celular funcione) ─── */
-  const TITLES = { proyectos: 'Proyectos', inventario: 'Inventario', costos: 'Costos' };
+  const TITLES = { proyectos: 'Proyectos', inventario: 'Inventario', costos: 'Costos', cotizar: 'Cotizaciones' };
+  /* colores del catálogo para cotizar, con cuántas tablas hay en el taller */
+  function coloresCatalogo() {
+    const hay = {};
+    Object.values(inventario).forEach(it => { if (esMadera(it)) hay[norm(it.color)] = (hay[norm(it.color)] || 0) + (Number(it.cantidad) || 0); });
+    return Object.entries(CATALOGO).flatMap(([marca, cs]) => cs.map(c => ({ nombre: c, marca, tablas: hay[norm(c)] || 0 })));
+  }
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.tab; }));
   $('p-back').addEventListener('click', () => { if (history.length > 1 && /^#p-/.test(location.hash)) history.back(); else location.hash = 'proyectos'; });
   window.addEventListener('hashchange', route);
@@ -254,18 +276,21 @@
     editEq = false;
     if (current !== route.ultimo) { matEdit = null; matVista = 'recepcion'; matFiltro = 'todo'; matTab = 'pieza'; matBusca = ''; route.ultimo = current; }
     const verHist = h === 'historial', verOtros = h === 'otros';   // historial y otros elementos viven dentro de Inventario
-    tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : (TITLES[h] ? h : 'proyectos');
-    if (tab === 'costos' && !isJefe()) tab = 'proyectos';
+    const verCot = h === 'cotizar-nueva' || /^q-/.test(h);           // cotizaciones: nueva, una cotización o uno de sus espacios
+    tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : verCot ? 'cotizar' : (TITLES[h] ? h : 'proyectos');
+    if ((tab === 'costos' || tab === 'cotizar') && !isJefe()) tab = 'proyectos';
+    if (tab !== 'cotizar') document.body.classList.remove('cz-ancho');
     $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
     $('t-proyecto').classList.toggle('hidden', !current);
     $('t-inventario').classList.toggle('hidden', tab !== 'inventario');
     $('t-costos').classList.toggle('hidden', tab !== 'costos');
+    $('t-cotizar').classList.toggle('hidden', tab !== 'cotizar');
     $('i-tablas').classList.toggle('hidden', verHist || verOtros);
     $('i-otros').classList.toggle('hidden', !verOtros);
     $('i-hist').classList.toggle('hidden', !verHist);
     $('i-view').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (verHist ? 'historial' : verOtros ? 'otros' : 'inventario')));
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    $('top-title').textContent = current ? projName(current) : TITLES[tab];
+    $('top-title').textContent = current ? projName(current) : tab === 'cotizar' && window.CHCotizar ? CHCotizar.mostrar(verCot ? h : 'cotizar') : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
     if (current) renderDetail(); else if (tab === 'proyectos') renderProjects();
     window.scrollTo(0, 0);

@@ -488,6 +488,34 @@
           ".validate": false
         }
       }
+    },
+    "taller-cotizaciones": {
+      ".read": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
+      "$id": {
+        ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
+        ".validate": "$id.length <= 40 && newData.hasChildren(['datos', 'cliente', 'actualizado'])",
+        "datos": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 200000"
+        },
+        "cliente": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+        },
+        "ubicacion": {
+          ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 120"
+        },
+        "estado": {
+          ".validate": "newData.val() === 'medicion' || newData.val() === 'propuesta' || newData.val() === 'pendiente' || newData.val() === 'aceptada' || newData.val() === 'rechazada'"
+        },
+        "actualizado": {
+          ".validate": "newData.isNumber()"
+        },
+        "por": {
+          ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 60"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

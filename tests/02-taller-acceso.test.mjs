@@ -27,10 +27,10 @@ describe('Taller · acceso', () => {
     await ctx.close();
   });
 
-  it('un jefe ve 3 pestañas (Historial va dentro de Inventario) y puede crear proyectos', async () => {
+  it('un jefe ve 4 pestañas (Historial va dentro de Inventario; Cotizar solo jefes) y puede crear proyectos', async () => {
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'nicolas');
-    assert.deepEqual(await pestanas(page), ['Proyectos', 'Inventario', 'Costos']);
+    assert.deepEqual(await pestanas(page), ['Proyectos', 'Inventario', 'Costos', 'Cotizar']);
     assert.ok(await page.isVisible('#p-add'));
     assert.deepEqual(errores, []);
     await ctx.close();

@@ -1,0 +1,801 @@
+/* ─── Cachas Taller · Cotizaciones: toma de medidas (taller/index.html, pestaña Cotizar) ───────────
+   Solo jefes. Pensado para iPad con lápiz y también para el celular.
+
+   Flujo: 5 preguntas (cliente, ubicación, qué incluye, color, teléfono) → lista de espacios
+   (cocina, closets de varios cuartos, mueble de TV, otro) → por espacio: forma → planta → frente.
+   Las propuestas (3 variantes 2D) y el 3D final se lanzan después con un botón (fase siguiente).
+
+   Sin internet: todo se guarda primero en el equipo (localStorage) y se sube a Firebase
+   (taller-cotizaciones/{id}) cuando hay señal. Si dos equipos cambian la misma cotización, queda la más reciente.
+
+   Datos de una cotización (en Firebase va como texto JSON en "datos", más cliente/ubicación/estado para listar):
+     { id, cliente, ubicacion, telefono, color, estado: 'medicion', creado, actualizado, por,
+       espacios: [{ id, tipo: cocina|closet|tv|otro, nombre, color?, forma, techo, medido, notas,
+                    tramos: [{ id, x, y, lado: 1|-1, isla?, segs: [{ id, a: ángulo (0 → derecha, 90 ↓), l: mm, ok }] }],
+                    bloques: [{ id, t: nevera|estufa|…, p: id de la pared, d: desde el inicio (mm), w: ancho, piso, alto }],
+                    paredes: { [idPared]: { bajos, altos, closet, mueble } } }] }
+   Medidas en milímetros. Los altos por defecto (zócalo, módulo bajo, alacenas) son provisionales hasta
+   tener las respuestas de Nicolás. */
+(function () {
+  const esc = s => CH.esc(s == null ? '' : s);
+  const LS = 'ch-cotizaciones-v1';
+  const RAD = Math.PI / 180;
+  const fmt = n => Math.round(Number(n) || 0).toLocaleString('es-CO');
+
+  const TIPOS = {
+    cocina: { n: 'Cocina', fondo: 600, formas: ['lineal', 'l', 'u', 'paralela', 'isla', 'libre'], zonas: ['bajos', 'altos'] },
+    closet: { n: 'Closet', fondo: 580, formas: ['recto', 'l', 'u', 'libre'], zonas: ['closet'] },
+    tv: { n: 'Mueble de TV', fondo: 450, formas: ['recto', 'l', 'libre'], zonas: ['mueble'] },
+    otro: { n: 'Otro mueble', fondo: 500, formas: ['recto', 'l', 'libre'], zonas: ['mueble'] },
+  };
+  const FORMAS = {
+    lineal: ['Lineal', 'M4 10h32'], recto: ['Una pared', 'M4 10h32'], l: ['En L', 'M4 6h28v24'], u: ['En U', 'M4 30V6h32v24'],
+    paralela: ['Paralela', 'M4 6h32M4 30h32'], isla: ['Con isla', 'M4 6h32M12 26h16'], libre: ['Dibujar libre', 'M5 30l8-8 14-14 4 4-14 14-8 8z'],
+  };
+  const ZONAS = { bajos: 'Muebles bajos', altos: 'Alacenas', closet: 'Closet', mueble: 'Mueble' };
+  /* bloques fijos: ocupa = el espacio no queda para módulos normales; zona = dónde estorba en el frente */
+  const BLQ = {
+    nevera: { n: 'Nevera', w: 700, f: 700, piso: 0, alto: 1800, ocupa: 1 },
+    estufa: { n: 'Estufa', w: 600, f: 600, piso: 0, alto: 900, ocupa: 1, campana: 1 },
+    lavaplatos: { n: 'Lavaplatos', w: 800, f: 600, piso: 0, alto: 900, ocupa: 1 },
+    horno: { n: 'Horno', w: 600, f: 600, piso: 0, alto: 900, ocupa: 1 },
+    ventana: { n: 'Ventana', w: 1000, f: 120, piso: 1000, alto: 1200, hueco: 1 },
+    puerta: { n: 'Puerta', w: 900, f: 120, piso: 0, alto: 2100, ocupa: 1, hueco: 1 },
+    columna: { n: 'Columna', w: 300, f: 300, piso: 0, alto: 0, ocupa: 1 },
+    agua: { n: 'Punto de agua', w: 100, f: 60, piso: 500, alto: 100, punto: 1 },
+    toma: { n: 'Toma', w: 100, f: 60, piso: 1100, alto: 100, punto: 1 },
+  };
+  const BLQ_DE = { cocina: ['nevera', 'estufa', 'lavaplatos', 'horno', 'ventana', 'puerta', 'columna', 'agua', 'toma'],
+    closet: ['ventana', 'puerta', 'columna', 'toma'], tv: ['ventana', 'puerta', 'columna', 'toma'], otro: ['ventana', 'puerta', 'columna', 'agua', 'toma'] };
+  const ALTOS = { techo: 2400, zocalo: 100, bajo: 720, meson: 30, sep: 600, alacena: 700, mueble: 450 };   // provisionales
+
+  let ctx = null, cots = {}, online = true, reglasOk = true;
+  const ui = { ruta: '', sel: null, modo: 'tocar', colocar: null, paso: {}, pared: {}, confirm: null, wz: null, busca: '', editar: false, otroTipo: false };
+  const $ = id => document.getElementById(id);
+  const root = () => $('t-cotizar');
+  const nid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+  /* ─── guardar en el equipo y subir a Firebase ─── */
+  function leer() { try { cots = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { cots = {}; } }
+  function escribirLS() {
+    try { localStorage.setItem(LS, JSON.stringify(cots)); }
+    catch (e) { ctx.toast('No queda espacio en este equipo para guardar.'); }
+  }
+  function guardar(c) {
+    c.actualizado = Date.now(); c.por = ctx.quien(); c.pend = true;
+    cots[c.id] = c; escribirLS(); subirPronto(); pintarEstado();
+  }
+  let tSubir = null, subiendo = false;
+  function subirPronto() { clearTimeout(tSubir); tSubir = setTimeout(subir, 500); }
+  const paraNube = c => {
+    const { pend, sub, ...d } = c;
+    return { datos: JSON.stringify(d), cliente: String(c.cliente || '').slice(0, 80), ubicacion: String(c.ubicacion || '').slice(0, 120),
+      estado: c.estado || 'medicion', actualizado: c.actualizado, por: String(c.por || '').slice(0, 60) };
+  };
+  async function subir() {
+    if (!online || subiendo || !ctx) return;
+    subiendo = true;
+    try {
+      for (const c of Object.values(cots).filter(x => x.pend)) {
+        const ref = ctx.db.ref('taller-cotizaciones/' + c.id), at = c.actualizado;
+        try {
+          if (c.borrada) await ref.remove(); else await ref.set(paraNube(c));
+          reglasOk = true;
+          const cur = cots[c.id];
+          if (cur && cur.actualizado === at) { if (cur.borrada) delete cots[c.id]; else { cur.pend = false; cur.sub = true; } escribirLS(); }
+        } catch (e) {
+          if (/permission/i.test(String(e.code || e.message))) reglasOk = false;
+          console.warn('cotizaciones', e.code || e.message); break;
+        }
+      }
+    } finally { subiendo = false; pintarEstado(); }
+  }
+  function mezclar(rem) {
+    let cambio = false;
+    for (const [id, r] of Object.entries(rem)) {
+      const l = cots[id];
+      if (!r || (l && (l.pend || (l.actualizado || 0) >= (r.actualizado || 0)))) continue;
+      try { const d = JSON.parse(r.datos); if (!d || d.id !== id) continue; d.pend = false; d.sub = true; cots[id] = d; cambio = true; } catch (e) { /* dañada: se ignora */ }
+    }
+    for (const [id, l] of Object.entries(cots)) if (!rem[id] && l.sub && !l.pend) { delete cots[id]; cambio = true; }   // la borraron en otro equipo
+    if (cambio) { escribirLS(); if (!editando()) render(); }
+  }
+  const editando = () => { const a = document.activeElement; return !!a && root() && root().contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
+
+  function estadoTxt() {
+    const pend = Object.values(cots).filter(c => c.pend).length;
+    if (!online) return ['off', 'Sin internet · todo queda guardado en este equipo y se sube al volver la señal'];
+    if (pend && !reglasOk) return ['warn', 'Guardado en este equipo · falta permiso en Firebase para subirlo'];
+    if (pend) return ['wait', 'Subiendo…'];
+    return ['ok', 'Todo sincronizado ✓'];
+  }
+  function pintarEstado() {
+    const [k, t] = estadoTxt();
+    document.querySelectorAll('.cz-sync').forEach(el => { el.className = 'cz-sync ' + k; el.textContent = t; });
+  }
+
+  /* ─── geometría ─── */
+  function puntos(t) {
+    let x = t.x, y = t.y; const p = [{ x, y }];
+    for (const s of t.segs) { x += Math.cos(s.a * RAD) * s.l; y += Math.sin(s.a * RAD) * s.l; x = Math.round(x); y = Math.round(y); p.push({ x, y }); }
+    return p;
+  }
+  function paredes(e) {
+    const out = []; let n = 0;
+    for (const t of e.tramos) {
+      const p = puntos(t);
+      t.segs.forEach((s, i) => {
+        const dx = Math.round(Math.cos(s.a * RAD) * 1e6) / 1e6, dy = Math.round(Math.sin(s.a * RAD) * 1e6) / 1e6, lado = t.lado || 1;
+        out.push({ n: ++n, t, s, a: p[i], b: p[i + 1], dx, dy, nx: -dy * lado, ny: dx * lado });
+      });
+    }
+    return out;
+  }
+  const fondoDe = (e, t) => (t && t.isla ? 900 : TIPOS[e.tipo].fondo);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /* espacios libres en una pared (para módulos normales): longitud menos los bloques que ocupan */
+  function libresEn(e, s, filtro = b => BLQ[b.t] && BLQ[b.t].ocupa) {
+    const L = s.l;
+    const occ = e.bloques.filter(b => b.p === s.id && filtro(b)).map(b => [clamp(b.d, 0, L), clamp(b.d + b.w, 0, L)]).sort((a, b) => a[0] - b[0]);
+    const out = []; let x = 0;
+    for (const [a, b] of occ) { if (a > x) out.push([x, a]); x = Math.max(x, b); }
+    if (x < L) out.push([x, L]);
+    return out.filter(([a, b]) => b - a >= 1);
+  }
+  function num(v) {
+    let s = String(v == null ? '' : v).trim().toLowerCase().replace(/\s/g, '');
+    if (!s) return NaN;
+    const metros = /\dm$/.test(s);
+    s = s.replace(/[^0-9.,]/g, '');
+    if (!s) return NaN;
+    const dec = parseFloat(s.replace(',', '.'));
+    if (metros || (/[.,]\d{1,2}$/.test(s) && dec < 20)) return Math.round(dec * 1000);
+    return parseInt(s.replace(/[.,]/g, ''), 10);
+  }
+
+  /* plantillas de forma (medidas de arranque, sin confirmar) */
+  function plantilla(tipo, forma) {
+    const seg = (a, l) => ({ id: nid('s'), a, l, ok: false });
+    const tr = (x, y, segs, extra = {}) => ({ id: nid('t'), x, y, lado: 1, segs, ...extra });
+    const largo = tipo === 'cocina' ? 3000 : tipo === 'closet' ? 2400 : 2000, lado2 = tipo === 'cocina' ? 2400 : 1800;
+    switch (forma) {
+      case 'l': return [tr(0, 0, [seg(0, largo), seg(90, lado2)])];
+      case 'u': return [tr(0, lado2, [seg(270, lado2), seg(0, largo), seg(90, lado2)])];
+      case 'paralela': return [tr(0, 0, [seg(0, largo)]), tr(0, 2400, [seg(0, largo)], { lado: -1 })];
+      case 'isla': return [tr(0, 0, [seg(0, 3600)]), tr(900, 1800, [seg(0, 1800)], { isla: true })];
+      case 'libre': return [];
+      default: return [tr(0, 0, [seg(0, largo)])];
+    }
+  }
+
+  /* ─── API para app.js ─── */
+  function iniciar(c) {
+    ctx = c; leer(); online = true; reglasOk = true;
+    const r = ctx.db.ref('taller-cotizaciones');
+    const h = r.on('value', s => { reglasOk = true; mezclar(s.val() || {}); pintarEstado(); },
+      err => { reglasOk = false; console.warn('taller-cotizaciones', err && err.code); pintarEstado(); });
+    ctx.alSalir(() => r.off('value', h));
+    const con = ctx.db.ref('.info/connected');
+    const hc = con.on('value', s => { online = !!s.val(); if (online) subirPronto(); pintarEstado(); });
+    ctx.alSalir(() => con.off('value', hc));
+    subirPronto();
+  }
+  /* h = hash sin "#": cotizar | cotizar-nueva | q-{id} | q-{id}/{espacio} */
+  function mostrar(h) {
+    if (h !== ui.ruta) { ui.sel = null; ui.colocar = null; ui.confirm = null; ui.editar = false; ui.otroTipo = false; if (h === 'cotizar-nueva' && !/^cotizar-nueva/.test(ui.ruta)) ui.wz = null; }
+    ui.ruta = h; render();
+    return titulo();
+  }
+  function rutaQ() {
+    const m = /^q-([^/]+)(?:\/(.+))?$/.exec(ui.ruta);
+    if (!m) return {};
+    const c = cots[m[1]]; if (!c || c.borrada) return { falta: true };
+    const e = m[2] ? (c.espacios || []).find(x => x.id === m[2]) : null;
+    return { c, e, falta: !!m[2] && !e };
+  }
+  function titulo() {
+    if (ui.ruta === 'cotizar-nueva') return 'Nueva cotización';
+    const { c, e } = rutaQ();
+    return e ? e.nombre : c ? c.cliente : 'Cotizaciones';
+  }
+
+  /* ─── vistas ─── */
+  function render() {
+    const el = root(); if (!el || !ctx) return;
+    const ancho = /^q-[^/]+\/./.test(ui.ruta);
+    document.body.classList.toggle('cz-ancho', ancho);
+    if (ui.ruta === 'cotizar-nueva') el.innerHTML = vWizard();
+    else if (/^q-/.test(ui.ruta)) {
+      const { c, e, falta } = rutaQ();
+      if (falta || !c) el.innerHTML = `<div class="empty">Esta cotización ya no existe.</div><button class="btn btn-ghost" type="button" data-ir="cotizar">Ver cotizaciones</button>`;
+      else el.innerHTML = e ? vEspacio(c, e) : vCot(c);
+    } else el.innerHTML = vLista();
+    pintarEstado();
+    montar();
+  }
+  const sync = () => '<p class="cz-sync"></p>';
+
+  /* lista de cotizaciones */
+  function resumenEsp(c) {
+    const n = {}; (c.espacios || []).forEach(e => { n[e.tipo] = (n[e.tipo] || 0) + 1; });
+    return Object.entries(n).map(([t, k]) => (k > 1 ? k + ' ' + (t === 'closet' ? 'closets' : TIPOS[t].n.toLowerCase() + 's') : TIPOS[t].n)).join(' · ');
+  }
+  function hace(t) {
+    const m = Math.round((Date.now() - (t || 0)) / 60000);
+    return m < 1 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  }
+  function vLista() {
+    return `<button class="btn" type="button" id="cz-nueva">+ Nueva cotización</button>
+      ${sync()}
+      <input class="search" id="cz-busca" type="search" placeholder="Buscar cliente o lugar" value="${esc(ui.busca)}">
+      <div id="cz-lista">${listaHtml()}</div>`;
+  }
+  function listaHtml() {
+    const q = ctx.norm(ui.busca);
+    const arr = Object.values(cots).filter(c => !c.borrada && (!q || ctx.norm(c.cliente + ' ' + c.ubicacion).includes(q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+    if (!arr.length) return `<div class="empty">${q ? 'No hay cotizaciones con esa búsqueda.' : 'Aún no hay cotizaciones.<br>Crea la primera con <b>+ Nueva cotización</b>.'}</div>`;
+    return arr.map(c => {
+      const es = c.espacios || [], med = es.filter(e => e.medido).length;
+      return `<button class="cz-card" type="button" data-cot="${esc(c.id)}">
+        <b>${esc(c.cliente)}</b><span class="cz-ubi">${esc(c.ubicacion || '')}</span>
+        <span class="cz-esp">${esc(resumenEsp(c))}</span>
+        <span class="cz-meta"><span class="cz-chip ${med === es.length && es.length ? 'ok' : ''}">${med} de ${es.length} medidos</span>${c.pend ? '<span class="cz-chip wait">en este equipo</span>' : ''}<span>${hace(c.actualizado)}</span></span>
+      </button>`;
+    }).join('');
+  }
+
+  /* asistente de 5 preguntas */
+  const PREG = ['¿Nombre del cliente?', '¿Dónde es el proyecto?', '¿Qué incluye el proyecto?', '¿Color de la madera?', 'Teléfono del cliente'];
+  function vWizard() {
+    const w = ui.wz || (ui.wz = { paso: 1, cliente: '', ubicacion: '', n: { cocina: 0, closet: 0, tv: 0, otro: 0 }, color: '', telefono: '', cbusca: '' });
+    const dots = [1, 2, 3, 4, 5].map(i => `<i class="${i <= w.paso ? 'on' : ''}"></i>`).join('');
+    let cuerpo = '';
+    if (w.paso === 1) cuerpo = `<input class="wz-in" id="wz-in" autocomplete="off" autocapitalize="words" maxlength="80" placeholder="Ej.: Carolina Pérez" value="${esc(w.cliente)}" enterkeyhint="next">`;
+    if (w.paso === 2) cuerpo = `<input class="wz-in" id="wz-in" autocomplete="off" maxlength="120" placeholder="Ciudad, barrio o dirección" value="${esc(w.ubicacion)}" enterkeyhint="next">`;
+    if (w.paso === 3) cuerpo = `<p class="wz-help">Marca todo lo que se va a hacer. Los closets pueden ser de varios cuartos.</p><div class="wz-tipos">${
+      Object.keys(TIPOS).map(t => `<div class="wz-tipo ${w.n[t] ? 'on' : ''}">
+        <button type="button" class="wz-tname" data-wt="${t}">${t === 'closet' ? 'Closets' : TIPOS[t].n}</button>
+        <div class="wz-cnt"><button type="button" data-wm="${t}" aria-label="Menos">−</button><b>${w.n[t]}</b><button type="button" data-wp="${t}" aria-label="Más">+</button></div>
+      </div>`).join('')}</div>`;
+    if (w.paso === 4) {
+      const q = ctx.norm(w.cbusca);
+      const cs = ctx.colores().filter(c => !q || ctx.norm(c.nombre).includes(q)).sort((a, b) => (b.tablas > 0) - (a.tablas > 0));
+      cuerpo = `<input class="search" id="wz-cbusca" type="search" placeholder="Buscar color" value="${esc(w.cbusca)}">
+        <div class="wz-colores"><button type="button" class="wz-color ${!w.color ? 'on' : ''}" data-wc="">Aún no se sabe</button>${
+        cs.map(c => `<button type="button" class="wz-color ${w.color === c.nombre ? 'on' : ''}" data-wc="${esc(c.nombre)}">${esc(c.nombre)}<small>${c.tablas ? c.tablas + ' en taller' : esc(c.marca)}</small></button>`).join('')}</div>`;
+    }
+    if (w.paso === 5) cuerpo = `<p class="wz-help">Opcional, para escribirle por WhatsApp.</p><input class="wz-in" id="wz-in" type="tel" inputmode="tel" autocomplete="off" maxlength="30" placeholder="300 123 4567" value="${esc(w.telefono)}" enterkeyhint="done">`;
+    return `<form class="wz" id="wz" novalidate>
+      <div class="wz-dots" aria-label="Pregunta ${w.paso} de 5">${dots}</div>
+      <p class="wz-n">Pregunta ${w.paso} de 5</p>
+      <h2 class="wz-q">${PREG[w.paso - 1]}</h2>
+      ${cuerpo}
+      <p class="err" id="wz-err"></p>
+      <div class="wz-nav">${w.paso > 1 ? '<button class="btn btn-ghost" type="button" id="wz-atras">Atrás</button>' : '<button class="btn btn-ghost" type="button" data-ir="cotizar">Cancelar</button>'}
+        <button class="btn" type="submit" id="wz-sig">${w.paso === 5 ? 'Crear cotización' : 'Siguiente'}</button></div>
+    </form>`;
+  }
+  function wzTomar() {
+    const w = ui.wz, inp = $('wz-in');
+    if (!inp) return;
+    if (w.paso === 1) w.cliente = inp.value.trim();
+    if (w.paso === 2) w.ubicacion = inp.value.trim();
+    if (w.paso === 5) w.telefono = inp.value.trim();
+  }
+  function wzSiguiente() {
+    const w = ui.wz; wzTomar();
+    const err = m => { $('wz-err').textContent = m; const i = $('wz-in'); if (i) i.focus(); };
+    if (w.paso === 1 && !w.cliente) return err('Escribe el nombre del cliente.');
+    if (w.paso === 2 && !w.ubicacion) return err('Escribe dónde es el proyecto.');
+    if (w.paso === 3 && !Object.values(w.n).some(Boolean)) return err('Marca al menos un espacio.');
+    if (w.paso < 5) { w.paso++; render(); const i = $('wz-in'); if (i) i.focus(); return; }
+    crear();
+  }
+  function nombresEsp(n) {
+    const out = [];
+    const add = (tipo, nombre) => out.push({ id: nid('e'), tipo, nombre, forma: null, techo: ALTOS.techo, medido: false, notas: '', tramos: [], bloques: [], paredes: {} });
+    for (let i = 0; i < n.cocina; i++) add('cocina', n.cocina > 1 ? 'Cocina ' + (i + 1) : 'Cocina');
+    for (let i = 0; i < n.closet; i++) add('closet', i === 0 ? 'Closet principal' : 'Closet cuarto ' + (i + 1));
+    for (let i = 0; i < n.tv; i++) add('tv', n.tv > 1 ? 'Mueble de TV ' + (i + 1) : 'Mueble de TV');
+    for (let i = 0; i < n.otro; i++) add('otro', n.otro > 1 ? 'Otro mueble ' + (i + 1) : 'Otro mueble');
+    return out;
+  }
+  function crear() {
+    const w = ui.wz;
+    const c = { id: nid('c'), cliente: w.cliente.slice(0, 80), ubicacion: w.ubicacion.slice(0, 120), telefono: w.telefono.slice(0, 30), color: w.color,
+      estado: 'medicion', creado: Date.now(), espacios: nombresEsp(w.n) };
+    guardar(c); ui.wz = null;
+    ctx.toast('Cotización creada · ahora mide cada espacio');
+    location.hash = 'q-' + c.id;
+  }
+
+  /* una cotización: datos y espacios */
+  function waLink(t) {
+    let d = String(t || '').replace(/\D/g, ''); if (!d) return '';
+    if (d.length === 10 && d[0] === '3') d = '57' + d;
+    return 'https://wa.me/' + d;
+  }
+  function vCot(c) {
+    const es = c.espacios || [], med = es.filter(e => e.medido).length;
+    const wa = waLink(c.telefono);
+    const datos = ui.editar ? `<form class="cz-datos cz-edit" id="cz-edit">
+        <label>Cliente<input id="qe-cliente" maxlength="80" value="${esc(c.cliente)}"></label>
+        <label>Ubicación<input id="qe-ubi" maxlength="120" value="${esc(c.ubicacion)}"></label>
+        <label>Teléfono<input id="qe-tel" type="tel" inputmode="tel" maxlength="30" value="${esc(c.telefono || '')}"></label>
+        <label>Color<select id="qe-color"><option value="">Aún no se sabe</option>${ctx.colores().map(x => `<option ${x.nombre === c.color ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+        <div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" id="qe-cancel">Cancelar</button><button class="btn btn-sm" type="submit">Guardar</button></div>
+      </form>`
+      : `<div class="cz-datos">
+        <div class="cz-dh"><div><b>${esc(c.cliente)}</b><span>${esc(c.ubicacion)}</span></div><button class="btn btn-ghost btn-sm" type="button" id="cz-editar">Editar</button></div>
+        <div class="cz-dl">${c.color ? `<span class="cz-chip">🎨 ${esc(c.color)}</span>` : '<span class="cz-chip">🎨 color por definir</span>'}
+          ${c.telefono ? (wa ? `<a class="cz-chip wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(c.telefono)}</a>` : `<span class="cz-chip">${esc(c.telefono)}</span>`) : ''}</div>
+      </div>`;
+    const tipos = Object.keys(TIPOS).map(t => `<button class="btn btn-ghost btn-sm" type="button" data-addesp="${t}">${TIPOS[t].n}</button>`).join('');
+    const listos = es.length && med === es.length;
+    return `${datos}${sync()}
+      <div class="h-sec"><h2>Espacios</h2><span>${med} de ${es.length} medidos</span></div>
+      <div class="cz-esps">${es.map(e => {
+        const P = paredes(e), sin = P.filter(p => !p.s.ok).length;
+        const est = e.medido ? ['ok', 'Medido ✓'] : P.length ? ['wait', sin ? 'Faltan ' + sin + (sin > 1 ? ' medidas' : ' medida') : 'En proceso'] : ['', 'Sin medir'];
+        return `<button class="cz-espr" type="button" data-esp="${esc(e.id)}"><span class="cz-espn"><b>${esc(e.nombre)}</b><small>${e.forma ? FORMAS[e.forma][0] + (P.length ? ' · ' + P.map(p => fmt(p.s.l)).join(' + ') + ' mm' : '') : TIPOS[e.tipo].n}</small></span><span class="cz-chip ${est[0]}">${est[1]}</span></button>`;
+      }).join('')}</div>
+      ${ui.otroTipo ? `<div class="cz-addesp">${tipos}</div>` : '<button class="btn btn-ghost" type="button" id="cz-addesp">+ Agregar espacio</button>'}
+      <div class="cz-sig">
+        <button class="btn btn-dark" type="button" disabled>Generar propuestas (3 variantes 2D)</button>
+        <p class="muted">${listos ? 'Todo medido.' : 'Primero mide todos los espacios.'} Las propuestas se activan cuando la biblioteca de módulos esté lista con las respuestas de Nicolás. El 3D sale de la variante que elijas.</p>
+      </div>
+      <button class="btn btn-danger" type="button" id="cz-borrar">${ui.confirm === 'cot' ? 'Toca otra vez para borrar la cotización' : 'Borrar cotización'}</button>`;
+  }
+
+  /* un espacio: forma → planta → frente */
+  function pasoDe(e) {
+    if (ui.paso[e.id]) return ui.paso[e.id];
+    if (!e.forma) return 'forma';
+    return 'planta';
+  }
+  function vEspacio(c, e) {
+    const paso = pasoDe(e);
+    const tabs = [['forma', '1 Forma'], ['planta', '2 Planta'], ['frente', '3 Frente']]
+      .map(([k, n]) => `<button type="button" class="${paso === k ? 'on' : ''}" data-paso="${k}" ${k !== 'forma' && !e.forma ? 'disabled' : ''}>${n}</button>`).join('');
+    let cuerpo = '';
+    if (paso === 'forma') cuerpo = vForma(c, e);
+    if (paso === 'planta') cuerpo = vPlanta(e);
+    if (paso === 'frente') cuerpo = vFrente(e);
+    return `<div class="cz-ehead"><button class="cz-back" type="button" data-ir="q-${esc(c.id)}">← ${esc(c.cliente)}</button>${sync()}</div>
+      <div class="seg cz-pasos">${tabs}</div>
+      ${cuerpo}
+      ${e.forma ? `<label class="cz-notas">Notas de la visita<textarea id="cz-notas" rows="2" maxlength="1000" placeholder="Ej.: la pared de la estufa no está a plomo">${esc(e.notas || '')}</textarea></label>
+      <button class="btn ${e.medido ? 'btn-ghost' : ''}" type="button" id="cz-medido">${e.medido ? '✓ Espacio medido · marcar como pendiente' : 'Listo · espacio medido ✓'}</button>` : ''}`;
+  }
+  function vForma(c, e) {
+    const T = TIPOS[e.tipo];
+    return `<div class="cz-fdat">
+        <label>Nombre<input id="qf-nombre" maxlength="60" value="${esc(e.nombre)}"></label>
+        <label>Color<select id="qf-color"><option value="">Igual a la cotización${c.color ? ' (' + esc(c.color) + ')' : ''}</option>${ctx.colores().map(x => `<option ${x.nombre === e.color ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+      </div>
+      <h3 class="cz-h3">¿Qué forma tiene?</h3>
+      <div class="cz-formas">${T.formas.map(f => `<button type="button" class="cz-forma ${e.forma === f ? 'on' : ''}" data-forma="${f}">
+        <svg viewBox="0 0 40 36" aria-hidden="true"><path d="${FORMAS[f][1]}"/></svg><span>${FORMAS[f][0]}</span></button>`).join('')}</div>
+      ${ui.confirm && ui.confirm.startsWith('forma:') ? `<p class="cz-aviso">Ya hay paredes dibujadas. Toca otra vez <b>${FORMAS[ui.confirm.slice(6)][0]}</b> para reemplazarlas.</p>` : ''}
+      <button class="btn btn-ghost btn-sm cz-delesp" type="button" id="cz-delesp">${ui.confirm === 'esp' ? 'Toca otra vez para quitar este espacio' : 'Quitar este espacio'}</button>`;
+  }
+
+  /* planta (vista desde arriba) */
+  function vPlanta(e) {
+    const pal = BLQ_DE[e.tipo].map(t => `<button type="button" class="cz-blq ${ui.colocar === t ? 'on' : ''}" data-add="${t}">${BLQ[t].n}</button>`).join('');
+    const P = paredes(e);
+    return `<div class="cz-tools">
+        <div class="seg cz-modo"><button type="button" class="${ui.modo === 'tocar' ? 'on' : ''}" data-modo="tocar">Tocar</button><button type="button" class="${ui.modo === 'dibujar' ? 'on' : ''}" data-modo="dibujar">✏️ Dibujar</button></div>
+      </div>
+      <div class="cz-pal" aria-label="Elementos fijos">${pal}</div>
+      <div class="cz-lienzo ${ui.modo === 'dibujar' ? 'dibujar' : ''}">${svgPlanta(e)}</div>
+      <div class="cz-panel" id="cz-panel">${panelPlanta(e, P)}</div>
+      ${P.length ? `<div class="cz-libres"><h3 class="cz-h3">Espacio libre para módulos</h3>${P.map(p => `<div class="cz-lib"><b>P${p.n}</b> ${fmt(p.s.l)} mm${p.s.ok ? '' : ' <span class="cz-chip warn">sin medir</span>'} · libre: ${libresEn(e, p.s).map(([a, b]) => fmt(b - a)).join(' + ') || '0'} mm</div>`).join('')}</div>` : ''}`;
+  }
+  function vb(e, P) {
+    if (!P.length) return { x: -500, y: -500, w: 4000, h: 3000 };
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const add = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+    for (const p of P) { const f = fondoDe(e, p.t); add(p.a.x, p.a.y); add(p.b.x, p.b.y); add(p.a.x + p.nx * f, p.a.y + p.ny * f); add(p.b.x + p.nx * f, p.b.y + p.ny * f); }
+    const pad = Math.max(700, (x1 - x0 + y1 - y0) * 0.12);
+    let w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad;
+    if (P.some(p => Math.abs(p.dx) < 0.5)) w += Math.max(w, h) / 100 * 22;   // espacio para las medidas al lado de paredes verticales
+    w = Math.max(w, 2500); h = Math.max(h, 1800);
+    return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
+  }
+  function svgPlanta(e) {
+    const P = paredes(e), V = vb(e, P), u = Math.max(V.w, V.h) / 100;
+    const sel = ui.sel || {};
+    let s = `<svg id="cz-svg" class="cz-svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" style="aspect-ratio:${Math.round(V.w)} / ${Math.round(V.h)}" data-u="${u}" role="img" aria-label="Planta del espacio">
+      <defs><pattern id="cz-grid" width="250" height="250" x="-125" y="-125" patternUnits="userSpaceOnUse"><circle cx="125" cy="125" r="${u * 0.32}" class="cz-dot"/></pattern></defs>
+      <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#cz-grid)"/>`;
+    for (const p of P) {   // franja de muebles
+      const f = fondoDe(e, p.t);
+      s += `<polygon class="cz-band" points="${p.a.x},${p.a.y} ${p.b.x},${p.b.y} ${p.b.x + p.nx * f},${p.b.y + p.ny * f} ${p.a.x + p.nx * f},${p.a.y + p.ny * f}"/>`;
+      if (p.s.ok) for (const [a, b] of libresEn(e, p.s)) if (b - a >= 250) {
+        const m = (a + b) / 2, x = p.a.x + p.dx * m + p.nx * f / 2, y = p.a.y + p.dy * m + p.ny * f / 2;
+        s += `<text class="cz-libt" x="${x}" y="${y}" font-size="${u * 1.9}">${fmt(b - a)}</text>`;
+      }
+    }
+    for (const b of e.bloques) {   // elementos fijos
+      const p = P.find(x => x.s.id === b.p); if (!p) continue;
+      const B = BLQ[b.t] || {}, f = B.f || 300, d0 = clamp(b.d, 0, p.s.l), d1 = clamp(b.d + b.w, 0, p.s.l);
+      const A = { x: p.a.x + p.dx * d0, y: p.a.y + p.dy * d0 }, Z = { x: p.a.x + p.dx * d1, y: p.a.y + p.dy * d1 };
+      const cls = 'cz-bl ' + b.t + (sel.k === 'blq' && sel.id === b.id ? ' sel' : '');
+      s += `<g class="${cls}" data-blq="${esc(b.id)}"><polygon points="${A.x},${A.y} ${Z.x},${Z.y} ${Z.x + p.nx * f},${Z.y + p.ny * f} ${A.x + p.nx * f},${A.y + p.ny * f}"/>
+        <text x="${(A.x + Z.x) / 2 + p.nx * (f / 2 + (B.hueco ? u * 2.4 : 0))}" y="${(A.y + Z.y) / 2 + p.ny * (f / 2 + (B.hueco ? u * 2.4 : 0))}" font-size="${u * 2}">${esc(B.n || b.t)}</text></g>`;
+    }
+    for (const p of P) {   // paredes y medidas
+      const on = sel.k === 'seg' && sel.id === p.s.id;
+      s += `<line class="cz-wall ${p.s.ok ? '' : 'sin'} ${on ? 'sel' : ''}" x1="${p.a.x}" y1="${p.a.y}" x2="${p.b.x}" y2="${p.b.y}" stroke-width="${u * 1.1}"/>`;
+      const vert = Math.abs(p.dx) < 0.5, anc = !vert ? 'middle' : -p.nx > 0 ? 'start' : 'end';   // en paredes verticales el texto va al lado
+      const off = vert ? u * 2.2 : u * 3.4, mx = (p.a.x + p.b.x) / 2 - p.nx * off, my = (p.a.y + p.b.y) / 2 - p.ny * off;
+      s += `<text class="cz-med ${p.s.ok ? '' : 'sin'}" x="${mx}" y="${my}" style="text-anchor:${anc}" font-size="${u * 2.7}">P${p.n} · ${p.s.ok ? fmt(p.s.l) : '¿' + fmt(p.s.l) + '?'}</text>`;
+      if (on) s += `<circle class="cz-ini" cx="${p.a.x}" cy="${p.a.y}" r="${u * 1.3}"/><text class="cz-init" x="${p.a.x - p.dx * u * 2.2 - p.nx * u * 2.2}" y="${p.a.y - p.dy * u * 2.2 - p.ny * u * 2.2}" style="text-anchor:${vert ? anc : p.dx > 0 ? 'end' : 'start'}" font-size="${u * 1.9}">inicio</text>`;
+      s += `<line class="cz-hit" data-seg="${esc(p.s.id)}" x1="${p.a.x}" y1="${p.a.y}" x2="${p.b.x}" y2="${p.b.y}" stroke-width="${u * 6}"/>`;
+    }
+    for (const t of e.tramos) {   // flechas para seguir la pared
+      if (!t.segs.length || t.isla) continue;
+      const p = puntos(t), end = p[p.length - 1], last = t.segs[t.segs.length - 1].a;
+      for (const a of [0, 90, 180, 270]) {
+        if (((a - last + 360) % 360) === 180) continue;
+        const r = u * 2.3, cx = end.x + Math.cos(a * RAD) * u * 6.5, cy = end.y + Math.sin(a * RAD) * u * 6.5;
+        s += `<g class="cz-arrow" data-arrow="${esc(t.id)}:${a}"><circle cx="${cx}" cy="${cy}" r="${r}"/><path d="M${cx - r * 0.45},${cy}L${cx + r * 0.45},${cy}M${cx + r * 0.05},${cy - r * 0.4}L${cx + r * 0.45},${cy}L${cx + r * 0.05},${cy + r * 0.4}" transform="rotate(${a} ${cx} ${cy})" stroke-width="${u * 0.45}"/></g>`;
+      }
+    }
+    if (!P.length) s += `<text class="cz-vacio" x="${V.x + V.w / 2}" y="${V.y + V.h / 2}" font-size="${u * 3.2}">Toca ✏️ Dibujar y traza las paredes</text>`;
+    s += `<line id="cz-prev" class="cz-prev" x1="0" y1="0" x2="0" y2="0" stroke-width="${u * 0.9}" visibility="hidden"/><text id="cz-prevt" class="cz-med" font-size="${u * 2.7}" visibility="hidden"></text></svg>`;
+    return s;
+  }
+  function panelPlanta(e, P) {
+    const sel = ui.sel;
+    if (ui.colocar) return `<p class="cz-hint">Toca la pared donde va <b>${BLQ[ui.colocar].n.toLowerCase()}</b>. <button class="cz-link" type="button" data-cancelar>Cancelar</button></p>`;
+    if (sel && sel.k === 'seg') {
+      const p = P.find(x => x.s.id === sel.id);
+      if (p) {
+        const dir = { 0: 'hacia la derecha', 90: 'hacia abajo', 180: 'hacia la izquierda', 270: 'hacia arriba' }[p.s.a] || '';
+        return `<form class="cz-med-f" id="cz-med-f"><span class="cz-ptit">Pared ${p.n} <small>${dir}</small></span>
+          <label class="cz-numl"><input class="cz-num" id="cz-l" inputmode="decimal" autocomplete="off" value="${p.s.ok ? p.s.l : ''}" placeholder="${p.s.l}" enterkeyhint="next" aria-label="Medida de la pared ${p.n} en milímetros"><span>mm</span></label>
+          <button class="btn btn-sm" type="submit">✓</button></form>
+          <div class="cz-acc"><button type="button" class="cz-link" data-acc="lado">⇄ Muebles al otro lado</button><button type="button" class="cz-link" data-acc="frente">Ver frente</button><button type="button" class="cz-link warn" data-acc="borrar">Borrar pared</button></div>`;
+      }
+    }
+    if (sel && sel.k === 'blq') {
+      const b = e.bloques.find(x => x.id === sel.id), p = b && P.find(x => x.s.id === b.p);
+      if (b && p) return panelBloque(b, p);
+    }
+    if (!P.length) return '<p class="cz-hint">Elige una forma en el paso 1, o dibuja: toca ✏️ Dibujar y arrastra el dedo o el lápiz de un punto a otro.</p>';
+    const sin = P.filter(p => !p.s.ok).length;
+    return `<p class="cz-hint">${sin ? `Faltan <b>${sin}</b> ${sin > 1 ? 'medidas' : 'medida'}: toca una pared para escribir su largo.` : 'Todas las paredes tienen medida ✓.'} Las flechas al final de la pared agregan otra. Para poner nevera, estufa, ventana… toca el elemento arriba y luego la pared.</p>
+      ${sin ? '<button class="btn btn-sm" type="button" data-siguiente>Medir la siguiente pared</button>' : ''}`;
+  }
+  function panelBloque(b, p) {
+    const B = BLQ[b.t];
+    return `<form class="cz-blf" id="cz-blf" data-b="${esc(b.id)}"><span class="cz-ptit">${esc(B.n)} <small>en pared ${p.n}</small></span>
+      <div class="cz-grid2">
+        <label>Ancho<span class="cz-numl"><input class="cz-num" data-k="w" inputmode="decimal" value="${b.w}"><span>mm</span></span></label>
+        <label>Desde el inicio<span class="cz-numl"><input class="cz-num" data-k="d" inputmode="decimal" value="${b.d}"><span>mm</span></span></label>
+        ${B.hueco || B.punto ? `<label>Altura desde el piso<span class="cz-numl"><input class="cz-num" data-k="piso" inputmode="decimal" value="${b.piso}"><span>mm</span></span></label>
+        <label>Alto<span class="cz-numl"><input class="cz-num" data-k="alto" inputmode="decimal" value="${b.alto}"><span>mm</span></span></label>` : ''}
+      </div>
+      <div class="cz-acc"><button class="btn btn-sm" type="submit">✓ Listo</button><button type="button" class="cz-link warn" data-borrarb>Quitar</button></div></form>`;
+  }
+
+  /* frente (vista de cada pared) */
+  function zonasDe(e, s) {
+    const z = e.paredes[s.id];
+    if (z) return z;
+    const d = {}; TIPOS[e.tipo].zonas.forEach(k => { d[k] = true; }); return d;
+  }
+  function vFrente(e) {
+    const P = paredes(e);
+    if (!P.length) return '<div class="empty">Primero dibuja las paredes en la planta.</div>';
+    let pid = ui.pared[e.id]; if (!P.some(p => p.s.id === pid)) pid = P[0].s.id;
+    ui.pared[e.id] = pid;
+    const p = P.find(x => x.s.id === pid), z = zonasDe(e, p.s);
+    const sel = ui.sel && ui.sel.k === 'blq' ? e.bloques.find(b => b.id === ui.sel.id && b.p === pid) : null;
+    return `<div class="cz-chips">${P.map(x => `<button type="button" class="chip ${x.s.id === pid ? 'on' : ''}" data-pared="${esc(x.s.id)}">P${x.n} · ${x.s.ok ? fmt(x.s.l) : '¿?'}</button>`).join('')}</div>
+      <div class="cz-lienzo">${svgFrente(e, p, z)}</div>
+      <div class="cz-panel">${sel ? panelBloque(sel, p) : `
+        <div class="cz-grid2">
+          <label>Largo de esta pared<span class="cz-numl"><input class="cz-num" id="qf-l" inputmode="decimal" value="${p.s.ok ? p.s.l : ''}" placeholder="${p.s.l}"><span>mm</span></span></label>
+          <label>Alto del techo<span class="cz-numl"><input class="cz-num" id="qf-techo" inputmode="decimal" value="${e.techo || ALTOS.techo}"><span>mm</span></span></label>
+        </div>
+        <div class="cz-zonas">${TIPOS[e.tipo].zonas.map(k => `<label class="cz-sw"><input type="checkbox" data-zona="${k}" ${z[k] ? 'checked' : ''}><span>${ZONAS[k]} en esta pared</span></label>`).join('')}</div>
+        <p class="cz-hint">Toca un elemento del dibujo (ventana, puerta…) para cambiar su altura. Los altos de muebles son provisionales hasta tener las reglas de la biblioteca.</p>`}</div>`;
+  }
+  function svgFrente(e, p, z) {
+    const L = p.s.l, H = e.techo || ALTOS.techo, pad = Math.max(L, H) * 0.12, u = Math.max(L + 2 * pad, H + 2 * pad) / 100;
+    const Y = h => H - h;   // y del dibujo desde la altura sobre el piso
+    let s = `<svg id="cz-svgf" class="cz-svg cz-fr" viewBox="${-pad} ${-pad} ${L + 2 * pad} ${H + 2 * pad}" style="aspect-ratio:${Math.round(L + 2 * pad)} / ${Math.round(H + 2 * pad)}" role="img" aria-label="Frente de la pared">
+      <rect class="cz-muro" x="0" y="0" width="${L}" height="${H}"/>`;
+    const blqs = e.bloques.filter(b => b.p === p.s.id);
+    const zona = (y0, y1, cls, txt, bloquea) => {
+      const libres = libresEn(e, p.s, bloquea);
+      for (const [a, b] of libres) {
+        s += `<rect class="cz-zona ${cls}" x="${a}" y="${Y(y1)}" width="${b - a}" height="${y1 - y0}"/>`;
+        if (b - a >= 250) s += `<text class="cz-libt" x="${(a + b) / 2}" y="${Y((y0 + y1) / 2)}" font-size="${u * 2}">${fmt(b - a)}</text>`;
+      }
+      tits += `<text class="cz-ztit" x="${u}" y="${Y(y1) + u * 2.6}" font-size="${u * 1.8}">${txt}</text>`;
+    };
+    let tits = '';
+    const A = ALTOS, alto0 = A.zocalo + A.bajo + A.meson, alac0 = alto0 + A.sep, alac1 = Math.min(H, alac0 + A.alacena);
+    const solapa = (b, y0, y1) => { const B = BLQ[b.t]; if (B.punto) return false; if (B.ocupa && !B.hueco) return true; const a = b.piso, top = b.alto ? b.piso + b.alto : H; return a < y1 && top > y0; };
+    if (z.bajos) zona(0, alto0, 'bajo', 'Bajos', b => b.t !== 'ventana' && solapa(b, 0, alto0));
+    if (z.altos && alac1 > alac0) zona(alac0, alac1, 'alto', 'Alacenas', b => BLQ[b.t].campana || b.t === 'nevera' || solapa(b, alac0, alac1));
+    if (z.closet) zona(0, Math.min(H, 2400), 'closet', 'Closet', b => solapa(b, 0, 2400));
+    if (z.mueble) zona(0, A.mueble, 'bajo', 'Mueble', b => solapa(b, 0, A.mueble));
+    for (const b of blqs) {
+      const B = BLQ[b.t], top = B.punto ? b.piso + b.alto : b.alto ? b.piso + b.alto : H, x0 = clamp(b.d, 0, L), x1 = clamp(b.d + b.w, 0, L);
+      const on = ui.sel && ui.sel.k === 'blq' && ui.sel.id === b.id;
+      s += `<g class="cz-bl ${b.t} ${on ? 'sel' : ''}" data-blq="${esc(b.id)}"><rect x="${x0}" y="${Y(Math.min(top, H))}" width="${Math.max(x1 - x0, 1)}" height="${Math.min(top, H) - b.piso}"/>
+        <text x="${(x0 + x1) / 2}" y="${Y((b.piso + Math.min(top, H)) / 2)}" font-size="${u * 1.9}">${esc(B.n)}</text></g>`;
+      if (B.campana && z.altos) s += `<text class="cz-ztit" x="${(x0 + x1) / 2}" y="${Y(alac0 + 300)}" font-size="${u * 1.7}" style="text-anchor:middle">campana</text>`;
+    }
+    s += tits + `<line class="cz-piso" x1="${-pad * 0.6}" y1="${H}" x2="${L + pad * 0.6}" y2="${H}" stroke-width="${u * 0.8}"/>
+      <text class="cz-med" x="${L / 2}" y="${H + pad * 0.62}" font-size="${u * 2.6}">${p.s.ok ? fmt(L) : '¿' + fmt(L) + '?'} mm</text>
+      <text class="cz-med" x="${-pad * 0.55}" y="${H / 2}" font-size="${u * 2.4}" transform="rotate(-90 ${-pad * 0.55} ${H / 2})">techo ${fmt(H)}</text></svg>`;
+    return s;
+  }
+
+  /* redibuja solo el dibujo (y lo que depende de él) sin tocar el campo donde se está escribiendo */
+  function redibujar() {
+    const r = actual(), lz = document.querySelector('#t-cotizar .cz-lienzo'); if (!r || !lz) return;
+    const paso = pasoDe(r.e);
+    if (paso === 'planta') {
+      lz.innerHTML = svgPlanta(r.e);
+      const lib = document.querySelector('#t-cotizar .cz-libres'), tmp = document.createElement('div');
+      tmp.innerHTML = vPlanta(r.e); const nl = tmp.querySelector('.cz-libres');
+      if (lib && nl) lib.replaceWith(nl);
+    } else if (paso === 'frente') {
+      const P = paredes(r.e), p = P.find(x => x.s.id === ui.pared[r.e.id]); if (!p) return;
+      lz.innerHTML = svgFrente(r.e, p, zonasDe(r.e, p.s));
+      const ch = document.querySelector('#t-cotizar .cz-chips'), tmp = document.createElement('div');
+      tmp.innerHTML = vFrente(r.e); const nc = tmp.querySelector('.cz-chips');
+      if (ch && nc) ch.replaceWith(nc);
+    }
+    montarSvg();
+  }
+
+  /* ─── acciones ─── */
+  function actual() { const r = rutaQ(); return r.c && r.e ? r : null; }
+  function cambiar(fn) { const r = actual(); if (!r) return; fn(r.e, r.c); r.c.espacios = r.c.espacios.map(x => (x.id === r.e.id ? r.e : x)); guardar(r.c); }
+  function siguienteSinMedir(e, desde) {
+    const P = paredes(e), i = P.findIndex(p => p.s.id === desde);
+    return P.slice(i + 1).concat(P.slice(0, Math.max(i, 0))).find(p => !p.s.ok);
+  }
+  function focoMedida() { const i = $('cz-l'); if (i) { i.focus(); try { i.select(); } catch (x) { /* ignore */ } } }
+  function selSeg(id) { ui.sel = id ? { k: 'seg', id } : null; ui.colocar = null; render(); focoMedida(); }
+  function aplicarMedida() {
+    const r = actual(); if (!r || !ui.sel || ui.sel.k !== 'seg') return;
+    const inp = $('cz-l'), raw = inp.value.trim(), v = raw ? num(raw) : NaN;
+    const P = paredes(r.e), p = P.find(x => x.s.id === ui.sel.id); if (!p) return;
+    if (!raw && !p.s.ok) { ctx.toast('Escribe la medida en milímetros'); inp.focus(); return; }
+    if (raw && (!(v >= 50) || v > 20000)) { ctx.toast('Medida no válida: escribe entre 50 y 20.000 mm'); inp.focus(); return; }
+    cambiar(e => { const s = paredes(e).find(x => x.s.id === p.s.id).s; if (raw) s.l = v; s.ok = true; e.medido = false; });
+    const sig = siguienteSinMedir(actual().e, p.s.id);
+    if (sig) selSeg(sig.s.id);
+    else { ui.sel = null; render(); ctx.toast('Todas las paredes tienen medida ✓'); }
+  }
+  function agregarSeg(tramoId, a) {
+    const nuevo = { id: nid('s'), a, l: 1000, ok: false };
+    cambiar(e => { const t = e.tramos.find(x => x.id === tramoId); if (t) t.segs.push(nuevo); e.medido = false; });
+    selSeg(nuevo.id);
+  }
+  function colocarBloque(segId, pt) {
+    const r = actual(); if (!r) return;
+    const p = paredes(r.e).find(x => x.s.id === segId); if (!p) return;
+    const B = BLQ[ui.colocar], proy = (pt.x - p.a.x) * p.dx + (pt.y - p.a.y) * p.dy;
+    const w = Math.min(B.w, p.s.l), d = Math.round(clamp(proy - w / 2, 0, p.s.l - w) / 10) * 10;
+    const b = { id: nid('b'), t: ui.colocar, p: segId, d, w, piso: B.piso, alto: B.alto };
+    cambiar(e => { e.bloques.push(b); e.medido = false; });
+    ui.colocar = null; ui.sel = { k: 'blq', id: b.id }; render();
+  }
+  function guardarBloque(form) {
+    const id = form.dataset.b; let mal = false;
+    cambiar(e => {
+      const b = e.bloques.find(x => x.id === id); if (!b) return;
+      const s = paredes(e).find(x => x.s.id === b.p).s;
+      form.querySelectorAll('[data-k]').forEach(i => {
+        const v = num(i.value);
+        if (!(v >= 0) || v > 20000) { mal = true; return; }
+        b[i.dataset.k] = v;
+      });
+      b.w = clamp(b.w, 10, s.l); b.d = clamp(b.d, 0, Math.max(0, s.l - b.w));
+    });
+    if (mal) ctx.toast('Revisa las medidas: solo números en mm');
+  }
+
+  /* dibujo con dedo o lápiz */
+  let traz = null;
+  function svgPunto(svg, ev) {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const m = svg.getScreenCTM(); return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 };
+  }
+  function enganche(e, pt) {   // final de una pared cercana o punto de la cuadrícula
+    const u = 400;
+    for (const t of e.tramos) { if (t.isla || !t.segs.length) continue; const p = puntos(t), f = p[p.length - 1]; if (Math.hypot(f.x - pt.x, f.y - pt.y) < u) return { x: f.x, y: f.y, tramo: t.id }; }
+    return { x: Math.round(pt.x / 250) * 250, y: Math.round(pt.y / 250) * 250, tramo: null };
+  }
+  function finTrazo(ini, pt) {
+    const dx = pt.x - ini.x, dy = pt.y - ini.y;
+    const a = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 180) : (dy >= 0 ? 90 : 270);
+    const l = Math.round(Math.abs(a % 180 === 0 ? dx : dy) / 50) * 50;
+    return { a, l, x: ini.x + Math.cos(a * RAD) * l, y: ini.y + Math.sin(a * RAD) * l };
+  }
+  function montarSvg() {
+    const fr = $('cz-svgf');
+    if (fr) fr.addEventListener('click', ev => { const b = ev.target.closest('[data-blq]'); ui.sel = b ? { k: 'blq', id: b.dataset.blq } : null; render(); });
+    const svg = $('cz-svg'); if (!svg) return;
+    svg.addEventListener('pointerdown', ev => {
+      const r = actual(); if (!r) return;
+      const arrow = ev.target.closest('[data-arrow]');
+      if (arrow) { ev.preventDefault(); const [t, a] = arrow.dataset.arrow.split(':'); agregarSeg(t, +a); return; }
+      const blq = ev.target.closest('[data-blq]');
+      const hit = ev.target.closest('[data-seg]');
+      if (ui.colocar) { if (hit) { ev.preventDefault(); colocarBloque(hit.dataset.seg, svgPunto(svg, ev)); } return; }
+      if (ui.modo === 'dibujar' || ev.pointerType === 'pen') {
+        if (blq || (hit && ui.modo !== 'dibujar')) { /* con el lápiz también se puede tocar */ } else {
+          ev.preventDefault();
+          traz = { ini: enganche(r.e, svgPunto(svg, ev)), id: ev.pointerId };
+          try { svg.setPointerCapture(ev.pointerId); } catch (x) { /* ignore */ }
+          return;
+        }
+      }
+      if (blq) { ui.sel = { k: 'blq', id: blq.dataset.blq }; render(); return; }
+      if (hit) { selSeg(hit.dataset.seg); return; }
+      if (ui.sel) { ui.sel = null; render(); }
+    });
+    svg.addEventListener('pointermove', ev => {
+      if (!traz || ev.pointerId !== traz.id) return;
+      const f = finTrazo(traz.ini, svgPunto(svg, ev)), ln = $('cz-prev'), tx = $('cz-prevt');
+      ln.setAttribute('x1', traz.ini.x); ln.setAttribute('y1', traz.ini.y); ln.setAttribute('x2', f.x); ln.setAttribute('y2', f.y); ln.setAttribute('visibility', 'visible');
+      tx.setAttribute('x', (traz.ini.x + f.x) / 2); tx.setAttribute('y', (traz.ini.y + f.y) / 2 - (+svg.dataset.u) * 2.5); tx.textContent = fmt(f.l); tx.setAttribute('visibility', 'visible');
+    });
+    const fin = ev => {
+      if (!traz || ev.pointerId !== traz.id) return;
+      const ini = traz.ini; traz = null;
+      const f = finTrazo(ini, svgPunto(svg, ev));
+      if (f.l < 200) { const ln = $('cz-prev'); if (ln) ln.setAttribute('visibility', 'hidden'); const tx = $('cz-prevt'); if (tx) tx.setAttribute('visibility', 'hidden'); return; }
+      const seg = { id: nid('s'), a: f.a, l: f.l, ok: false };
+      cambiar(e => {
+        const t = ini.tramo && e.tramos.find(x => x.id === ini.tramo);
+        if (t) t.segs.push(seg); else e.tramos.push({ id: nid('t'), x: ini.x, y: ini.y, lado: 1, segs: [seg] });
+        if (!e.forma) e.forma = 'libre';
+        e.medido = false;
+      });
+      selSeg(seg.id);
+    };
+    svg.addEventListener('pointerup', fin);
+    svg.addEventListener('pointercancel', () => { traz = null; });
+  }
+
+  function montar() {
+    const el = root();
+    montarSvg();
+    const lista = $('cz-busca');
+    if (lista) lista.addEventListener('input', () => { ui.busca = lista.value; $('cz-lista').innerHTML = listaHtml(); });
+    const cb = $('wz-cbusca');
+    if (cb) cb.addEventListener('input', () => { ui.wz.cbusca = cb.value; const pos = cb.selectionStart; render(); const n = $('wz-cbusca'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } });
+    if (!el.dataset.on) { el.dataset.on = '1'; el.addEventListener('click', clic); el.addEventListener('submit', enviar); el.addEventListener('change', cambio); el.addEventListener('input', escribir); }
+  }
+  function clic(ev) {
+    const b = ev.target.closest('button, a'); if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (d.ir) { location.hash = d.ir; return; }
+    if (b.id === 'cz-nueva') { ui.wz = null; location.hash = 'cotizar-nueva'; return; }
+    if (d.cot) { location.hash = "q-" + d.cot; return; }
+    /* asistente */
+    if (b.id === 'wz-atras') { wzTomar(); ui.wz.paso--; render(); const i = $('wz-in'); if (i) i.focus(); return; }
+    if (d.wt || d.wp || d.wm) {
+      const w = ui.wz, t = d.wt || d.wp || d.wm;
+      w.n[t] = d.wm ? Math.max(0, w.n[t] - 1) : d.wp ? Math.min(12, w.n[t] + 1) : (w.n[t] ? 0 : 1);
+      render(); return;
+    }
+    if (d.wc !== undefined) { ui.wz.color = d.wc; render(); return; }
+    const r = rutaQ();
+    /* cotización */
+    if (b.id === 'cz-editar') { ui.editar = true; render(); return; }
+    if (b.id === 'qe-cancel') { ui.editar = false; render(); return; }
+    if (b.id === 'cz-addesp') { ui.otroTipo = true; render(); return; }
+    if (d.addesp && r.c) {
+      const n = { cocina: 0, closet: 0, tv: 0, otro: 0 }; n[d.addesp] = 1;
+      const [e] = nombresEsp(n);
+      const mismos = r.c.espacios.filter(x => x.tipo === d.addesp).length;
+      if (mismos) e.nombre = d.addesp === 'closet' ? 'Closet cuarto ' + (mismos + 1) : TIPOS[d.addesp].n + ' ' + (mismos + 1);
+      r.c.espacios.push(e); guardar(r.c); ui.otroTipo = false; location.hash = 'q-' + r.c.id + '/' + e.id; return;
+    }
+    if (d.esp && r.c) { location.hash = 'q-' + r.c.id + '/' + d.esp; return; }
+    if (b.id === 'cz-borrar' && r.c) {
+      if (ui.confirm !== 'cot') { ui.confirm = 'cot'; render(); return; }
+      r.c.borrada = true; guardar(r.c); ui.confirm = null; ctx.toast('Cotización borrada'); location.hash = 'cotizar'; return;
+    }
+    /* espacio */
+    if (!r.e) return;
+    if (d.paso) { ui.paso[r.e.id] = d.paso; ui.sel = null; ui.colocar = null; ui.confirm = null; render(); if (d.paso === 'planta' && !paredes(r.e).every(p => p.s.ok)) { /* sin foco automático al cambiar de paso */ } return; }
+    if (d.forma) {
+      const f = d.forma, hay = r.e.tramos.length && r.e.tramos.some(t => t.segs.length);
+      if (hay && ui.confirm !== 'forma:' + f) { ui.confirm = 'forma:' + f; render(); return; }
+      ui.confirm = null;
+      cambiar(e => { e.forma = f; e.tramos = plantilla(e.tipo, f); e.bloques = []; e.paredes = {}; e.medido = false; });
+      const e = actual().e, P = paredes(e);
+      ui.modo = f === 'libre' ? 'dibujar' : 'tocar';
+      if (P.length === 1 && e.tipo !== 'cocina') { ui.paso[e.id] = 'frente'; ui.pared[e.id] = P[0].s.id; ui.sel = null; render(); const i = $('qf-l'); if (i) i.focus(); return; }
+      ui.paso[e.id] = 'planta';
+      if (P.length) selSeg(P[0].s.id); else { ui.sel = null; render(); }
+      return;
+    }
+    if (b.id === 'cz-delesp') {
+      if (ui.confirm !== 'esp') { ui.confirm = 'esp'; render(); return; }
+      r.c.espacios = r.c.espacios.filter(x => x.id !== r.e.id); guardar(r.c); ui.confirm = null; location.hash = 'q-' + r.c.id; return;
+    }
+    if (d.modo) { ui.modo = d.modo; ui.colocar = null; render(); return; }
+    if (d.add) { ui.colocar = ui.colocar === d.add ? null : d.add; ui.sel = null; render(); return; }
+    if (d.cancelar !== undefined) { ui.colocar = null; render(); return; }
+    if (d.siguiente !== undefined) { const s = siguienteSinMedir(r.e, null); if (s) selSeg(s.s.id); return; }
+    if (d.acc && ui.sel && ui.sel.k === 'seg') {
+      const id = ui.sel.id;
+      if (d.acc === 'lado') { cambiar(e => { const t = e.tramos.find(x => x.segs.some(s => s.id === id)); if (t) t.lado = -(t.lado || 1); }); render(); return; }
+      if (d.acc === 'frente') { ui.paso[r.e.id] = 'frente'; ui.pared[r.e.id] = id; ui.sel = null; render(); return; }
+      if (d.acc === 'borrar') {
+        cambiar(e => {
+          e.tramos.forEach(t => { t.segs = t.segs.filter(s => s.id !== id); });
+          e.tramos = e.tramos.filter(t => t.segs.length);
+          e.bloques = e.bloques.filter(x => x.p !== id); delete e.paredes[id]; e.medido = false;
+        });
+        ui.sel = null; render(); return;
+      }
+    }
+    if (d.borrarb !== undefined && ui.sel && ui.sel.k === 'blq') { const id = ui.sel.id; cambiar(e => { e.bloques = e.bloques.filter(x => x.id !== id); }); ui.sel = null; render(); return; }
+    if (d.pared) { ui.pared[r.e.id] = d.pared; ui.sel = null; render(); return; }
+    if (b.id === 'cz-medido') {
+      const P = paredes(r.e), sin = P.filter(p => !p.s.ok).length;
+      if (!r.e.medido && !P.length) { ctx.toast('Primero dibuja o elige la forma'); return; }
+      if (!r.e.medido && sin) { ctx.toast(`Falta${sin > 1 ? 'n' : ''} ${sin} ${sin > 1 ? 'medidas' : 'medida'}`); ui.paso[r.e.id] = 'planta'; selSeg(siguienteSinMedir(r.e, null).s.id); return; }
+      const ya = !r.e.medido;
+      cambiar(e => { e.medido = ya; });
+      if (ya) { ctx.toast(r.e.nombre + ' medido ✓'); location.hash = 'q-' + r.c.id; } else render();
+    }
+  }
+  function enviar(ev) {
+    ev.preventDefault();
+    const f = ev.target;
+    if (f.id === 'wz') { wzSiguiente(); return; }
+    if (f.id === 'cz-med-f') { aplicarMedida(); return; }
+    if (f.id === 'cz-blf') { guardarBloque(f); ui.sel = null; render(); return; }
+    if (f.id === 'cz-edit') {
+      const r = rutaQ(); if (!r.c) return;
+      const cl = $('qe-cliente').value.trim(); if (!cl) { ctx.toast('Falta el nombre del cliente'); return; }
+      r.c.cliente = cl.slice(0, 80); r.c.ubicacion = $('qe-ubi').value.trim().slice(0, 120); r.c.telefono = $('qe-tel').value.trim().slice(0, 30); r.c.color = $('qe-color').value;
+      guardar(r.c); ui.editar = false; render(); ctx.retitular();
+    }
+  }
+  function cambio(ev) {
+    const t = ev.target, r = rutaQ();
+    if (t.closest('#cz-blf')) { guardarBloque(t.closest('#cz-blf')); redibujar(); return; }
+    if (!r.e) return;
+    if (t.id === 'qf-nombre') { const v = t.value.trim(); if (v) { cambiar(e => { e.nombre = v.slice(0, 60); }); ctx.retitular(); } return; }
+    if (t.id === 'qf-color') { cambiar(e => { e.color = t.value; }); return; }
+    if (t.id === 'qf-l' || t.id === 'qf-techo') {
+      const v = num(t.value); if (!t.value.trim()) return;
+      if (!(v >= 50) || v > 20000) { ctx.toast('Medida no válida'); return; }
+      const pid = ui.pared[r.e.id];
+      cambiar(e => { if (t.id === 'qf-techo') e.techo = v; else { const s = paredes(e).find(p => p.s.id === pid).s; s.l = v; s.ok = true; } e.medido = false; });
+      redibujar(); return;
+    }
+    if (t.dataset.zona) { const pid = ui.pared[r.e.id]; cambiar(e => { const z = { ...zonasDe(e, { id: pid }) }; z[t.dataset.zona] = t.checked; e.paredes[pid] = z; }); redibujar(); }
+  }
+  let tNotas = null;
+  function escribir(ev) {
+    if (ev.target.id !== 'cz-notas') return;
+    const v = ev.target.value;
+    clearTimeout(tNotas); tNotas = setTimeout(() => cambiar(e => { e.notas = v.slice(0, 1000); }), 500);
+  }
+  document.addEventListener('keydown', ev => {   // Enter en los campos del frente = guardar
+    if (ev.key !== 'Enter') return;
+    const t = ev.target; if (!t || !/^(qf-l|qf-techo|qf-nombre)$/.test(t.id)) return;
+    ev.preventDefault(); t.blur();
+  });
+
+  window.CHCotizar = { iniciar, mostrar, titulo, _num: num, _libres: libresEn };
+})();

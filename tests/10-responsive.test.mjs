@@ -121,6 +121,18 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('#c-list [data-cost="KTR-482"]'); await revisar(page, 'hoja costos');
       await page.click('#co-gadd'); await revisar(page, 'hoja gasto'); await page.click('#s-gasto [data-close]');
       await page.click('#c-view [data-v=gastos]'); await revisar(page, 'costos gastos');
+      // cotizaciones (toma de medidas)
+      await page.click('.tabbar [data-tab=cotizar]'); await revisar(page, 'cotizar lista');
+      await page.click('#cz-nueva'); await page.fill('#wz-in', 'Cliente con un nombre bastante largo'); await page.press('#wz-in', 'Enter');
+      await page.fill('#wz-in', 'Barrio Manga, calle larga de Cartagena'); await page.press('#wz-in', 'Enter');
+      await page.click('[data-wt=cocina]'); await page.click('[data-wp=closet]'); await page.click('[data-wp=closet]'); await revisar(page, 'cotizar espacios');
+      await page.click('#wz-sig'); await revisar(page, 'cotizar color');
+      await page.click('#wz-sig'); await page.click('#wz-sig'); await revisar(page, 'cotización');
+      await page.click('.cz-espr:has-text("Cocina")'); await revisar(page, 'cotizar forma');
+      await page.click('[data-forma=u]'); await revisar(page, 'cotizar planta');
+      await page.click('[data-add=nevera]'); const pared = await page.locator('.cz-hit').first().boundingBox();
+      await page.mouse.click(pared.x + pared.width / 2, pared.y + pared.height / 2); await revisar(page, 'cotizar elemento fijo');
+      await page.click('[data-paso=frente]'); await revisar(page, 'cotizar frente');
       assert.deepEqual(errores, []);
       await ctx.close();
       if (problemas.length) console.log('\n[responsive] ' + nombre + ':\n  ' + problemas.join('\n  '));
