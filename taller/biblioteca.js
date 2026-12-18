@@ -391,6 +391,57 @@
     if (tipo === 'entrepano') { it.push({ k: 'ent', y: Math.round(h / 2) }); piezas.push(pz('Entrepaño', 1, ai, prof, '1·0·0·0')); }
     return { it, piezas, herrajes };
   }
+  /* mueble vertical (columna): junto al mueble de TV o suelto */
+  const VERTICAL = { mixto: 'Puertas abajo + abierto arriba', puertas: 'Puertas + entrepaños', abierto: 'Abierto con entrepaños', vitrina: 'Vitrina de vidrio', cajones: 'Cajones abajo + abierto arriba' };
+  function moduloVertical(tipo, w, h, f, flotante) {
+    const it = [], piezas = caja(w, h, f), herrajes = [], ai = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10, riel = rielPara(f);
+    const ents = (a, b, cada) => { const n = Math.max(1, Math.round((b - a) / cada)); for (let i = 1; i < n; i++) it.push({ k: 'ent', y: Math.round(a + (b - a) * i / n) }); };
+    const puertas = (y, hh, vidrio) => {
+      const tramos = hh - R.luz > R.puertaMaxAlto ? [[y, Math.round(hh / 2)], [y + Math.round(hh / 2), hh - Math.round(hh / 2)]] : [[y, hh]];
+      for (const [yy, ht] of tramos) { const n = puertasPor(w); for (let i = 0; i < n; i++) it.push({ k: vidrio ? 'vidrio' : 'puerta', y: yy, h: ht, x: i * w / n, w: w / n });
+        if (vidrio) herrajes.push(hj('Puerta de vidrio con marco de aluminio (' + Math.round(w / n - R.luz) + ' × ' + Math.round(ht - R.luz) + ')', n)); else piezas.push(pz('Puerta', n, ht - R.luz, w / n - R.luz, '2·2·2·2'));
+        herrajes.push(hj('Bisagra cazoleta 35 mm cierre lento', n * R.bisagras(ht - R.luz))); }
+    };
+    const baja = Math.min(800, Math.round(h * 0.45));
+    if (tipo === 'puertas') { puertas(0, h); ents(0, h, 350); }
+    else if (tipo === 'vitrina') { puertas(0, h, true); ents(0, h, 350); }
+    else if (tipo === 'abierto') ents(0, h, 350);
+    else if (tipo === 'cajones') {
+      for (let i = 0; i < 2; i++) { const hh = baja / 2; it.push({ k: 'cajon', y: i * hh, h: hh });
+        piezas.push(pz('Frente de cajón', 1, w - R.luz, hh - R.luz, '2·2·2·2'), pz('Lateral de cajón', 2, riel, hh - 40, '1·0·0·0'), pz('Frente y trasera interna de cajón', 2, ai - R.holguraRiel - 2 * G, hh - 40, '1·0·0·0'), pz('Piso de cajón', 1, ai - R.holguraRiel, riel, '0·0·0·0')); }
+      herrajes.push(hj('Riel oculto ' + riel + ' mm (par)', 2, 'pares')); it.push({ k: 'ent', y: baja }); ents(baja, h, 350);
+    } else { puertas(0, baja); it.push({ k: 'ent', y: baja }); ents(baja, h, 350); }
+    const n = it.filter(x => x.k === 'ent').length;
+    if (n) piezas.push(pz('Entrepaño', n, ai, prof, '1·0·0·0', tipo === 'vitrina' ? 'o en vidrio' : ''));
+    if (flotante) herrajes.push(hj('Soporte para mueble flotante', 2));
+    else { piezas.push(pz('Zócalo', 1, w, R.bajo.zocalo, '1·0·0·0')); herrajes.push(hj('Pata niveladora', R.patas(w))); }
+    return { it, piezas, herrajes };
+  }
+
+  /* módulos sueltos: cualquier módulo de la biblioteca puesto donde se necesite */
+  const sinClave = (o, ks) => Object.fromEntries(Object.entries(o).filter(([k]) => !ks.includes(k)));
+  const SUELTOS = {
+    bajo: { n: 'Bajo de cocina', tipos: sinClave(BAJOS, ['torre', 'torre-horno', 'esquinero']), w: 600, h: R.bajo.alto, f: R.bajo.fondo, piso: R.bajo.zocalo, fijoF: true },
+    alto: { n: 'Alacena', tipos: sinClave(ALTAS, ['campana', 'sobre-nevera', 'esquinera', 'ninguna']), w: 600, h: 700, f: R.alacena.fondo, piso: 1520, fijoF: true },
+    torre: { n: 'Torre', tipos: { torre: BAJOS.torre, 'torre-horno': BAJOS['torre-horno'] }, w: 600, h: 2200, f: R.bajo.fondo, piso: R.bajo.zocalo, fijoF: true },
+    closet: { n: 'Cuerpo de closet', tipos: DIST, w: 900, h: 1900, f: R.closet.fondo, piso: R.bajo.zocalo },
+    maletero: { n: 'Maletero', tipos: { puertas: 'Con puertas' }, w: 900, h: 400, f: R.closet.fondo, piso: 2000 },
+    tv: { n: 'Módulo de TV', tipos: TVTIPOS, w: 600, h: R.tv.alto, f: R.tv.fondo, piso: 300 },
+    vertical: { n: 'Mueble vertical', tipos: VERTICAL, w: 400, h: 1800, f: 350, piso: R.bajo.zocalo },
+  };
+  function moduloSuelto(m) {
+    const { cat, tipo, w, h } = m, f = SUELTOS[cat].fijoF ? SUELTOS[cat].f : (m.f || SUELTOS[cat].f), flot = m.piso > R.bajo.zocalo + 5;
+    if (cat === 'bajo' || cat === 'torre') return moduloCocina(tipo, 'bajo', w, h);
+    if (cat === 'alto') return moduloCocina(tipo, 'alto', w, h);
+    if (cat === 'tv') { const d = moduloTV(tipo, w, h, f); if (flot) d.herrajes.push(hj('Soporte para mueble flotante', 2)); return d; }
+    if (cat === 'vertical') return moduloVertical(tipo, w, h, f, flot);
+    const nd = puertasPor(w), it = [];
+    for (let i = 0; i < nd; i++) it.push({ k: 'puerta', y: 0, h, x: i * w / nd, w: w / nd });
+    if (cat === 'maletero') return { it, ...despieceMaletero({ w, h, f }) };
+    const d = despieceCloset({ w, h, f, dist: tipo });   // closet
+    return { it: interior(tipo, h - 2 * G).map(x => ({ ...x, y: x.y + G })).concat(it), ...d };
+  }
+
   const tvMedidas = pulg => { const d = pulg * 25.4; return { w: Math.round(d * 0.8716), h: Math.round(d * 0.4903) }; };
   function distribuirTV(L, H, cfg = {}) {
     const ancho = Math.min(cfg.ancho || Math.min(L - 2 * R.relleno, 2400), L), alto = cfg.alto || R.tv.alto, fondo = cfg.fondo || R.tv.fondo;
@@ -401,15 +452,21 @@
     const tvm = tvMedidas(cfg.pulg || 55), tv = { ...tvm, x: x + ancho / 2 - tvm.w / 2, y: Math.min(H - tvm.h - 100, piso + alto + 200) };
     let rec = null;
     if (cfg.rec) {
-      const ra = Math.min(L, cfg.recAncho || ancho), rx = Math.max(0, Math.min(L - ra, x + ancho / 2 - ra / 2)), rd = cfg.recDesde != null ? cfg.recDesde : 0, rh = Math.min(H - rd, cfg.recAlto || H - rd);
+      const ra = Math.min(L, cfg.recAncho || ancho), rx = Math.max(0, Math.min(L - ra, cfg.recX != null ? cfg.recX : x + ancho / 2 - ra / 2)), rd = cfg.recDesde != null ? cfg.recDesde : 0, rh = Math.min(H - rd, cfg.recAlto || H - rd);
       const la = cfg.lisAncho || 40, sep = cfg.lisSep != null ? cfg.lisSep : 10, nl = Math.max(1, Math.floor((ra + sep) / (la + sep)));
       const sobra = ra - (nl * la + (nl - 1) * sep);
       rec = { x: rx, w: ra, y: rd, h: rh, la, sep, n: nl, x0: rx + sobra / 2, fondo: cfg.recFondo !== false };
     }
-    return { x, ancho, piso, alto, fondo, mods, tv, rec, flotante: piso > 0 };
+    const verts = [];
+    if (cfg.vLado) {
+      const vw = cfg.vAncho || 400, vh = cfg.vAlto || 1800, vp = cfg.vPiso != null ? cfg.vPiso : R.bajo.zocalo, vf = cfg.vFondo || 350, vt = cfg.vTipo || 'mixto';
+      const lados = cfg.vLado === 'ambos' ? ['izq', 'der'] : [cfg.vLado];
+      for (const l of lados) verts.push({ lado: l, x: l === 'izq' ? Math.max(0, x - vw) : Math.min(L - vw, x + ancho), w: vw, h: Math.min(vh, H - vp), piso: vp, f: vf, tipo: vt, flotante: vp > R.bajo.zocalo + 5 });
+    }
+    return { x, ancho, piso, alto, fondo, mods, tv, rec, verts, flotante: piso > 0 };
   }
   function despieceTV(lay) {
-    const ds = lay.mods.map(m => moduloTV(m.tipo, m.w, lay.alto, lay.fondo));
+    const ds = lay.mods.map(m => moduloTV(m.tipo, m.w, lay.alto, lay.fondo)).concat(lay.verts.map(v => moduloVertical(v.tipo, v.w, v.h, v.f, v.flotante)));
     if (lay.flotante) ds.push({ piezas: [pz('Listón de anclaje con chaflán (CF)', 2, lay.ancho - 2 * G, 80, '0·0·0·0', 'chaflán para colgar el mueble flotante')], herrajes: [hj('Soporte para mueble flotante', Math.max(2, Math.ceil(lay.ancho / 600)))] });   // (21)
     else ds.push({ piezas: [pz('Zócalo', 1, lay.ancho, R.bajo.zocalo, '1·0·0·0')], herrajes: [hj('Pata niveladora', R.patas(lay.ancho))] });
     if (lay.rec) {
@@ -436,6 +493,6 @@
     cocina: { n: 'Módulo de cocina', despiece: ({ tipo, zona, w, h }) => moduloCocina(tipo, zona, w, h) },
   };
 
-  window.CHBiblio = { R, DIST, BAJOS, ALTAS, TVTIPOS, MODULOS, interior, distribuirCloset, distribuirCocina, despieceCocina, moduloCocina, corredizas,
+  window.CHBiblio = { R, DIST, BAJOS, ALTAS, TVTIPOS, VERTICAL, SUELTOS, moduloSuelto, moduloVertical, MODULOS, interior, distribuirCloset, distribuirCocina, despieceCocina, moduloCocina, corredizas,
     distribuirTV, despieceTV, moduloTV, tvMedidas, puertasPor, juntar };
 })();

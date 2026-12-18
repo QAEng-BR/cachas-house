@@ -334,6 +334,77 @@ describe('Cotizaciones · planta y frente', () => {
     await ctx.close();
   });
 
+  it('mueble de TV: el recubrimiento se corre con las flechas y se agrega un mueble vertical', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '3600'); await page.press('#qf-l', 'Enter'); await espera(page, 100);
+    await page.check('[data-tvrec]'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-tvk="recX"]'), '600', 'centrado con el mueble');
+    await page.click('[data-mr=left]'); await page.click('[data-mr=left]'); await page.click('[data-mr=right]'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-tvk="recX"]'), '550');
+    await page.selectOption('[data-tvsel="vLado"]', 'der'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf [data-vert]', e => e.length), 1, 'vertical a la derecha');
+    await page.selectOption('[data-tvsel="vTipo"]', 'vitrina'); await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf [data-vert] .cz-vid', e => e.length) > 0, 'vitrina de vidrio');
+    await page.click('[data-despiece]'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-desp'), /Puerta de vidrio con marco de aluminio/);
+    await espera(page, 800);
+    const tv = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'tv').paredes)[0].tv;
+    assert.equal(tv.recX, 550); assert.equal(tv.vLado, 'der'); assert.equal(tv.vTipo, 'vitrina');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('módulos sueltos: se agregan en cualquier pared, se mueven con las flechas, se cambian y se quitan', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=lineal]'); await espera(page);
+    await page.fill('#cz-l', '3000'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    await page.click('[data-suadd]'); await page.click('[data-sucat=alto]'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf [data-suelto]', e => e.length), 1);
+    assert.equal(await page.inputValue('[data-suk="piso"]'), '1520');
+    await page.click('[data-msu=up]'); await page.click('[data-msu=left]'); await espera(page, 100);
+    assert.equal(await page.inputValue('[data-suk="piso"]'), '1570');
+    assert.equal(await page.inputValue('[data-suk="x"]'), '1150');
+    await page.selectOption('[data-sutipo]', 'abatible'); await espera(page, 100);
+    await page.fill('[data-suk="w"]', '900'); await page.press('[data-suk="w"]', 'Tab'); await espera(page, 100);
+    await page.click('[data-sulisto]'); await page.click('[data-suadd]'); await page.click('[data-sucat=closet]'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-sul'), /S1 Alacena · Abatible con pistón · 900 × 700.*S2 Cuerpo de closet/);
+    await page.click('[data-despsu]'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-su .cz-desp'), /Pistón para puerta abatible/);
+    await espera(page, 800);
+    let su = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0].sueltos;
+    assert.equal(su.length, 2); assert.deepEqual([su[0].cat, su[0].tipo, su[0].w, su[0].piso], ['alto', 'abatible', 900, 1570]);
+    await page.click('[data-suq]'); await espera(page, 900);
+    su = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0].sueltos;
+    assert.equal(su.length, 1, 'quitar');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('color: muestra grande al elegirlo y "Ver más detalle" con fotos del catálogo de Madecentro', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas');
+    await page.click('.tabbar [data-tab=cotizar]'); await page.click('#cz-nueva');
+    await page.fill('#wz-in', 'X'); await page.press('#wz-in', 'Enter'); await page.fill('#wz-in', 'Y'); await page.press('#wz-in', 'Enter');
+    await page.click('[data-wt=cocina]'); await page.click('#wz-sig'); await espera(page, 100);
+    assert.equal(await page.$$eval('.cz-colsel', e => e.length), 0);
+    await page.click('[data-wc="Cartagena"]'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-colsel'), /Cartagena.*Ver más detalle/);
+    assert.equal(await page.$$eval('.cz-colfotos', e => e.length), 0, 'el detalle solo si se pide');
+    await page.click('[data-vercolor]'); await espera(page, 100);
+    const srcs = await page.$$eval('.cz-colfotos img', els => els.map(e => e.getAttribute('src')));
+    assert.equal(srcs.length, 2);
+    assert.ok(srcs.every(u => u.startsWith('https://cdn.shopify.com/')), 'fotos del catálogo');
+    assert.equal(await page.getAttribute('.cz-colfotos a', 'href'), 'https://madecentro.com/products/tablero-aglomerado-melamina-cartagena-rh-marca-pelikano');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
   it('el color de la madera no muestra cuántas tablas hay en el inventario', async () => {
     const s = conProyectos(); s.taller.inventario = { t1: { material: 'Melamina', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 6 } };
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });

@@ -265,3 +265,26 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-tvt { fill: #E9E4DD; font-weight: 700; text-anchor: middle; dominant-baseline: middle; }
 .cz-pas { fill: #3D3935; }
 .cz-cota { stroke: var(--muted); stroke-dasharray: 20 14; }
+
+/* módulos sueltos (S, verde) */
+.cz-su { border-top: 1px solid var(--border); margin-top: .7rem; padding-top: .7rem; display: grid; gap: .45rem; }
+.cz-sul { display: grid; gap: .35rem; }
+.cz-sur { text-align: left; font-size: .85rem; font-weight: 600; color: var(--dark); padding: .45rem .5rem; border-radius: 10px; border: 1.5px solid var(--border); background: white; min-height: 44px; }
+.cz-sur.on { border-color: #2E7D4F; background: #EEF8F1; }
+.cz-sueltof { border: 1.5px solid #9BD1AE; border-radius: 14px; padding: .7rem; display: grid; gap: .45rem; background: #F6FCF8; }
+.cz-clr.ks .cz-tag, .cz-sur .cz-tag, .cz-zt.ks { background: #D5EEDD; color: #1E6B3E; }
+.cz-cnum.ks { fill: #1E6B3E; }
+.cz-modg.ks .cz-mod { stroke: #2E7D4F; stroke-dasharray: 40 18; }
+.cz-modg.ks.sel .cz-mod { stroke-width: 26; stroke-dasharray: none; }
+
+/* color elegido en grande y fotos del catálogo */
+.cz-colsel { display: flex; align-items: center; gap: .8rem; padding: .6rem; border-radius: 14px; background: var(--surf); margin-bottom: .2rem; }
+.cz-colsel b { display: block; font-size: 1.1rem; color: var(--dark); }
+.cz-mu.grande { width: 112px; height: 112px; border-radius: 12px; }
+.cz-colfotos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: .6rem; margin: .3rem 0 .5rem; }
+.cz-colfotos figure { margin: 0; }
+.cz-colfotos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: var(--surf2); }
+.cz-colfotos figure.sin img { display: none; }
+.cz-colfotos figure.sin::before { content: 'La foto se ve con internet'; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--surf2); color: var(--muted); font-size: .85rem; }
+.cz-colfotos figcaption { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
+.cz-colfotos .cz-hint { grid-column: 1 / -1; }

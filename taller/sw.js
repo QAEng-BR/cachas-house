@@ -3,8 +3,8 @@
      con internet carga la última versión publicada; sin internet usa la copia guardada.
    · SDK de Firebase y fuentes (URLs con versión fija): primero la copia guardada.
    · Los datos (Firebase Realtime Database / Auth) nunca pasan por aquí: siempre en vivo. */
-const CACHE = 'cachas-taller-v5';
-const SHELL = ['./', './index.html', './app.js', './xlsx.js', './xlsx-leer.js', './materiales.js', './biblioteca.js', './cotizar.js', './cotizar.css', './config.js', './manifest.webmanifest', './version.json',
+const CACHE = 'cachas-taller-v6';
+const SHELL = ['./', './index.html', './app.js', './xlsx.js', './xlsx-leer.js', './materiales.js', './biblioteca.js', './catalogo-madecentro.js', './cotizar.js', './cotizar.css', './config.js', './manifest.webmanifest', './version.json',
   '../images/logo/logo-light.png', './img/icon-180.png', './img/colores.jpg', './img/icon-192.png', './img/icon-512.png'];
 const STATIC_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const SDK = ['app', 'database', 'auth'].map(x => 'https://www.gstatic.com/firebasejs/9.22.0/firebase-' + x + '-compat.js');
