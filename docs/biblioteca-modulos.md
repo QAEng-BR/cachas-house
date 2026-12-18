@@ -84,10 +84,13 @@ Todo en milímetros.
 
 ## Módulos listos
 
-| Módulo | Medidas que pide | Despiece |
+| Módulo | Opciones | Despiece |
 |---|---|---|
-| Cuerpo de closet (`closet`) | ancho, alto, fondo, distribución | laterales, piso, techo, fondo 6 mm, entrepaños (reengruese > 800), cajonera (frentes, cajas, riel oculto), puertas (luz 3 mm), zócalo, bisagras, tubos ovalados, patas |
-| Maletero (`maletero`) | ancho, alto, fondo | caja + puertas aparte |
+| Cuerpo de closet (`closet`) | cajonera + colgar corto, colgar largo (con zapatero), colgar doble, entrepaños, entrepaños + colgar corto, cajonera + entrepaños, zapatero, pantalonero + entrepaños, colgar corto abajo + entrepaños arriba | laterales, piso, techo, fondo 6 mm, entrepaños (reengruese > 800), cajonera (frentes, cajas, riel oculto), puertas (luz 3 mm), zócalo, bisagras, tubos ovalados, patas |
+| Maletero (`maletero`) | siempre con puertas aparte | caja + puertas |
+| Puertas de closet | batientes o corredizas (riel inferior con rodamiento) | hojas con traslape de 30 mm, rieles y rodachinas |
+| Bajo de cocina (`cocina`, zona bajo) | puertas + entrepaño, 2 cajones con cubiertero adentro, 3 cajones, 1 cajón + puertas, fregadero, horno empotrado + cajón, canasta extraíble (despensero), basurero extraíble, esquinero magic corner | laterales, piso, 2 amarres de 100, fondo, puertas/frentes, cajas de cajón, rieles ocultos, zócalo, patas |
+| Torre (`cocina`, zona bajo) | despensa piso a techo, horno + microondas | caja con techo, puertas divididas si pasan de 1800, entrepaños, bases de horno y microondas |
+| Alacena (`cocina`, zona alto) | puertas + entrepaños (uno cada 300), platero (escurridor), abatible con pistón, vitrina de vidrio con aluminio, nicho abierto, sobre la campana, sobre la nevera, sin alacena | caja con techo, puertas, entrepaños, escurridor, pistones |
 
-Distribuciones de closet (`CHBiblio.DIST`): cajonera + colgar corto, colgar largo (con zapatero), colgar doble, entrepaños, entrepaños + colgar corto.
-Siguen los de cocina, uno por uno: bajo de puertas, bajo de cajones (2 iguales con cubiertero), fregadero, esquinero magic corner, alacena, torre, módulo de nevera.
+**Cómo se reparte una pared de cocina** (`distribuirCocina`): primero los fijos — bajo la estufa 2 cajones (con alacena sobre la campana), bajo el lavaplatos el fregadero de 800 (con platero encima, salvo que haya ventana), horno empotrado, nevera con 50 mm por lado, laterales hasta el piso y mueble encima — y en las esquinas en L/U un esquinero magic corner (la otra pared arranca después de 600). Lo libre se llena con módulos iguales de 200 a 1000 mm (máx. 900 por defecto), con canasta en los angostos y al menos un módulo de cajones. Las alacenas van alineadas con los bajos, hasta el techo, sin pasar por ventanas, torres ni la nevera.

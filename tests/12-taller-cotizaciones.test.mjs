@@ -108,11 +108,11 @@ describe('Cotizaciones · planta y frente', () => {
     await page.click('[data-paso=frente]'); await espera(page, 150);
     assert.ok(await page.isVisible('#cz-svgf'));
     const fr = await texto(page, '#cz-svgf');
-    for (const t of [/Bajos/, /Alacenas/, /Nevera/, /3\.200 mm/, /techo 2\.400/]) assert.match(fr, t);
+    for (const t of [/B1/, /A1/, /Nevera/, /3\.200 mm/, /techo 2\.400/]) assert.match(fr, t);
     await page.fill('#qf-techo', '2600'); await page.press('#qf-techo', 'Enter'); await espera(page, 150);
     assert.match(await texto(page, '#cz-svgf'), /techo 2\.600/);
     await page.uncheck('[data-zona=altos]'); await espera(page, 100);
-    assert.doesNotMatch(await texto(page, '#cz-svgf'), /Alacenas/);
+    assert.equal(await page.$$eval('.cz-cl [data-ka]', e => e.length), 0, 'sin alacenas en esta pared');
     await page.click('#cz-medido'); await espera(page, 900);
     assert.match(await texto(page, '.cz-espr:has-text("Cocina")'), /Medido ✓/);
     const e = (await datos(page, id)).espacios[0];
@@ -205,6 +205,67 @@ describe('Cotizaciones · planta y frente', () => {
     await ctx.close();
   });
 
+  it('cocina: frente con módulos (cajones bajo la estufa, fregadero con platero, sobre la nevera) y se cambian', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=lineal]'); await espera(page);
+    await page.fill('#cz-l', '4200'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    const pon = async (t, f) => { await page.click(`[data-add=${t}]`); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * f, b.y + b.height / 2); await page.click('#cz-blf [type=submit]'); await espera(page, 80); };
+    await pon('nevera', 0.06); await pon('estufa', 0.45); await pon('lavaplatos', 0.8);
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    const vals = await page.$$eval('.cz-cl select', els => els.map(e => e.value));
+    for (const v of ['cajones2', 'fregadero', 'platero', 'campana', 'sobre-nevera']) assert.ok(vals.includes(v), 'falta ' + v);
+    assert.ok(await page.$$eval('#cz-svgf .cz-esc', e => e.length) > 0, 'se ve el escurridor del platero');
+    assert.ok(await page.$$eval('#cz-svgf .cz-caj', e => e.length) >= 2, 'cajones');
+    assert.equal(await page.$$eval('#cz-svgf .cz-bl.linea', e => e.length), 2, 'estufa y lavaplatos: solo una línea sobre el mesón');
+    const kb = await page.$eval('[data-kb]', e => e.dataset.kb), ka = await page.$$eval('[data-ka]', els => els.find(e => e.value === 'puertas').dataset.ka);
+    await page.selectOption(`[data-kb="${kb}"]`, 'cajones3'); await espera(page, 100);
+    await page.selectOption(`[data-ka="${ka}"]`, 'vitrina'); await espera(page, 100);
+    assert.equal(await page.$eval(`[data-kb="${kb}"]`, e => e.value), 'cajones3');
+    assert.ok(await page.$$eval('#cz-svgf .cz-vid', e => e.length) > 0, 'vitrina de vidrio');
+    await page.click('[data-despiece]'); await espera(page, 100);
+    const desp = await texto(page, '.cz-desp');
+    for (const t of [/Escurridor de platos/, /Organizador cubiertero/, /Riel oculto 450 mm/, /Amarre/, /Lateral de nevera/, /Puerta de vidrio con marco de aluminio/]) assert.match(desp, t);
+    await espera(page, 800);
+    const pared = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0];
+    assert.equal(pared.mod.b[kb], 'cajones3'); assert.equal(pared.mod.a[ka], 'vitrina');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('cocina: con una ventana encima del lavaplatos no se pone platero; en L la esquina lleva magic corner', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=l]'); await espera(page);
+    await page.fill('#cz-l', '3600'); await page.press('#cz-l', 'Enter'); await page.fill('#cz-l', '2400'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    for (const t of ['lavaplatos', 'ventana']) { await page.click(`[data-add=${t}]`); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2); await page.click('#cz-blf [type=submit]'); await espera(page, 80); }
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    const vals = await page.$$eval('.cz-cl select', els => els.map(e => e.value));
+    assert.ok(!vals.includes('platero'), 'la ventana ocupa el lugar del platero');
+    assert.ok(vals.includes('esquinero'), 'esquinero al final de la pared 1');
+    await page.click('[data-pared]:nth-child(2)'); await espera(page, 100);
+    assert.match(await texto(page, '#cz-svgf'), /esquina/, 'la pared 2 arranca después de la esquina');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('closet con puertas corredizas: hojas en el dibujo y en el despiece', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '3000'); await page.press('#qf-l', 'Enter'); await espera(page, 100);
+    await page.selectOption('[data-clt]', 'corredizas'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-clres'), /3 hojas corredizas/);
+    await page.selectOption('[data-cdist="2"]', 'zapatero'); await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf .cz-zap', e => e.length) >= 3, 'zapatero');
+    await page.click('[data-despiece]'); await espera(page, 100);
+    const desp = await texto(page, '.cz-desp');
+    for (const t of [/Hoja corrediza/, /Riel corredizo inferior con rodamiento/, /Entrepaño zapatero/]) assert.match(desp, t);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
   it('el color de la madera no muestra cuántas tablas hay en el inventario', async () => {
     const s = conProyectos(); s.taller.inventario = { t1: { material: 'Melamina', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 6 } };
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
@@ -214,6 +275,7 @@ describe('Cotizaciones · planta y frente', () => {
     await page.click('[data-wt=cocina]'); await page.click('#wz-sig'); await espera(page, 100);
     assert.match(await texto(page, '[data-wc="Taupe"]'), /^Taupe ?Pelikano$/);
     assert.doesNotMatch(await texto(page, '.wz-colores'), /en taller/);
+    assert.match(await page.getAttribute('[data-wc="Taupe"] .cz-mu', 'style'), /background-position/, 'muestra del catálogo');
     assert.deepEqual(errores, []);
     await ctx.close();
   });

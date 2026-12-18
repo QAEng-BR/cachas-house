@@ -133,6 +133,7 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('[data-add=nevera]'); const pared = await page.locator('.cz-hit').first().boundingBox();
       await page.mouse.click(pared.x + pared.width / 2, pared.y + pared.height / 2); await revisar(page, 'cotizar elemento fijo');
       await page.click('[data-paso=frente]'); await revisar(page, 'cotizar frente');
+      await page.click('[data-despiece]'); await revisar(page, 'cotizar cocina despiece'); await page.click('[data-despiece]');
       await page.click('.cz-back'); await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]');
       await page.click('[data-despiece]'); await revisar(page, 'cotizar closet frente y despiece');
       assert.deepEqual(errores, []);
