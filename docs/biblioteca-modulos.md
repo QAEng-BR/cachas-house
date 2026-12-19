@@ -13,7 +13,7 @@ Todo en milímetros.
 - Bajos: dos amarres de 100 mm, adelante y atrás (9). Alacenas y torres: techo completo **encima** de los laterales (10).
 - Cada módulo es una caja independiente con sus dos laterales (13).
 - Entrepaños de más de 800 mm llevan reengruese o soporte (14, 15).
-- Lateral visto: lateral con canto rígido por todo lado, 2 cm más grande que el normal para tapar las puertas (12). Por ahora se toma +20 mm de fondo.
+- Lateral visto: lateral con canto rígido por todo lado, 2 cm más grande que el normal (12): **+20 mm de fondo y de alto** (confirmado).
 
 ## Cantos
 
@@ -74,13 +74,16 @@ Todo en milímetros.
 - El despiece se saca con un plugin (OpenCutList / CutList) (96). Los módulos no están guardados como componentes; se dibujan cada vez (97). Ya exportan el despiece a Excel/CSV (98) y tienen más de 10 proyectos para compartir (99).
 - Prioridad de la biblioteca: cocinas (100). Revisan y aprueban las reglas Nicolás y Brahian (101).
 
+## Confirmado después del cuestionario
+
+- **Unión**: tornillo y minifix según el caso. En cada despiece se cuentan **4 minifix por caja**.
+- **Lateral visto**: los 2 cm extra van de fondo y de alto.
+- **Cajones dentro del closet**: frente con canto grueso por los 4 lados, como las puertas.
+
 ## Pendiente de confirmar con Nicolás
 
-1. **(45)** Alto de la caja del cajón respecto a su frente: no se respondió. Por ahora: frente − 40 mm.
-2. **(55)** Ancho más común de la torre de despensa: no se respondió.
-3. **Unión de piezas**: (11) dice tornillo con tapa tornillo, (64) dice nunca tapatornillos porque usan minifix, (65) dice solo tornillo. Por ahora: tornillo.
-4. **(12)** Los 2 cm extra del lateral visto: ¿van en el fondo (para tapar las puertas) o también en el alto?
-5. Cajones dentro del closet: ¿el frente va con canto grueso por los 4 lados como las puertas?
+1. **(45)** Alto de la caja del cajón respecto a su frente: por ahora frente − 40 mm.
+2. **(55)** Ancho más común de la torre de despensa: sin valor.
 
 ## Módulos listos
 

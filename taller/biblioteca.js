@@ -6,8 +6,8 @@
    Pendientes de confirmar con Nicolás (ver docs/biblioteca-modulos.md):
      · (45) alto de la caja del cajón vs. su frente → por ahora frente − 40 mm
      · (55) ancho más común de torre de despensa → sin valor
-     · (11 / 64 / 65) unión: tornillo con tapa tornillo vs. minifix vs. solo tornillo → por ahora tornillo
-     · (12) lateral visto 2 cm más grande: se toma +20 mm de fondo para tapar las puertas
+   Confirmado después: unión con tornillo y minifix según el caso (se cuentan 4 minifix por caja en
+   cada despiece); lateral visto +20 mm de fondo y de alto; frentes de cajón del closet con canto grueso.
    Módulos: closet (cuerpo, 9 distribuciones, puertas batientes o corredizas), maletero y cocina
    (bajos, alacenas y torres: puertas, cajones con cubiertero, fregadero, horno, canasta, basurero,
    esquinero magic corner, platero, abatible, vitrina, nicho, sobre campana, sobre nevera). */
@@ -23,8 +23,8 @@
     pisoDebajo: true,           // (8) el piso va debajo de los laterales (ancho completo)
     amarre: 100,                // (9) bajos: dos amarres de 100 mm adelante y atrás
     techoEncima: true,          // (10) alacenas y torres: techo completo encima de los laterales
-    union: 'tornillo',          // (11 / 65) — (64) dice minifix: por confirmar
-    lateralVistoExtra: 20,      // (12) canto rígido por todo lado, 2 cm más grande
+    union: 'tornillo y minifix', minifixPorCaja: 4,   // (11 / 64 / 65) según el caso; en cada despiece van 4 minifix por caja
+    lateralVisto: { fondo: 20, alto: 20 },   // (12) canto rígido por todo lado, 2 cm más grande de fondo y de alto
     cajaIndependiente: true,    // (13) cada módulo es una caja con sus dos laterales
     reengrueseDesde: 800,       // (14 / 15) entrepaños de más de 800 mm llevan reengruese o soporte
     canto: { delgado: 1, grueso: 2 },  // (16) 1 = 0,45 mm · 2 = 2 mm; cuerpo: solo el borde de adelante (17); puertas: 4 lados grueso (18)
@@ -147,7 +147,7 @@
 
   function despieceCloset({ w, h, f = R.closet.fondo, dist = 'entrepanos', puertas: conPuertas = true }) {
     const hi = h - 2 * G, ancho = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10;
-    const piezas = caja(w, h, f), herrajes = [];
+    const piezas = caja(w, h, f), herrajes = [hj('Minifix', R.minifixPorCaja)];
     const det = interior(dist, hi);
     const ents = det.filter(d => d.k === 'entrepano').length;
     if (ents) piezas.push(pz('Entrepaño', ents, ancho, prof, '1·0·0·0', ancho > R.reengrueseDesde ? 'lleva reengruese (más de 800 mm)' : ''));
@@ -172,7 +172,7 @@
     return { piezas, herrajes };
   }
   function despieceMaletero({ w, h, f = R.closet.fondo }) {
-    const piezas = caja(w, h, f), herrajes = [];
+    const piezas = caja(w, h, f), herrajes = [hj('Minifix', R.minifixPorCaja)];
     const p = puertas(w, h, puertasPor(w)); piezas.push(...p.piezas); herrajes.push(...p.herrajes);
     return { piezas, herrajes };
   }
@@ -211,7 +211,7 @@
   };
   /* un módulo de cocina: lo que se dibuja (items, y desde la base de la caja) + piezas + herrajes */
   function moduloCocina(tipo, zona, w, h) {
-    const it = [], piezas = [], herrajes = [];
+    const it = [], piezas = [], herrajes = tipo === 'ninguna' ? [] : [hj('Minifix', R.minifixPorCaja)];
     const torre = tipo === 'torre' || tipo === 'torre-horno', alto = zona === 'alto';
     const f = alto ? (tipo === 'sobre-nevera' ? 600 : R.alacena.fondo) : R.bajo.fondo;
     const ai = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10, riel = rielPara(f);
@@ -379,7 +379,7 @@
   const TVTIPOS = { puertas: 'Puertas', vacio: 'Vacío (nicho abierto)', abatible: 'Puerta abatible', cajon: 'Cajón', cajones2: '2 cajones', entrepano: 'Abierto con entrepaño' };
   const tvPorDefecto = n => (n === 1 ? ['vacio'] : n === 2 ? ['puertas', 'vacio'] : Array.from({ length: n }, (_, i) => (i === Math.floor(n / 2) ? 'vacio' : i % 2 && n > 3 ? 'cajon' : 'puertas')));
   function moduloTV(tipo, w, h, f) {
-    const it = [], piezas = caja(w, h, f), herrajes = [], ai = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10, riel = rielPara(f);
+    const it = [], piezas = caja(w, h, f), herrajes = [hj('Minifix', R.minifixPorCaja)], ai = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10, riel = rielPara(f);
     const cajon = (y, hh) => { it.push({ k: 'cajon', y, h: hh });
       piezas.push(pz('Frente de cajón', 1, w - R.luz, hh - R.luz, '2·2·2·2'), pz('Lateral de cajón', 2, riel, hh - 40, '1·0·0·0'), pz('Frente y trasera interna de cajón', 2, ai - R.holguraRiel - 2 * G, hh - 40, '1·0·0·0'), pz('Piso de cajón', 1, ai - R.holguraRiel, riel, '0·0·0·0'));
       herrajes.push(hj('Riel oculto ' + riel + ' mm (par)', 1, 'pares')); };
@@ -394,7 +394,7 @@
   /* mueble vertical (columna): junto al mueble de TV o suelto */
   const VERTICAL = { mixto: 'Puertas abajo + abierto arriba', puertas: 'Puertas + entrepaños', abierto: 'Abierto con entrepaños', vitrina: 'Vitrina de vidrio', cajones: 'Cajones abajo + abierto arriba' };
   function moduloVertical(tipo, w, h, f, flotante) {
-    const it = [], piezas = caja(w, h, f), herrajes = [], ai = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10, riel = rielPara(f);
+    const it = [], piezas = caja(w, h, f), herrajes = [hj('Minifix', R.minifixPorCaja)], ai = w - 2 * G, prof = f - R.ranura.borde - R.fondoGrosor - 10, riel = rielPara(f);
     const ents = (a, b, cada) => { const n = Math.max(1, Math.round((b - a) / cada)); for (let i = 1; i < n; i++) it.push({ k: 'ent', y: Math.round(a + (b - a) * i / n) }); };
     const puertas = (y, hh, vidrio) => {
       const tramos = hh - R.luz > R.puertaMaxAlto ? [[y, Math.round(hh / 2)], [y + Math.round(hh / 2), hh - Math.round(hh / 2)]] : [[y, hh]];

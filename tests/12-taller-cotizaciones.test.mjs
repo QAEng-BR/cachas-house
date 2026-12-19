@@ -435,6 +435,10 @@ describe('Biblioteca de módulos (reglas de Nicolás)', () => {
     assert.equal(p('Frente de cajón').cant, 4);
     assert.match(p('Entrepaño').detalle, /reengruese/, 'más de 800 mm');
     assert.equal(h('Pata niveladora').cant, 6, 'más de 800 mm: 6 patas');
+    assert.equal(h('Minifix').cant, 4, 'unión con tornillo y minifix: 4 minifix por caja');
+    const cocina = await page.evaluate(() => CHBiblio.despieceCocina(CHBiblio.distribuirCocina(2400, 2400, [], {}, {}), 2400));
+    const nCajas = await page.evaluate(() => { const l = CHBiblio.distribuirCocina(2400, 2400, [], {}, {}); return l.bajos.length + l.altos.length; });
+    assert.equal(cocina.herrajes.find(x => x.nombre === 'Minifix').cant, 4 * nCajas, 'en cada presupuesto');
     const lay = await page.evaluate(() => CHBiblio.distribuirCloset(2000, 2400, [[0, 2000]]));
     assert.deepEqual(lay.cuerpos.map(c => [c.w, c.nd]), [[960, 2], [960, 2]]);
     assert.equal(lay.cuerpos.filter(c => c.dist === 'cajonera').length, 1);
