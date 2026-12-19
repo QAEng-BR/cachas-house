@@ -288,3 +288,9 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-colfotos figure.sin::before { content: 'La foto se ve con internet'; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--surf2); color: var(--muted); font-size: .85rem; }
 .cz-colfotos figcaption { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
 .cz-colfotos .cz-hint { grid-column: 1 / -1; }
+
+/* choques: un mueble encima de otro, de una puerta / ventana o fuera de la pared */
+.cz-choque { fill: rgba(220,38,38,.28); stroke: #DC2626; stroke-width: 18; pointer-events: none; }
+.cz-choqt { fill: #B91C1C; font-weight: 800; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: white; stroke-width: .35em; pointer-events: none; }
+.cz-error { margin: 0 0 .6rem; padding: .65rem .8rem; border-radius: 12px; background: #FDE2E2; color: #B91C1C; font-weight: 600; font-size: .9rem; border: 1.5px solid #F5A3A3; }
+.cz-errs:empty { display: none; }

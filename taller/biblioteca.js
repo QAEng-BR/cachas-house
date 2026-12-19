@@ -449,7 +449,8 @@
     const piso = Math.max(0, Math.min(H - alto, cfg.piso != null ? cfg.piso : 300));
     const n = Math.max(1, cfg.n || 3), def = tvPorDefecto(n), base = Math.floor(ancho / n);
     const mods = Array.from({ length: n }, (_, i) => ({ i, x: x + base * i, w: i === n - 1 ? ancho - base * (n - 1) : base, tipo: (cfg.dist && cfg.dist[i]) || def[i] }));
-    const tvm = tvMedidas(cfg.pulg || 55), tv = { ...tvm, x: x + ancho / 2 - tvm.w / 2, y: Math.min(H - tvm.h - 100, piso + alto + 200) };
+    const tvm = tvMedidas(cfg.pulg || 55), tv = { ...tvm, x: cfg.tvX != null ? Math.max(0, Math.min(L - tvm.w, cfg.tvX)) : x + ancho / 2 - tvm.w / 2,
+      y: cfg.tvY != null ? Math.max(0, Math.min(H - tvm.h, cfg.tvY)) : Math.min(H - tvm.h - 100, piso + alto + 200) };   // el TV también se mueve con flechas
     let rec = null;
     if (cfg.rec) {
       const ra = Math.min(L, cfg.recAncho || ancho), rx = Math.max(0, Math.min(L - ra, cfg.recX != null ? cfg.recX : x + ancho / 2 - ra / 2)), rd = cfg.recDesde != null ? cfg.recDesde : 0, rh = Math.min(H - rd, cfg.recAlto || H - rd);
@@ -461,7 +462,10 @@
     if (cfg.vLado) {
       const vw = cfg.vAncho || 400, vh = cfg.vAlto || 1800, vp = cfg.vPiso != null ? cfg.vPiso : R.bajo.zocalo, vf = cfg.vFondo || 350, vt = cfg.vTipo || 'mixto';
       const lados = cfg.vLado === 'ambos' ? ['izq', 'der'] : [cfg.vLado];
-      for (const l of lados) verts.push({ lado: l, x: l === 'izq' ? Math.max(0, x - vw) : Math.min(L - vw, x + ancho), w: vw, h: Math.min(vh, H - vp), piso: vp, f: vf, tipo: vt, flotante: vp > R.bajo.zocalo + 5 });
+      for (const l of lados) {   // pegado al mueble, o donde se haya movido con las flechas (vX / vP por lado)
+        const px = cfg.vX && cfg.vX[l] != null ? cfg.vX[l] : l === 'izq' ? x - vw : x + ancho, pp = cfg.vP && cfg.vP[l] != null ? cfg.vP[l] : vp;
+        verts.push({ lado: l, x: Math.max(0, Math.min(L - vw, px)), w: vw, h: Math.min(vh, H - pp), piso: pp, f: vf, tipo: vt, flotante: pp > R.bajo.zocalo + 5 });
+      }
     }
     return { x, ancho, piso, alto, fondo, mods, tv, rec, verts, flotante: piso > 0 };
   }

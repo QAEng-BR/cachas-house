@@ -405,6 +405,39 @@ describe('Cotizaciones · planta y frente', () => {
     await ctx.close();
   });
 
+  it('choques: un mueble encima de otro se pone en rojo con error y no deja marcar medido hasta moverlo', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '3600'); await page.press('#qf-l', 'Enter'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf .cz-choque', e => e.length), 0, 'sin choques al empezar');
+    // vertical a la izquierda: se mueve con sus flechas; al meterlo sobre el mueble queda en rojo
+    await page.selectOption('[data-tvsel="vLado"]', 'izq'); await espera(page, 100);
+    await page.click('[data-mvi=up]'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-blh:has([data-mvi])'), /150 del piso/);
+    for (let i = 0; i < 2; i++) await page.click('[data-mvi=right]');
+    await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf .cz-choque', e => e.length) > 0, 'en rojo');
+    assert.match(await texto(page, '.cz-error'), /(vertical izquierdo|mueble de TV) se cruza con (el mueble de TV|el vertical izquierdo)/i);
+    await page.click('#cz-medido'); await espera(page, 150);
+    assert.match(await texto(page, '#toast'), /se cruzan.*corrígelo antes de seguir/);
+    await page.click('.cz-back'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-espr:has-text("Mueble de TV")'), /Muebles cruzados/);
+    await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-paso=frente]'); await espera(page, 100);
+    for (let i = 0; i < 2; i++) await page.click('[data-mvi=left]');
+    await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf .cz-choque', e => e.length), 0, 'se quita el rojo al moverlo');
+    assert.equal(await page.$$eval('.cz-error', e => e.length), 0);
+    // el TV también se mueve con flechas
+    const antes = await page.$eval('#cz-svgf .cz-tvp', e => +e.getAttribute('y'));
+    await page.click('[data-mp=up]'); await espera(page, 100);
+    assert.equal(await page.$eval('#cz-svgf .cz-tvp', e => +e.getAttribute('y')), antes - 50);
+    await page.click('#cz-medido'); await espera(page, 300);
+    assert.match(await texto(page, '.cz-espr:has-text("Mueble de TV")'), /Medido ✓/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
   it('el color de la madera no muestra cuántas tablas hay en el inventario', async () => {
     const s = conProyectos(); s.taller.inventario = { t1: { material: 'Melamina', marca: 'Pelikano', color: 'Taupe', tipo: 'rh', largo: 2440, ancho: 2150, cantidad: 6 } };
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: s });
