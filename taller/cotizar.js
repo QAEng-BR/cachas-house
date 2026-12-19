@@ -49,6 +49,7 @@
     closet: ['ventana', 'puerta', 'columna', 'toma'], tv: ['ventana', 'puerta', 'columna', 'toma'], otro: ['ventana', 'puerta', 'columna', 'agua', 'toma'] };
   const ALTOS = { techo: 2400, zocalo: RB.bajo.zocalo, bajo: RB.bajo.alto, meson: RB.bajo.meson, sep: RB.alacena.sep, mueble: RB.tv.alto };   // alacenas hasta el techo
   const PASO = 50;
+  const SUELO = /^(nevera|estufa|lavaplatos|columna|puerta)$/;   // elementos en el piso: no se pueden superponer entre sí
   /* muestras de color: recortes del catálogo de Madecentro en img/colores.jpg (6 × 6, en este orden) */
   const MUESTRAS = ['Ámbar', 'Artiko', 'Avellana', 'Bardolino', 'Bellota', 'Blanco nevado', 'Burdeos', 'Capri', 'Cartagena', 'Ceniza', 'Duna', 'Fresno Europeo',
     'Gales', 'Galápagos', 'Inox', 'Macadamia', 'Mamba', 'Milán', 'Nácar', 'Niebla', 'Nogal Europeo', 'Onix', 'Plomo', 'Positano', 'Roble negro', 'Rovere',
@@ -365,6 +366,7 @@
         return `<button class="cz-espr" type="button" data-esp="${esc(e.id)}"><span class="cz-espn"><b>${esc(e.nombre)}</b><small>${e.forma ? FORMAS[e.forma][0] + (P.length ? ' · ' + P.map(p => fmt(p.s.l)).join(' + ') + ' mm' : '') : TIPOS[e.tipo].n}</small></span><span class="cz-chip ${est[0]}">${est[1]}</span></button>`;
       }).join('')}</div>
       ${ui.otroTipo ? `<div class="cz-addesp">${tipos}</div>` : '<button class="btn btn-ghost" type="button" id="cz-addesp">+ Agregar espacio</button>'}
+      <p class="cz-hint cz-pproy"><b>Por proyecto:</b> ${RB.porProyecto.map(h => `${h.cant} ${esc(h.nombre.toLowerCase())}`).join(' · ')}. No se cuentan minifix, tornillos ni tapatornillos.</p>
       <div class="cz-sig">
         <button class="btn btn-dark" type="button" disabled>Generar propuestas (3 variantes 2D)</button>
         <p class="muted">${listos ? 'Todo medido.' : 'Primero mide todos los espacios.'} Las propuestas se activan cuando la biblioteca de módulos esté lista con las respuestas de Nicolás. El 3D sale de la variante que elijas.</p>
@@ -415,7 +417,13 @@
       <div class="cz-pal" aria-label="Elementos fijos">${pal}</div>
       <div class="cz-lienzo ${ui.modo === 'dibujar' ? 'dibujar' : ''}">${svgPlanta(e)}</div>
       <div class="cz-panel" id="cz-panel">${panelPlanta(e, P)}</div>
-      ${P.length ? `<div class="cz-libres"><h3 class="cz-h3">Espacio libre para módulos</h3>${P.map(p => `<div class="cz-lib"><b>P${p.n}</b> ${fmt(p.s.l)} mm${p.s.ok ? '' : ' <span class="cz-chip warn">sin medir</span>'} · libre: ${libresEn(e, p.s).map(([a, b]) => fmt(b - a)).join(' + ') || '0'} mm</div>`).join('')}</div>` : ''}`;
+      ${P.length ? `<div class="cz-libres">${errPlanta(e)}<h3 class="cz-h3">Espacio libre para módulos</h3>${P.map(p => `<div class="cz-lib"><b>P${p.n}</b> ${fmt(p.s.l)} mm${p.s.ok ? '' : ' <span class="cz-chip warn">sin medir</span>'} · libre: ${libresEn(e, p.s).map(([a, b]) => fmt(b - a)).join(' + ') || '0'} mm</div>`).join('')}</div>` : ''}`;
+  }
+  function errPlanta(e) {
+    const cs = choquesEsp(e).filter(c => c.a.bid && c.b && c.b.bid);
+    if (!cs.length) return '';
+    const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+    return `<p class="cz-error" role="alert">⚠ ${cs.map(({ a, b, p }) => `${cap(a.nombre)} se cruza con ${b.nombre} (P${p.n})`).join(' · ')}. No se pueden superponer: muévelos con las flechas.</p>`;
   }
   function vb(e, P) {
     if (!P.length) return { x: -500, y: -500, w: 4000, h: 3000 };
@@ -430,23 +438,23 @@
   }
   function svgPlanta(e) {
     const P = paredes(e), V = vb(e, P), u = Math.max(V.w, V.h) / 100;
-    const sel = ui.sel || {};
+    const sel = ui.sel || {}, cruz = blqCruzados(e);
     let s = `<svg id="cz-svg" class="cz-svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" style="aspect-ratio:${Math.round(V.w)} / ${Math.round(V.h)}" data-u="${u}" role="img" aria-label="Planta del espacio">
       <defs><pattern id="cz-grid" width="250" height="250" x="-125" y="-125" patternUnits="userSpaceOnUse"><circle cx="125" cy="125" r="${u * 0.32}" class="cz-dot"/></pattern></defs>
       <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#cz-grid)"/>`;
     for (const p of P) {   // franja de muebles
       const f = fondoDe(e, p.t);
       s += `<polygon class="cz-band" points="${p.a.x},${p.a.y} ${p.b.x},${p.b.y} ${p.b.x + p.nx * f},${p.b.y + p.ny * f} ${p.a.x + p.nx * f},${p.a.y + p.ny * f}"/>`;
-      if (p.s.ok) for (const [a, b] of libresEn(e, p.s)) if (b - a >= 250) {
-        const m = (a + b) / 2, x = p.a.x + p.dx * m + p.nx * f / 2, y = p.a.y + p.dy * m + p.ny * f / 2;
-        s += `<text class="cz-libt" x="${x}" y="${y}" font-size="${u * 1.9}">${fmt(b - a)}</text>`;
+      if (p.s.ok) for (const [a, b] of libresEn(e, p.s)) {
+        const m = (a + b) / 2, corto = b - a < 250, x = p.a.x + p.dx * m + p.nx * (corto ? f + u * 2.4 : f / 2), y = p.a.y + p.dy * m + p.ny * (corto ? f + u * 2.4 : f / 2);
+        s += `<text class="cz-libt ${corto ? 'corto' : ''}" x="${x}" y="${y}" font-size="${u * (corto ? 1.6 : 1.9)}">${fmt(b - a)}</text>`;
       }
     }
     for (const b of e.bloques) {   // elementos fijos
       const p = P.find(x => x.s.id === b.p); if (!p) continue;
       const B = BLQ[b.t] || {}, f = B.f || 300, d0 = clamp(b.d, 0, p.s.l), d1 = clamp(b.d + b.w, 0, p.s.l);
       const A = { x: p.a.x + p.dx * d0, y: p.a.y + p.dy * d0 }, Z = { x: p.a.x + p.dx * d1, y: p.a.y + p.dy * d1 };
-      const cls = 'cz-bl ' + b.t + (sel.k === 'blq' && sel.id === b.id ? ' sel' : '');
+      const cls = 'cz-bl ' + b.t + (sel.k === 'blq' && sel.id === b.id ? ' sel' : '') + (cruz.has(b.id) ? ' cruce' : '');
       s += `<g class="${cls}" data-blq="${esc(b.id)}"><polygon points="${A.x},${A.y} ${Z.x},${Z.y} ${Z.x + p.nx * f},${Z.y + p.ny * f} ${A.x + p.nx * f},${A.y + p.ny * f}"/>
         <text x="${(A.x + Z.x) / 2 + p.nx * (f / 2 + (B.hueco ? u * 2.4 : 0))}" y="${(A.y + Z.y) / 2 + p.ny * (f / 2 + (B.hueco ? u * 2.4 : 0))}" font-size="${u * 2}">${esc(B.n || b.t)}</text></g>`;
     }
@@ -500,6 +508,13 @@
     const bt = (d, t, l) => `<button type="button" class="cz-mv-${d}" data-${attr}="${d}" aria-label="${l}" ${ok(d) ? '' : 'disabled'}>${t}</button>`;
     return `<div class="cz-dpad" title="Mover ${PASO} mm por toque (mantén para seguir)">${bt('up', '▲', enFrente ? 'Subir' : 'Mover arriba')}${bt('left', '◀', 'Mover a la izquierda')}<span>${PASO}</span>${bt('right', '▶', 'Mover a la derecha')}${bt('down', '▼', enFrente ? 'Bajar' : 'Mover abajo')}</div>`;
   }
+  function distBloque(b, p) {
+    const r = actual(); if (!r || BLQ[b.t].punto) return '<p class="cz-hint cz-bdist"></p>';
+    const otros = r.e.bloques.filter(x => x.p === p.s.id && x.id !== b.id && BLQ[x.t] && !BLQ[x.t].punto && x.t !== 'ventana');
+    const izq = otros.filter(x => x.d + x.w <= b.d + 1).sort((x, y) => y.d + y.w - (x.d + x.w))[0], der = otros.filter(x => x.d >= b.d + b.w - 1).sort((x, y) => x.d - y.d)[0];
+    const t = [izq ? `◀ ${fmt(b.d - izq.d - izq.w)} mm hasta ${BLQ[izq.t].n.toLowerCase()}` : `◀ ${fmt(b.d)} mm hasta el inicio`, der ? `${fmt(der.d - b.d - b.w)} mm hasta ${BLQ[der.t].n.toLowerCase()} ▶` : `${fmt(p.s.l - b.d - b.w)} mm hasta el final ▶`];
+    return `<p class="cz-hint cz-bdist">${t.join(' · ')}</p>`;
+  }
   function panelBloque(b, p, enFrente) {
     const B = BLQ[b.t];
     return `<form class="cz-blf" id="cz-blf" data-b="${esc(b.id)}"><div class="cz-blh"><span class="cz-ptit">${esc(B.n)} <small>en pared ${p.n}</small></span>${dpad(p, enFrente)}</div>
@@ -509,6 +524,7 @@
         ${B.hueco || B.punto ? `<label>Altura desde el piso<span class="cz-numl"><input class="cz-num" data-k="piso" inputmode="decimal" value="${b.piso}"><span>mm</span></span></label>
         <label>Alto<span class="cz-numl"><input class="cz-num" data-k="alto" inputmode="decimal" value="${b.alto}"><span>mm</span></span></label>` : ''}
       </div>
+      ${distBloque(b, p)}
       <div class="cz-acc"><button class="btn btn-sm" type="submit">✓ Listo</button><button type="button" class="cz-link warn" data-borrarb>Quitar</button></div></form>`;
   }
 
@@ -542,8 +558,10 @@
     const H = e.techo || ALTOS.techo, Z = RB.bajo.zocalo, out = [];
     const add = (id, nombre, x0, x1, y0, y1, movil) => out.push({ id, nombre, x0, x1, y0, y1, movil });
     for (const b of e.bloques.filter(x => x.p === p.s.id)) {
-      const B = BLQ[b.t]; if (!B || B.punto || /^(estufa|lavaplatos|horno)$/.test(b.t)) continue;
-      add('b:' + b.id, B.n.toLowerCase(), b.d, b.d + b.w, b.piso || 0, b.alto ? (b.piso || 0) + b.alto : H, false);
+      const B = BLQ[b.t]; if (!B || B.punto || b.t === 'horno') continue;   // el horno puede ir debajo de la estufa o en una torre
+      const linea = /^(estufa|lavaplatos)$/.test(b.t);   // van dentro de los módulos: solo chocan con otros elementos fijos
+      add('b:' + b.id, (b.t === 'lavaplatos' ? 'el ' : 'la ') + B.n.toLowerCase(), b.d, b.d + b.w, linea ? 0 : b.piso || 0, linea ? RB.bajo.zocalo + RB.bajo.alto + RB.bajo.meson : b.alto ? (b.piso || 0) + b.alto : H, false);
+      Object.assign(out[out.length - 1], { blq: SUELO.test(b.t), linea, bid: b.id });
     }
     if (e.tipo === 'cocina' && (z.bajos || z.altos)) {
       const lay = cocinaDe(e, p, z); let bi = 0, ai = 0;
@@ -566,18 +584,37 @@
       const a = ps[i];
       if (a.movil && (a.x0 < -1 || a.x1 > L + 1 || a.y0 < -1 || a.y1 > H + 1)) out.push({ a, b: null });
       for (let j = i + 1; j < ps.length; j++) {
-        const b = ps[j]; if (!a.movil && !b.movil) continue;
+        const b = ps[j];
+        if (!a.movil && !b.movil && !(a.blq && b.blq)) continue;   // dos elementos fijos solo chocan si los dos van en el piso (nevera, lavaplatos…)
+        if ((a.linea && !b.blq) || (b.linea && !a.blq)) continue;
         if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) out.push(a.movil ? { a, b } : { a: b, b: a });
       }
     }
     return out;
   }
+  const blqCruzados = e => new Set(choquesEsp(e).flatMap(({ a, b }) => [a, b]).filter(x => x && x.bid).map(x => x.bid));
   const choquesEsp = e => paredes(e).flatMap(p => choquesDe(e, p, zonasDe(e, p.s)).map(c => ({ ...c, p })));
   function svgChoques(e, p, z, Y, u) {
     let s = '';
     for (const { a, b } of choquesDe(e, p, z)) {
       for (const r of [a, b]) if (r) s += `<rect class="cz-choque" x="${r.x0}" y="${Y(r.y1)}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}"/>`;
       s += `<text class="cz-choqt" x="${(a.x0 + a.x1) / 2}" y="${Y((a.y0 + a.y1) / 2)}" font-size="${u * 2}">⚠ se cruza</text>`;
+    }
+    return s;
+  }
+  /* distancia entre elementos fijos vecinos (nevera, estufa, lavaplatos…) cuando quedan cerca */
+  const CERCA = 600;   // menos de 60 cm entre dos elementos: se muestra la medida
+  function vecinos(e, p) {
+    const bs = e.bloques.filter(b => b.p === p.s.id && BLQ[b.t] && !BLQ[b.t].punto && b.t !== 'ventana').sort((a, b) => a.d - b.d), out = [];
+    for (let i = 1; i < bs.length; i++) { const a = bs[i - 1], b = bs[i], g = b.d - (a.d + a.w); if (g > 0 && g < CERCA) out.push({ a, b, x0: a.d + a.w, x1: b.d, g }); }
+    return out;
+  }
+  function svgDistancias(e, p, Y, u, alto0) {
+    let s = '';
+    for (const v of vecinos(e, p)) {
+      const y = Y(alto0 + 180), m = (v.x0 + v.x1) / 2;
+      s += `<g class="cz-dist"><line x1="${v.x0}" y1="${y}" x2="${v.x1}" y2="${y}" stroke-width="${u * 0.3}"/><line x1="${v.x0}" y1="${y - u}" x2="${v.x0}" y2="${y + u}" stroke-width="${u * 0.3}"/><line x1="${v.x1}" y1="${y - u}" x2="${v.x1}" y2="${y + u}" stroke-width="${u * 0.3}"/>
+        <text x="${m}" y="${y - u * 1.2}" font-size="${u * 1.8}">${fmt(v.g)}</text></g>`;
     }
     return s;
   }
@@ -661,7 +698,7 @@
     const Gr = RB.grosor, x0 = m.x, xi = x0 + Gr, wi = m.w - 2 * Gr, on = attr === 'mod' ? ui.mod === m.key : ui.suelto === m.key;
     const kz = zona === 'alto' ? 'ka' : zona === 'suelto' ? 'ks' : 'kb';
     let s = `<g class="cz-modg ${kz} ${on ? 'sel' : ''}" data-${attr}="${m.key}">`;
-    const cajaY0 = y0 + (m.tipo === 'campana' ? h - Math.min(350, h) : 0), cajaH = m.tipo === 'campana' ? Math.min(350, h) : h;
+    const cajaY0 = y0, cajaH = h;
     if (m.tipo !== 'ninguna') s += `<rect class="cz-mod${conPuertas ? MAD : ''}" x="${x0}" y="${Y(cajaY0 + cajaH)}" width="${m.w}" height="${cajaH}"/>`;
     const tienePuerta = mod.it.some(x => x.k === 'puerta');
     for (const it of mod.it) {
@@ -685,6 +722,8 @@
       if (it.k === 'pantalon') for (let x = xi + 40; x < xi + wi - 30; x += 60) s += `<line class="cz-tubo" x1="${x}" y1="${Y(yb + it.h - 40)}" x2="${x}" y2="${Y(yb + 100)}" stroke-width="${u * 0.3}"/>`;
       if (it.k === 'pasacables') s += `<circle class="cz-pas" cx="${x0 + m.w / 2}" cy="${Y(y0 + h - 60)}" r="30"/>`;
       if (it.k === 'oculto') s += `<rect class="cz-ocul" x="${x0 + it.x}" y="${Y(yb + it.h)}" width="${it.w}" height="${it.h}"/><text class="cz-ztit" x="${x0 + it.x + it.w / 2}" y="${Y(yb + it.h / 2)}" font-size="${u * 1.5}" style="text-anchor:middle">${it.txt}</text>`;
+      if (it.k === 'entfijo') s += `<rect class="cz-ent" x="${xi}" y="${Y(yb + Gr)}" width="${wi}" height="${Gr}"/>`;
+      if (it.k === 'campanaEmp') s += `<rect class="cz-campe" x="${x0 + (m.w - it.w) / 2}" y="${Y(yb + it.h)}" width="${it.w}" height="${it.h}"/><text class="cz-campt" x="${x0 + m.w / 2}" y="${Y(yb) + u * 2.2}" font-size="${u * 1.5}">campana ${(it.nom || it.w) / 10} cm</text>`;
       if (it.k === 'campana') s += `<path class="cz-camp" d="M${x0 + m.w * 0.1},${Y(yb + it.h * 0.05)} L${x0 + m.w * 0.9},${Y(yb + it.h * 0.05)} L${x0 + m.w * 0.62},${Y(yb + it.h * 0.45)} L${x0 + m.w * 0.62},${Y(yb + it.h)} L${x0 + m.w * 0.38},${Y(yb + it.h)} L${x0 + m.w * 0.38},${Y(yb + it.h * 0.45)} Z"/>`;
     }
     s += `<text class="cz-cnum ${kz}" x="${x0 + m.w / 2}" y="${Y(y0 + h) + u * 1.8}" font-size="${u * 1.6}">${num}</text></g>`;
@@ -711,7 +750,7 @@
     for (const m of lay.altos) {
       ai++;
       const y0 = m.y0 || lay.alac0, h = m.h || lay.alac1 - lay.alac0;
-      s += grupoMod(m, 'alto', y0, h, CHBiblio.moduloCocina(m.tipo, 'alto', m.w, h), Y, u, CER, 'A' + ai);
+      s += grupoMod(m, 'alto', y0, h, CHBiblio.moduloCocina(m.tipo, 'alto', m.w, h, { campana: lay.campana }), Y, u, CER, 'A' + ai);
     }
     for (const r of lay.rellenos) {
       const y0 = r.zona === 'alto' ? lay.alac0 : lay.Z, h = r.zona === 'alto' ? lay.alac1 - lay.alac0 : RB.bajo.alto;
@@ -728,13 +767,18 @@
     const fila = (m, num, dic, attr) => `<label class="cz-clr ${attr} ${ui.mod === m.key ? 'on' : ''}"><span><i class="cz-tag">${num}</i> ${fmt(m.w)} mm${m.fijo ? ' · ' + NOMBRE_FIJO[m.fijo] : ''}</span><select data-${attr}="${m.key}" aria-label="Módulo ${num}">${opt(dic, m.tipo)}</select></label>`;
     const cuenta = {}; bajos.forEach(m => { if (m.tramo != null) cuenta[m.tramo] = (cuenta[m.tramo] || 0) + 1; });
     const mods = bajos.map(m => CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, /^torre/.test(m.tipo) ? (e.techo || ALTOS.techo) - lay.Z : RB.bajo.alto))
-      .concat(lay.altos.map(m => CHBiblio.moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0)));
+      .concat(lay.altos.map(m => CHBiblio.moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0, { campana: lay.campana })));
     const n = k => mods.reduce((a, m) => a + m.it.filter(x => x.k === k).length, 0);
     let html = `<div class="cz-cl">`;
     if (bajos.length) html += `<div class="cz-clh"><b class="cz-zt kb">B · Muebles bajos</b></div>
       ${lay.libres.map(([a, b], ti) => `<div class="cz-clh cz-tramo"><span>Espacio libre ${ti + 1} · ${fmt(b - a)} mm</span><div class="wz-cnt"><button type="button" data-kn="${ti}" data-kd="-1" aria-label="Menos módulos">−</button><b>${cuenta[ti] || 0}</b><button type="button" data-kn="${ti}" data-kd="1" aria-label="Más módulos">+</button></div></div>`).join('')}
       ${bajos.map((m, i) => fila(m, 'B' + (i + 1), CHBiblio.BAJOS, 'kb')).join('')}`;
     if (lay.altos.length) html += `<div class="cz-clh"><b class="cz-zt ka">A · Alacenas (arriba)</b></div>${lay.altos.map((m, i) => fila(m, 'A' + (i + 1), CHBiblio.ALTAS, 'ka')).join('')}`;
+    if (lay.altos.some(m => m.tipo === 'campana')) {
+      const C = RB.campana, cp = lay.campana, o = (arr, v) => arr.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${x / 10} cm</option>`).join('');
+      html += `<div class="cz-grid2 cz-campf"><label class="cz-clr ka"><span>Campana empotrada · ancho</span><select data-kcamp="w" aria-label="Ancho de la campana">${o(C.anchos, cp.w)}</select></label><label class="cz-clr ka"><span>Alto de la campana</span><select data-kcamp="h" aria-label="Alto de la campana">${o(C.altos, cp.h)}</select></label></div>
+        <p class="cz-hint">El mueble de la campana no lleva piso: laterales, techo y un entrepaño que sostiene la campana.</p>`;
+    }
     html += `<label class="cz-sw"><input type="checkbox" data-kp ${e.cerrado ? 'checked' : ''}><span>Ver con puertas</span></label>
       <p class="cz-hint cz-clres">${bajos.length} bajos · ${lay.altos.length} alacenas · ${n('cajon')} cajones · ${n('puerta') + n('vidrio')} puertas · ${n('ent')} entrepaños${n('escurridor') ? ' · platero' : ''} · mesón a ${fmt(lay.meson)} mm</p>
       <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>`;
@@ -744,7 +788,8 @@
   function tablaDespiece(d) {
     return `<div class="cz-desp"><table><thead><tr><th>Pieza</th><th>Cant.</th><th>Largo × ancho</th><th>Gr.</th><th>Cantos</th></tr></thead><tbody>${
       d.piezas.map(x => `<tr><td>${esc(x.nombre)}${x.detalle ? `<small>${esc(x.detalle)}</small>` : ''}</td><td>${x.cant}</td><td>${fmt(x.largo)} × ${fmt(x.ancho)}</td><td>${x.grosor}</td><td>${esc(x.cantos)}</td></tr>`).join('')}</tbody></table>
-      <p class="cz-hint"><b>Herrajes:</b> ${d.herrajes.map(h => `${h.cant} ${esc(h.nombre)}`).join(' · ')}</p></div>`;
+      <p class="cz-hint"><b>Herrajes:</b> ${d.herrajes.map(h => `${h.cant} ${esc(h.nombre)}`).join(' · ') || 'ninguno'}</p>
+      <p class="cz-hint">Por proyecto: ${RB.porProyecto.map(h => `${h.cant} ${esc(h.nombre.toLowerCase())}`).join(' · ')} (va una vez en la cotización, no por módulo).</p></div>`;
   }
 
   /* mueble de TV: módulos (dos con puertas y uno vacío), altura en la pared, TV y recubrimiento con listones */
@@ -754,10 +799,13 @@
     let s = '';
     if (lay.rec) {
       const r = lay.rec;
+      s += '<g class="cz-tvsel" data-tvfoco="rec">';
       if (r.fondo) s += `<rect class="cz-recf" x="${r.x}" y="${Y(r.y + r.h)}" width="${r.w}" height="${r.h}"/>`;
       for (let k = 0; k < r.n; k++) s += `<rect class="cz-lis${MAD}" x="${r.x0 + k * (r.la + r.sep)}" y="${Y(r.y + r.h)}" width="${r.la}" height="${r.h}"/>`;
+      s += '</g>';
     }
-    s += `<rect class="cz-tvp" x="${lay.tv.x}" y="${Y(lay.tv.y + lay.tv.h)}" width="${lay.tv.w}" height="${lay.tv.h}" rx="12"/><text class="cz-tvt" x="${lay.tv.x + lay.tv.w / 2}" y="${Y(lay.tv.y + lay.tv.h / 2)}" font-size="${u * 2.2}">TV ${cfg.pulg || 55}"</text>`;
+    if (lay.tabla) s += `<g class="cz-tvsel" data-tvfoco="tabla"><rect class="cz-tabla${MAD}" x="${lay.tabla.x}" y="${Y(lay.tabla.y + lay.tabla.h)}" width="${lay.tabla.w}" height="${lay.tabla.h}"/></g>`;
+    s += `<g class="cz-tvsel" data-tvfoco="tv"><rect class="cz-tvp" x="${lay.tv.x}" y="${Y(lay.tv.y + lay.tv.h)}" width="${lay.tv.w}" height="${lay.tv.h}" rx="12"/><text class="cz-tvt" x="${lay.tv.x + lay.tv.w / 2}" y="${Y(lay.tv.y + lay.tv.h / 2)}" font-size="${u * 2.2}">TV ${cfg.tvW ? fmt(lay.tv.w) + ' × ' + fmt(lay.tv.h) : (cfg.pulg || 55) + '"'}</text></g>`;
     if (!lay.flotante) s += `<rect class="cz-zoc" x="${lay.x}" y="${Y(RB.bajo.zocalo)}" width="${lay.ancho}" height="${RB.bajo.zocalo}"/>`;
     const y0 = lay.flotante ? lay.piso : RB.bajo.zocalo;
     for (const m of lay.mods) {
@@ -774,8 +822,8 @@
       s += `<text class="cz-cnum kb" x="${m.x + m.w / 2}" y="${Y(y0) + u * 2}" font-size="${u * 1.6}">M${m.i + 1}</text></g>`;
     }
     lay.verts.forEach((v, i) => {
-      if (!v.flotante) s += `<rect class="cz-zoc" x="${v.x}" y="${Y(RB.bajo.zocalo)}" width="${v.w}" height="${RB.bajo.zocalo}"/>`;
-      s += grupoMod({ x: v.x, w: v.w, tipo: v.tipo, key: 'v' + i }, 'bajo', v.piso, v.h, CHBiblio.moduloVertical(v.tipo, v.w, v.h, v.f, v.flotante), Y, u, CER, 'V' + (i + 1), 'vert');
+      if (v.apoyo === 'piso') s += `<rect class="cz-zoc" x="${v.x}" y="${Y(RB.bajo.zocalo)}" width="${v.w}" height="${RB.bajo.zocalo}"/>`;
+      s += grupoMod({ x: v.x, w: v.w, tipo: v.tipo, key: v.lado }, 'bajo', v.piso, v.h, CHBiblio.moduloVertical(v.tipo, v.w, v.h, v.f, v.apoyo), Y, u, CER, 'V' + (i + 1), 'vert');
     });
     if (lay.flotante) s += `<line class="cz-cota" x1="${lay.x - u * 2}" y1="${Y(0)}" x2="${lay.x - u * 2}" y2="${Y(lay.piso)}" stroke-width="${u * 0.25}"/><text class="cz-ztit" x="${lay.x - u * 2.6}" y="${Y(lay.piso / 2)}" font-size="${u * 1.6}" style="text-anchor:end">${fmt(lay.piso)}</text>`;
     return s;
@@ -787,17 +835,19 @@
     const mod = lay.mods.map(m => CHBiblio.moduloTV(m.tipo, m.w, lay.alto, lay.fondo));
     const n = k => mod.reduce((a, m) => a + m.it.filter(x => x.k === k).length, 0);
     let html = `<div class="cz-tv">
-      <div class="cz-blh"><span class="cz-ptit">Mueble de TV <small>${lay.flotante ? 'flotante' : 'sobre zócalo'}</small></span>${dpad(p, true, 'mt')}</div>
-      <div class="cz-grid2">${campo('ancho', 'Ancho del mueble', lay.ancho)}${campo('piso', 'Altura desde el piso (0 = sobre zócalo)', lay.piso)}${campo('x', 'Desde la izquierda', Math.round(lay.x))}${campo('alto', 'Alto', lay.alto)}${campo('fondo', 'Fondo', lay.fondo)}${campo('pulg', 'Tamaño del TV', cfg.pulg || 55, 'pulgadas')}</div>
+      <div class="cz-tvb" data-foco="mueble"><div class="cz-blh"><span class="cz-ptit">Mueble de TV <small>${lay.flotante ? 'flotante' : 'sobre zócalo'}</small></span>${dpad(p, true, 'mt')}</div>
+      <div class="cz-grid2">${campo('ancho', 'Ancho del mueble', lay.ancho)}${campo('piso', 'Altura desde el piso (flotante 350–400 · 0 = sobre zócalo)', lay.piso)}${campo('x', 'Desde la izquierda', Math.round(lay.x))}${campo('alto', 'Alto', lay.alto)}${campo('fondo', 'Fondo', lay.fondo)}</div></div>
       <label class="cz-sw"><input type="checkbox" data-tvrec ${cfg.rec ? 'checked' : ''}><span>Recubrimiento de pared con listones</span></label>
-      ${cfg.rec ? `<div class="cz-blh"><span class="cz-ptit">Recubrimiento <small>muévelo con las flechas</small></span>${dpad(p, true, 'mr')}</div>
+      ${cfg.rec ? `<div class="cz-tvb" data-foco="rec"><div class="cz-blh"><span class="cz-ptit">Recubrimiento <small>muévelo con las flechas</small></span>${dpad(p, true, 'mr')}</div>
         <div class="cz-grid2">${campo('recAncho', 'Ancho a cubrir', lay.rec.w)}${campo('recAlto', 'Alto a cubrir', lay.rec.h)}${campo('recX', 'Desde la izquierda', Math.round(lay.rec.x))}${campo('recDesde', 'Desde el piso', lay.rec.y)}${campo('lisAncho', 'Ancho del listón', lay.rec.la)}${campo('lisSep', 'Separación entre listones', lay.rec.sep)}</div>
-        <label class="cz-sw"><input type="checkbox" data-tvfondo ${lay.rec.fondo ? 'checked' : ''}><span>Con tablero de fondo detrás de los listones</span></label>` : ''}
+        <label class="cz-sw"><input type="checkbox" data-tvfondo ${lay.rec.fondo ? 'checked' : ''}><span>Con tablero de fondo detrás de los listones</span></label></div>` : ''}
       <label class="cz-clr"><span>Mueble vertical</span><select data-tvsel="vLado" aria-label="Mueble vertical"><option value="">No lleva</option>${[['izq', 'A la izquierda'], ['der', 'A la derecha'], ['ambos', 'A los dos lados']].map(([k, n]) => `<option value="${k}" ${cfg.vLado === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <div class="cz-blh"><span class="cz-ptit">TV de ${cfg.pulg || 55}" <small>muévelo con las flechas</small></span>${dpad(p, true, 'mp')}</div>
-      ${cfg.vLado ? lay.verts.map(v => `<div class="cz-blh"><span class="cz-ptit">Vertical ${v.lado === 'izq' ? 'izquierdo' : 'derecho'} <small data-vpos="${v.lado}">${fmt(v.x)} desde la izquierda · ${fmt(v.piso)} del piso</small></span>${dpad(p, true, v.lado === 'izq' ? 'mvi' : 'mvd')}</div>`).join('') : ''}
+      <div class="cz-tvb" data-foco="tv"><div class="cz-blh"><span class="cz-ptit">TV <small>muévelo con las flechas</small></span>${dpad(p, true, 'mp')}</div>
+        <div class="cz-grid2">${campo('pulg', 'Tamaño del TV', cfg.pulg || 55, 'pulgadas')}${campo('tvW', 'Ancho del TV', lay.tv.w)}${campo('tvH', 'Alto del TV', lay.tv.h)}</div>
+        <label class="cz-sw"><input type="checkbox" data-tvtabla ${lay.tabla ? 'checked' : ''}><span>Tabla detrás del TV (${RB.tv.tablaExtra / 10} cm más por cada lado)${lay.tabla ? ` · ${fmt(lay.tabla.w)} × ${fmt(lay.tabla.h)} mm` : ''}</span></label></div>
+      ${cfg.vLado ? lay.verts.map(v => `<div class="cz-tvb" data-foco="v:${v.lado}"><div class="cz-blh"><span class="cz-ptit">Vertical ${v.lado === 'izq' ? 'izquierdo' : 'derecho'} <small data-vpos="${v.lado}">${posVert(v, lay)}</small></span>${dpad(p, true, v.lado === 'izq' ? 'mvi' : 'mvd')}</div></div>`).join('') : ''}
       ${cfg.vLado ? `<label class="cz-clr"><span>Tipo de vertical</span><select data-tvsel="vTipo">${Object.entries(CHBiblio.VERTICAL).map(([k, n]) => `<option value="${k}" ${(cfg.vTipo || 'mixto') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <div class="cz-grid2">${campo('vAncho', 'Ancho del vertical', lay.verts[0].w)}${campo('vAlto', 'Alto del vertical', lay.verts[0].h)}${campo('vPiso', 'Desde el piso (100 = sobre zócalo)', lay.verts[0].piso)}${campo('vFondo', 'Fondo del vertical', lay.verts[0].f)}</div>` : ''}
+        <div class="cz-grid2">${campo('vAncho', 'Ancho del vertical', lay.verts[0].w)}${campo('vAlto', 'Alto del vertical', lay.verts[0].h)}${campo('vPiso', `Desde el piso (${fmt((lay.flotante ? lay.piso : RB.bajo.zocalo) + lay.alto)} = sobre el mueble)`, lay.verts[0].piso)}${campo('vFondo', 'Fondo del vertical', lay.verts[0].f)}</div>` : ''}
     </div>
     <div class="cz-cl"><div class="cz-clh"><b class="cz-zt kb">Módulos del mueble</b><div class="wz-cnt"><button type="button" data-tvn="-1" aria-label="Menos módulos">−</button><b>${lay.mods.length}</b><button type="button" data-tvn="1" aria-label="Más módulos">+</button></div></div>
       ${lay.mods.map(m => `<label class="cz-clr kb ${ui.cuerpo === m.i ? 'on' : ''}"><span><i class="cz-tag">M${m.i + 1}</i> ${fmt(m.w)} mm</span><select data-tvdist="${m.i}" aria-label="Módulo ${m.i + 1}">${opts(m.tipo)}</select></label>`).join('')}
@@ -807,6 +857,7 @@
       ${ui.despiece ? tablaDespiece(CHBiblio.despieceTV(lay)) : ''}</div>`;
     return html;
   }
+  const posVert = (v, lay) => `${fmt(v.x)} desde la izquierda · ${v.apoyo === 'mueble' ? 'sobre el mueble' : fmt(v.piso) + ' del piso'}`;
   function cambiarTV(fn) {
     const r = actual(); if (!r) return;
     const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
@@ -827,7 +878,7 @@
       else tv.vX = { ...(tv.vX || {}), [lado]: Math.max(0, v.x + (dir === 'right' ? PASO : -PASO)) };
     });
     const r = actual(), p = paredes(r.e).find(x => x.s.id === ui.pared[r.e.id]), v = tvDe(r.e, p, zonasDe(r.e, p.s)).verts.find(x => x.lado === lado);
-    const t = root().querySelector(`[data-vpos="${lado}"]`); if (t && v) t.textContent = `${fmt(v.x)} desde la izquierda · ${fmt(v.piso)} del piso`;
+    const t = root().querySelector(`[data-vpos="${lado}"]`); if (t && v) t.textContent = posVert(v);
     redibujar();
   }
   function moverRec(dir) {
@@ -860,7 +911,7 @@
   function despieceDe(lay, corr) {
     const M = CHBiblio.MODULOS, ds = [];
     for (const c of lay.cuerpos) {
-      ds.push(M.closet.despiece({ w: c.w, h: lay.alto, f: lay.fondo, dist: c.dist, puertas: !corr }));
+      ds.push(M.closet.despiece({ w: c.w, h: lay.alto, f: lay.fondo, dist: c.dist, puertas: !corr, opt: c.opt }));
       if (lay.maletero) ds.push(M.maletero.despiece({ w: c.w, h: lay.maletero, f: lay.fondo }));
     }
     if (corr && lay.cuerpos.length) { const a = lay.cuerpos[0].x, b = lay.cuerpos[lay.cuerpos.length - 1]; ds.push(CHBiblio.corredizas(b.x + b.w - a, lay.alto)); }
@@ -870,14 +921,17 @@
     const lay = closetDe(e, p, z), cl = z.cl || {}, cs = lay.cuerpos;
     if (!cs.length) return '<p class="cz-hint">No queda espacio para cuerpos de closet en esta pared.</p>';
     const un = libresEn(e, p.s, b => { const B = BLQ[b.t]; return !B.punto && (B.ocupa || b.piso < (e.techo || ALTOS.techo)); }).filter(([a, b]) => b - a - 2 * RB.relleno >= RB.bajo.anchoMin).length === 1;
-    const det = cs.map(c => CHBiblio.interior(c.dist, lay.alto - 2 * RB.grosor));
+    const planes = cs.map(c => CHBiblio.planCloset(c.dist, lay.alto - 2 * RB.grosor, c.opt)), det = planes.map(x => x.it);
     const cuenta = k => det.reduce((n, d) => n + d.filter(x => x.k === k).length, 0);
     const corr = cl.tipoP === 'corredizas';
     const hojas = corr ? CHBiblio.corredizas(cs[cs.length - 1].x + cs[cs.length - 1].w - cs[0].x, lay.alto).n : 0;
     const puertas = corr ? hojas + (lay.maletero ? cs.reduce((n, c) => n + c.nd, 0) : 0) : cs.reduce((n, c) => n + c.nd * (lay.maletero ? 2 : 1), 0);
     const opts = sel => Object.entries(CHBiblio.DIST).map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${n}</option>`).join('');
     let html = `<div class="cz-cl"><div class="cz-clh"><b>Cuerpos del closet</b>${un ? `<div class="wz-cnt"><button type="button" data-cln="-1" aria-label="Menos cuerpos">−</button><b>${cs.length}</b><button type="button" data-cln="1" aria-label="Más cuerpos">+</button></div>` : ''}</div>
-      ${cs.map(c => `<label class="cz-clr ${ui.cuerpo === c.i ? 'on' : ''}"><span>C${c.i + 1} · ${fmt(c.w)} mm${corr ? '' : ` · ${c.nd} ${c.nd > 1 ? 'puertas' : 'puerta'}`}</span><select data-cdist="${c.i}" aria-label="Distribución del cuerpo ${c.i + 1}">${opts(c.dist)}</select></label>`).join('')}
+      ${cs.map((c, k) => { const pl = planes[k], cnt = (attr, n, max, t) => `<span class="cz-ccnt"><small>${t}</small><span class="wz-cnt"><button type="button" data-${attr}="${c.i}" data-cd="-1" aria-label="Menos ${t.toLowerCase()} en C${c.i + 1}" ${n ? '' : 'disabled'}>−</button><b>${n}</b><button type="button" data-${attr}="${c.i}" data-cd="1" aria-label="Más ${t.toLowerCase()} en C${c.i + 1}" ${n < max ? '' : 'disabled'}>+</button></span></span>`;
+        return `<div class="cz-clc ${ui.cuerpo === c.i ? 'on' : ''}" data-foco="c${c.i}"><label class="cz-clr ${ui.cuerpo === c.i ? 'on' : ''}"><span>C${c.i + 1} · ${fmt(c.w)} mm${corr ? '' : ` · ${c.nd} ${c.nd > 1 ? 'puertas' : 'puerta'}`}</span><select data-cdist="${c.i}" aria-label="Distribución del cuerpo ${c.i + 1}">${opts(c.dist)}</select></label>
+          ${pl.maxCaj || pl.maxEnt || pl.nCaj || pl.nEnt ? `<div class="cz-cccnt">${pl.maxCaj || pl.nCaj ? cnt('ccj', pl.nCaj, pl.maxCaj, 'Cajones') : ''}${pl.maxEnt || pl.nEnt ? cnt('cen', pl.nEnt, pl.maxEnt, 'Entrepaños') : ''}</div>` : ''}</div>`; }).join('')}
+      <p class="cz-hint">Cajones: máximo ${RB.cajonesMax} en un grupo de hasta ${RB.cajoneraMax / 10} cm, cada uno con mínimo ${RB.cajonMinUtil / 10} cm útiles. Entrepaños: mínimo ${RB.entrepanoMinLibre / 10} cm libres entre ellos.</p>
       <label class="cz-clr"><span>Puertas</span><select data-clt aria-label="Tipo de puertas"><option value="batientes">Batientes (con bisagra)</option><option value="corredizas" ${corr ? 'selected' : ''}>Corredizas (riel abajo)</option></select></label>
       <label class="cz-sw"><input type="checkbox" data-clp ${e.cerrado ? 'checked' : ''}><span>Ver con puertas</span></label>
       <p class="cz-hint cz-clres">${cs.length} ${cs.length > 1 ? 'cuerpos' : 'cuerpo'} de ${fmt(lay.alto)} mm${lay.maletero ? ` + ${cs.length} ${cs.length > 1 ? 'maleteros' : 'maletero'} de ${fmt(lay.maletero)} mm` : ''} · ${puertas} puertas${corr ? ` (${hojas} hojas corredizas)` : ''} · ${cuenta('cajon')} cajones · ${cuenta('entrepano')} entrepaños · ${cuenta('tubo')} tubos · fondo ${fmt(lay.fondo)} mm</p>
@@ -894,7 +948,7 @@
       s += `<rect class="cz-zoc" x="${x0}" y="${Y(lay.Z)}" width="${c.w}" height="${lay.Z}"/>`;
       s += `<rect class="cz-mod${CER ? MAD : ''}" x="${x0}" y="${Y(lay.top)}" width="${c.w}" height="${lay.alto}"/>`;
       const base = lay.Z + Gr, xi = x0 + Gr, wi = c.w - 2 * Gr;
-      for (const d of CER ? [] : CHBiblio.interior(c.dist, lay.alto - 2 * Gr)) {   // cerrado: no se ve el interior
+      for (const d of CER ? [] : CHBiblio.interior(c.dist, lay.alto - 2 * Gr, c.opt)) {   // cerrado: no se ve el interior
         if (d.k === 'entrepano') s += `<rect class="cz-ent ${wi > RB.reengrueseDesde ? 'rg' : ''}" x="${xi}" y="${Y(base + d.y + Gr)}" width="${wi}" height="${Gr * (wi > RB.reengrueseDesde ? 2 : 1)}"/>`;
         if (d.k === 'tubo') s += `<line class="cz-tubo" x1="${xi + 30}" y1="${Y(base + d.y)}" x2="${xi + wi - 30}" y2="${Y(base + d.y)}" stroke-width="${u * 0.6}"/><path class="cz-gancho" d="M${xi + wi / 2},${Y(base + d.y)} l0,${u * 2.2}" stroke-width="${u * 0.25}"/>`;
         if (d.k === 'cajon') s += `<rect class="cz-caj${CER ? MAD : ''}" x="${xi + 1.5}" y="${Y(base + d.y + d.h - 1.5)}" width="${wi - 3}" height="${d.h - 3}"/><line class="cz-tir" x1="${xi + wi / 2 - wi * 0.12}" y1="${Y(base + d.y + d.h - 40)}" x2="${xi + wi / 2 + wi * 0.12}" y2="${Y(base + d.y + d.h - 40)}" stroke-width="${u * 0.35}"/>`;
@@ -953,6 +1007,7 @@
         <text x="${(x0 + x1) / 2}" y="${Y((b.piso + Math.min(top, H)) / 2)}" font-size="${u * 1.9}">${esc(B.n)}</text></g>`;
     }
     s += svgSueltos(e, p, z, Y, u);
+    s += svgDistancias(e, p, Y, u, alto0);
     s += svgChoques(e, p, z, Y, u);
     s += tits + `<line class="cz-piso" x1="${-pad * 0.6}" y1="${H}" x2="${L + pad * 0.6}" y2="${H}" stroke-width="${u * 0.8}"/>
       <text class="cz-med" x="${L / 2}" y="${H + pad * 0.62}" font-size="${u * 2.6}">${p.s.ok ? fmt(L) : '¿' + fmt(L) + '?'} mm</text>
@@ -1047,7 +1102,7 @@
       movio = antes !== b.d + '|' + b.piso;
     });
     const b = actual().e.bloques.find(x => x.id === ui.sel.id), f = $('cz-blf');
-    if (f && b) f.querySelectorAll('[data-k]').forEach(i => { i.value = b[i.dataset.k]; });
+    if (f && b) { f.querySelectorAll('[data-k]').forEach(i => { i.value = b[i.dataset.k]; }); const d = f.querySelector('.cz-bdist'), p = paredes(actual().e).find(x => x.s.id === b.p); if (d && p) d.outerHTML = distBloque(b, p); }
     if (movio) redibujar();
   }
   let tMover = null;
@@ -1070,17 +1125,29 @@
     const l = Math.round(Math.abs(a % 180 === 0 ? dx : dy) / 50) * 50;
     return { a, l, x: ini.x + Math.cos(a * RAD) * l, y: ini.y + Math.sin(a * RAD) * l };
   }
+  /* lleva a los controles del elemento tocado en el dibujo y los resalta un momento */
+  function irA(foco, el) {
+    el = el || root().querySelector(`[data-foco="${foco}"]`); if (!el) return;
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); }
+    el.classList.remove('cz-flash'); void el.offsetWidth; el.classList.add('cz-flash');
+    setTimeout(() => el.classList.remove('cz-flash'), 1600);
+  }
   function montarSvg() {
     const fr = $('cz-svgf');
     if (fr) fr.addEventListener('click', ev => {
       const su = ev.target.closest('[data-suelto]');
       if (su) { ui.sel = null; ui.suelto = su.dataset.suelto; render(); const f = root().querySelector('.cz-sueltof'); if (f) f.scrollIntoView({ block: 'nearest' }); return; }
+      const vt = ev.target.closest('[data-vert]'), tf = ev.target.closest('[data-tvfoco]');
+      if (vt || tf) { ui.sel = null; ui.cuerpo = null; ui.mod = null; render(); irA(vt ? 'v:' + vt.dataset.vert : tf.dataset.tvfoco === 'tabla' ? 'tv' : tf.dataset.tvfoco); return; }
       const b = ev.target.closest('[data-blq]'), c = ev.target.closest('[data-cuerpo],[data-tvm]'), m = ev.target.closest('[data-mod]');
       ui.sel = b ? { k: 'blq', id: b.dataset.blq } : null;
       ui.cuerpo = !b && c ? +(c.dataset.cuerpo || c.dataset.tvm) : null;
       ui.mod = !b && m ? m.dataset.mod : null;
       render();
-      if (ui.cuerpo != null) { const s = root().querySelector(`[data-cdist="${ui.cuerpo}"],[data-tvdist="${ui.cuerpo}"]`); if (s) s.focus(); }
+      if (ui.cuerpo != null) {
+        const s = root().querySelector(`[data-cdist="${ui.cuerpo}"],[data-tvdist="${ui.cuerpo}"]`); if (s) s.focus();
+        if (c && c.dataset.tvm !== undefined) irA('m' + ui.cuerpo, s && s.closest('label')); else if (c) irA('c' + ui.cuerpo);
+      }
       if (ui.mod) { const s = root().querySelector(`[data-kb="${ui.mod}"],[data-ka="${ui.mod}"]`); if (s) { s.focus(); s.scrollIntoView({ block: 'nearest' }); } }
     });
     const svg = $('cz-svg'); if (!svg) return;
@@ -1230,6 +1297,16 @@
       cambiar(e => { const zz = { ...zonasDe(e, p.s) }; zz.cl = { ...(zz.cl || {}), n }; e.paredes[pid] = zz; });
       render(); return;
     }
+    if (d.ccj !== undefined || d.cen !== undefined) {
+      const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
+      const caj = d.ccj !== undefined, i = +(caj ? d.ccj : d.cen), lay = closetDe(r.e, p, zonasDe(r.e, p.s)), c = lay.cuerpos.find(x => x.i === i); if (!c) return;
+      const pl = CHBiblio.planCloset(c.dist, lay.alto - 2 * RB.grosor, c.opt), n = (caj ? pl.nCaj : pl.nEnt) + Number(d.cd), max = caj ? pl.maxCaj : pl.maxEnt;
+      if (n < 0) return;
+      if (n > max) { ctx.toast(caj ? `No caben más cajones: máximo ${RB.cajonesMax} en ${RB.cajoneraMax / 10} cm, cada uno con ${RB.cajonMinUtil / 10} cm útiles` : `No cabe otro entrepaño: deben quedar mínimo ${RB.entrepanoMinLibre / 10} cm libres`); return; }
+      const k = caj ? 'cj' : 'en';
+      cambiar(e => { const zz = { ...zonasDe(e, p.s) }, cl = { ...(zz.cl || {}) }; cl[k] = (cl[k] || []).slice(); cl[k][i] = n; if (caj && cl.en) { cl.en = cl.en.slice(); cl.en[i] = null; } zz.cl = cl; e.paredes[pid] = zz; });
+      ui.cuerpo = i; redibujar(); return;
+    }
     if (d.despiece !== undefined) { ui.despiece = !ui.despiece; render(); return; }
     if (d.suadd !== undefined) { ui.suAgregar = true; render(); return; }
     if (d.sucat) {
@@ -1302,16 +1379,29 @@
     if (t.dataset.tvsel) { cambiarTV(tv => { tv[t.dataset.tvsel] = t.value; if (t.dataset.tvsel === 'vLado') { tv.vX = null; tv.vP = null; } }); render(); return; }
     if (t.dataset.tvk) {
       const v = num(t.value); if (!t.value.trim() || !(v >= 0) || v > 20000) { ctx.toast('Medida no válida'); return; }
-      cambiarTV(tv => { tv[t.dataset.tvk] = t.dataset.tvk === 'pulg' ? Math.max(20, Math.min(120, parseInt(t.value, 10) || 55)) : v; if (t.dataset.tvk === 'vPiso') tv.vP = null; });
+      const k = t.dataset.tvk;
+      cambiarTV((tv, lay) => {
+        tv[k] = k === 'pulg' ? Math.max(20, Math.min(120, parseInt(t.value, 10) || 55)) : v;
+        if (k === 'vPiso') tv.vP = null;
+        if (k === 'pulg') { tv.tvW = null; tv.tvH = null; }   // pulgadas: vuelve a la medida estándar
+        if (k === 'tvW' || k === 'tvH') { tv[k] = Math.max(200, v); if (!tv.tvW) tv.tvW = lay.tv.w; if (!tv.tvH) tv.tvH = lay.tv.h; }
+      });
+      if (k === 'pulg' || k === 'tvW' || k === 'tvH') { const pr = paredes(r.e).find(x => x.s.id === ui.pared[r.e.id]), ly = tvDe(actual().e, pr, zonasDe(actual().e, pr.s)); root().querySelectorAll('[data-tvk="tvW"],[data-tvk="tvH"]').forEach(i => { if (i !== t) i.value = i.dataset.tvk === 'tvW' ? ly.tv.w : ly.tv.h; }); }
       redibujar(); return;
     }
-    if (t.dataset.tvrec !== undefined || t.dataset.tvfondo !== undefined || t.dataset.tvp !== undefined || t.dataset.tvdist !== undefined) {
+    if (t.dataset.tvrec !== undefined || t.dataset.tvfondo !== undefined || t.dataset.tvp !== undefined || t.dataset.tvdist !== undefined || t.dataset.tvtabla !== undefined) {
       cambiarTV((tv, lay) => {
-        if (t.dataset.tvrec !== undefined) tv.rec = t.checked;
+        if (t.dataset.tvtabla !== undefined) tv.tabla = t.checked;
+        else if (t.dataset.tvrec !== undefined) tv.rec = t.checked;
         else if (t.dataset.tvfondo !== undefined) tv.recFondo = t.checked;
         else if (t.dataset.tvp !== undefined) actual().e.cerrado = t.checked;
         else { tv.dist = lay.mods.map(m => m.tipo); tv.dist[+t.dataset.tvdist] = t.value; ui.cuerpo = +t.dataset.tvdist; }
       });
+      render(); return;
+    }
+    if (t.dataset.kcamp) {
+      const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
+      cambiar(e => { const zz = { ...zonasDe(e, p.s) }, mod = { ...(zz.mod || {}) }; mod.campana = { w: 600, h: 100, ...(mod.campana || {}), [t.dataset.kcamp]: +t.value }; zz.mod = mod; e.paredes[pid] = zz; });
       render(); return;
     }
     if (t.dataset.kb !== undefined || t.dataset.ka !== undefined || t.dataset.kp !== undefined) {
@@ -1336,7 +1426,10 @@
       cambiar(e => {
         const zz = { ...zonasDe(e, p.s) }, cl = { ...(zz.cl || {}) };
         if (t.dataset.clp !== undefined) e.cerrado = t.checked;
-        else { cl.dist = actuales.slice(); cl.dist[+t.dataset.cdist] = t.value; ui.cuerpo = +t.dataset.cdist; }
+        else {
+          const i = +t.dataset.cdist; cl.dist = actuales.slice(); cl.dist[i] = t.value; ui.cuerpo = i;
+          if (cl.cj) { cl.cj = cl.cj.slice(); cl.cj[i] = null; } if (cl.en) { cl.en = cl.en.slice(); cl.en[i] = null; }   // otra distribución: vuelve a su número de cajones y entrepaños
+        }
         zz.cl = cl; e.paredes[pid] = zz;
       });
       render(); return;

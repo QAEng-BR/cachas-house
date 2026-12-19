@@ -76,7 +76,11 @@ Todo en milímetros.
 
 ## Confirmado después del cuestionario
 
-- **Unión**: tornillo y minifix según el caso. En cada despiece se cuentan **4 minifix por caja**.
+- **Unión**: no se cuentan minifix, tornillos ni tapatornillos. **Por proyecto va un pegante** (una vez en la cotización, no por módulo).
+- **Campana empotrada**: medidas estándar 60, 70 y hasta 80 cm de ancho, 8 a 10 cm de alto. El mueble no lleva piso: laterales, techo y, en vez de piso, un entrepaño según la campana.
+- **Closet**: se escoge el número de cajones y de entrepaños. Un cajón no mide menos de 8 cm útiles; un grupo de cajones no pasa de 90 cm de alto y lleva máximo 4. Entrepaños: mínimo 30 cm libres entre ellos; el límite es cuando no cabe otro.
+- **Mueble de TV**: las torres (verticales) descansan sobre el mueble horizontal. El mueble flotante va normalmente de 35 a 40 cm del piso. Detrás del TV va una tabla 20 cm más grande que el TV por cada lado (arriba, abajo y a los lados).
+- **Cocina**: la nevera, el lavaplatos y los demás elementos del piso no se pueden superponer.
 - **Lateral visto**: los 2 cm extra van de fondo y de alto.
 - **Cajones dentro del closet**: frente con canto grueso por los 4 lados, como las puertas.
 
@@ -89,16 +93,16 @@ Todo en milímetros.
 
 | Módulo | Opciones | Despiece |
 |---|---|---|
-| Cuerpo de closet (`closet`) | cajonera + colgar corto, colgar largo (con zapatero), colgar doble, entrepaños, entrepaños + colgar corto, cajonera + entrepaños, zapatero, pantalonero + entrepaños, colgar corto abajo + entrepaños arriba | laterales, piso, techo, fondo 6 mm, entrepaños (reengruese > 800), cajonera (frentes, cajas, riel oculto), puertas (luz 3 mm), zócalo, bisagras, tubos ovalados, patas |
+| Cuerpo de closet (`closet`) | cajones (0–4) y entrepaños a elección; cajonera + colgar corto, colgar largo (con zapatero), colgar doble, entrepaños, entrepaños + colgar corto, cajonera + entrepaños, zapatero, pantalonero + entrepaños, colgar corto abajo + entrepaños arriba | laterales, piso, techo, fondo 6 mm, entrepaños (reengruese > 800), cajonera (frentes, cajas, riel oculto), puertas (luz 3 mm), zócalo, bisagras, tubos ovalados, patas |
 | Maletero (`maletero`) | siempre con puertas aparte | caja + puertas |
 | Puertas de closet | batientes o corredizas (riel inferior con rodamiento) | hojas con traslape de 30 mm, rieles y rodachinas |
 | Bajo de cocina (`cocina`, zona bajo) | puertas + entrepaño, 2 cajones con cubiertero adentro, 3 cajones, 1 cajón + puertas, fregadero, horno empotrado + cajón, canasta extraíble (despensero), basurero extraíble, esquinero magic corner | laterales, piso, 2 amarres de 100, fondo, puertas/frentes, cajas de cajón, rieles ocultos, zócalo, patas |
 | Torre (`cocina`, zona bajo) | despensa piso a techo, horno + microondas | caja con techo, puertas divididas si pasan de 1800, entrepaños, bases de horno y microondas |
-| Alacena (`cocina`, zona alto) | puertas + entrepaños (uno cada 300), platero (escurridor), abatible con pistón, vitrina de vidrio con aluminio, nicho abierto, sobre la campana, sobre la nevera, sin alacena | caja con techo, puertas, entrepaños, escurridor, pistones |
+| Alacena (`cocina`, zona alto) | puertas + entrepaños (uno cada 300), platero (escurridor), abatible con pistón, vitrina de vidrio con aluminio, nicho abierto, campana empotrada (60/70/80 × 8–10 cm), sobre la nevera, sin alacena | caja con techo, puertas, entrepaños, escurridor, pistones; la de campana sin piso, con entrepaño soporte |
 
-| Mueble de TV (`moduloTV`) | puertas, vacío (nicho con pasacables), puerta abatible, cajón, 2 cajones, abierto con entrepaño; por defecto 3 módulos: puertas · vacío · puertas | caja, puertas, cajones, entrepaño; flotante: listón de anclaje con chaflán (21) y soportes; sobre zócalo: zócalo y patas |
+| Mueble de TV (`moduloTV`) | puertas, vacío (nicho con pasacables), puerta abatible, cajón, 2 cajones, abierto con entrepaño; por defecto 3 módulos: puertas · vacío · puertas | caja, puertas, cajones, entrepaño; flotante (35–40 cm): listón de anclaje con chaflán (21) y soportes; sobre zócalo: zócalo y patas; tabla detrás del TV (+20 cm por lado) |
 | Recubrimiento de pared | ancho y alto a cubrir, desde el piso, ancho del listón, separación entre listones (mm), con o sin tablero de fondo | listones (cantos en los dos lados largos) y tablero de fondo |
-| Mueble vertical (`moduloVertical`) | puertas abajo + abierto arriba, puertas + entrepaños, abierto, vitrina, cajones abajo + abierto | caja, puertas (divididas si pasan de 1800), entrepaños cada 350, cajones; zócalo o soportes si es flotante |
+| Mueble vertical (`moduloVertical`) | puertas abajo + abierto arriba, puertas + entrepaños, abierto, vitrina, cajones abajo + abierto | caja, puertas (divididas si pasan de 1800), entrepaños cada 350, cajones; por defecto sobre el mueble horizontal (sin zócalo); zócalo si va al piso o soportes si es flotante |
 | Módulos sueltos (`SUELTOS`) | bajo, alacena, torre, cuerpo de closet, maletero, módulo de TV, mueble vertical | el despiece del módulo que se elija |
 | Alacena esquinera | esquina de cocinas en L / U | caja, puerta visible, relleno de esquina |
 

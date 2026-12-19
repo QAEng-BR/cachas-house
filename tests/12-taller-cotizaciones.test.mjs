@@ -194,7 +194,8 @@ describe('Cotizaciones · planta y frente', () => {
     await page.click('[data-mv=right]'); await page.click('[data-mv=right]'); await page.click('[data-mv=left]'); await espera(page, 100);
     assert.equal(await page.inputValue('[data-k=d]'), '50');
     await page.click('#cz-blf [type=submit]');
-    await page.click('[data-add=ventana]'); await page.mouse.click(bx.x + bx.width * 0.6, bx.y + bx.height / 2); await espera(page, 100);
+    await page.click('[data-add=ventana]'); const bx2 = await page.locator('.cz-hit').first().boundingBox();   // la página pudo correrse
+    await page.mouse.click(bx2.x + bx2.width * 0.6, bx2.y + bx2.height / 2); await espera(page, 100);
     await page.click('#cz-blf [type=submit]');
     await page.click('[data-paso=frente]'); await espera(page, 100);
     await page.click('#cz-svgf .cz-bl.ventana'); await espera(page, 100);
@@ -273,11 +274,17 @@ describe('Cotizaciones · planta y frente', () => {
     await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]'); await espera(page);
     await page.fill('#qf-l', '3200'); await page.press('#qf-l', 'Enter'); await espera(page, 100);
     assert.deepEqual(await page.$$eval('[data-tvdist]', els => els.map(e => e.value)), ['puertas', 'vacio', 'puertas']);
-    assert.equal(await page.inputValue('[data-tvk="piso"]'), '300');
+    assert.equal(await page.inputValue('[data-tvk="piso"]'), '350', 'flotante: normalmente de 35 a 40 cm del piso');
     await page.click('[data-mt=up]'); await page.click('[data-mt=up]'); await page.click('[data-mt=down]'); await espera(page, 100);
-    assert.equal(await page.inputValue('[data-tvk="piso"]'), '350', 'flechas: arriba y abajo en la pared');
+    assert.equal(await page.inputValue('[data-tvk="piso"]'), '400', 'flechas: arriba y abajo en la pared');
     await page.fill('[data-tvk="pulg"]', '65'); await page.press('[data-tvk="pulg"]', 'Tab'); await espera(page, 100);
     assert.match(await texto(page, '#cz-svgf'), /TV 65"/);
+    // tabla detrás del TV: 20 cm más grande por cada lado; la medida del TV se puede cambiar
+    assert.equal(await page.inputValue('[data-tvk="tvW"]'), '1439', '65" → 1439 mm de ancho');
+    await page.fill('[data-tvk="tvW"]', '1500'); await page.press('[data-tvk="tvW"]', 'Tab');
+    await page.fill('[data-tvk="tvH"]', '850'); await page.press('[data-tvk="tvH"]', 'Tab'); await espera(page, 100);
+    assert.deepEqual(await page.$eval('#cz-svgf .cz-tabla', e => [+e.getAttribute('width'), +e.getAttribute('height')]), [1900, 1250]);
+    assert.match(await texto(page, '#cz-svgf'), /TV 1\.500 × 850/);
     await page.check('[data-tvrec]'); await espera(page, 100);
     await page.fill('[data-tvk="recAncho"]', '2000'); await page.press('[data-tvk="recAncho"]', 'Tab');
     await page.fill('[data-tvk="lisAncho"]', '40'); await page.press('[data-tvk="lisAncho"]', 'Tab');
@@ -287,10 +294,10 @@ describe('Cotizaciones · planta y frente', () => {
     assert.equal(await page.$$eval('[data-tvdist]', e => e.length), 4);
     await page.click('[data-despiece]'); await espera(page, 100);
     const desp = await texto(page, '.cz-desp');
-    for (const t of [/Listón de recubrimiento/, /separación 12 mm/, /Tablero de fondo del recubrimiento/, /Listón de anclaje con chaflán/, /Soporte para mueble flotante/]) assert.match(desp, t);
+    for (const t of [/Listón de recubrimiento/, /separación 12 mm/, /Tablero de fondo del recubrimiento/, /Listón de anclaje con chaflán/, /Soporte para mueble flotante/, /Tabla detrás del TV.*20 cm más grande/]) assert.match(desp, t);
     await espera(page, 800);
     const tv = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'tv').paredes)[0].tv;
-    assert.equal(tv.piso, 350); assert.equal(tv.pulg, 65); assert.equal(tv.rec, true); assert.equal(tv.lisSep, 12); assert.equal(tv.n, 4);
+    assert.equal(tv.piso, 400); assert.deepEqual([tv.tvW, tv.tvH], [1500, 850]); assert.equal(tv.pulg, 65); assert.equal(tv.rec, true); assert.equal(tv.lisSep, 12); assert.equal(tv.n, 4);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
@@ -413,10 +420,11 @@ describe('Cotizaciones · planta y frente', () => {
     assert.equal(await page.$$eval('#cz-svgf .cz-choque', e => e.length), 0, 'sin choques al empezar');
     // vertical a la izquierda: se mueve con sus flechas; al meterlo sobre el mueble queda en rojo
     await page.selectOption('[data-tvsel="vLado"]', 'izq'); await espera(page, 100);
-    await page.click('[data-mvi=up]'); await espera(page, 100);
-    assert.match(await texto(page, '.cz-blh:has([data-mvi])'), /150 del piso/);
-    for (let i = 0; i < 2; i++) await page.click('[data-mvi=right]');
+    assert.match(await texto(page, '.cz-blh:has([data-mvi])'), /600 desde la izquierda · sobre el mueble/, 'las torres descansan sobre el mueble horizontal');
+    assert.equal(await page.$$eval('#cz-svgf .cz-choque', e => e.length), 0);
+    for (let i = 0; i < 2; i++) await page.click('[data-mvi=down]');
     await espera(page, 100);
+    assert.match(await texto(page, '.cz-blh:has([data-mvi])'), /650 del piso/);
     assert.ok(await page.$$eval('#cz-svgf .cz-choque', e => e.length) > 0, 'en rojo');
     assert.match(await texto(page, '.cz-error'), /(vertical izquierdo|mueble de TV) se cruza con (el mueble de TV|el vertical izquierdo)/i);
     await page.click('#cz-medido'); await espera(page, 150);
@@ -424,7 +432,7 @@ describe('Cotizaciones · planta y frente', () => {
     await page.click('.cz-back'); await espera(page, 100);
     assert.match(await texto(page, '.cz-espr:has-text("Mueble de TV")'), /Muebles cruzados/);
     await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-paso=frente]'); await espera(page, 100);
-    for (let i = 0; i < 2; i++) await page.click('[data-mvi=left]');
+    for (let i = 0; i < 2; i++) await page.click('[data-mvi=up]');
     await espera(page, 100);
     assert.equal(await page.$$eval('#cz-svgf .cz-choque', e => e.length), 0, 'se quita el rojo al moverlo');
     assert.equal(await page.$$eval('.cz-error', e => e.length), 0);
@@ -468,13 +476,128 @@ describe('Biblioteca de módulos (reglas de Nicolás)', () => {
     assert.equal(p('Frente de cajón').cant, 4);
     assert.match(p('Entrepaño').detalle, /reengruese/, 'más de 800 mm');
     assert.equal(h('Pata niveladora').cant, 6, 'más de 800 mm: 6 patas');
-    assert.equal(h('Minifix').cant, 4, 'unión con tornillo y minifix: 4 minifix por caja');
     const cocina = await page.evaluate(() => CHBiblio.despieceCocina(CHBiblio.distribuirCocina(2400, 2400, [], {}, {}), 2400));
-    const nCajas = await page.evaluate(() => { const l = CHBiblio.distribuirCocina(2400, 2400, [], {}, {}); return l.bajos.length + l.altos.length; });
-    assert.equal(cocina.herrajes.find(x => x.nombre === 'Minifix').cant, 4 * nCajas, 'en cada presupuesto');
+    for (const x of d.herrajes.concat(cocina.herrajes)) assert.doesNotMatch(x.nombre, /minifix|tornillo/i, 'no se cuentan minifix, tornillos ni tapatornillos');
+    assert.deepEqual(await page.evaluate(() => CHBiblio.R.porProyecto.map(x => [x.nombre, x.cant])), [['Pegante', 1]], 'un pegante por proyecto');
     const lay = await page.evaluate(() => CHBiblio.distribuirCloset(2000, 2400, [[0, 2000]]));
     assert.deepEqual(lay.cuerpos.map(c => [c.w, c.nd]), [[960, 2], [960, 2]]);
     assert.equal(lay.cuerpos.filter(c => c.dist === 'cajonera').length, 1);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Biblioteca · campana, closet y TV', () => {
+  it('campana empotrada: sin piso, entrepaño para la campana; closet con cajones y entrepaños a elección; TV con tabla y torres sobre el mueble', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await page.waitForFunction(() => window.CHBiblio);
+    const r = await page.evaluate(() => {
+      const B = CHBiblio, c = B.moduloCocina('campana', 'alto', 700, 880, { campana: { w: 700, h: 90 } });
+      const lay = B.distribuirCocina(3000, 2400, [{ t: 'estufa', d: 1000, w: 600 }], { campana: { w: 800, h: 100 } }, {});
+      const pl = B.planCloset('entrepanos', 1870, { cajones: 4, entrepanos: 99 }), pl0 = B.planCloset('entrepanos', 1870, { entrepanos: 99 }), pl5 = B.planCloset('cajonera', 1870, { cajones: 9 });
+      const ys = p => p.it.filter(x => x.k === 'entrepano').map(x => x.y);
+      const tv = B.distribuirTV(3600, 2400, { vLado: 'ambos' });
+      return { piezas: c.piezas.map(x => x.nombre), herr: c.herrajes.map(x => x.nombre), it: c.it.map(x => x.k), campA: lay.altos.find(m => m.tipo === 'campana').w,
+        pl: [pl.nCaj, pl.nEnt, pl.maxEnt], ys: ys(pl), ys0: ys(pl0), pl5: [pl5.nCaj, pl5.hf], tv: [tv.piso, tv.tabla.w - tv.tv.w, tv.tabla.h - tv.tv.h, tv.verts.map(v => [v.apoyo, v.piso])],
+        top: tv.piso + tv.alto, vert: B.moduloVertical('mixto', 400, 1600, 350, 'mueble').piezas.some(x => x.nombre === 'Zócalo') };
+    });
+    assert.ok(!r.piezas.includes('Piso'), 'la campana no lleva piso');
+    assert.ok(r.piezas.includes('Entrepaño soporte de campana') && r.piezas.includes('Techo'));
+    assert.match(r.herr.join(), /Campana empotrada 70 × 9 cm/);
+    assert.ok(r.it.includes('campanaEmp'));
+    assert.equal(r.campA, 800, 'campana de 80 cm');
+    assert.equal(r.pl[0], 4, 'máximo 4 cajones');
+    assert.equal(r.pl[1], r.pl[2], 'entrepaños hasta que no caben');
+    for (const y of [r.ys, r.ys0]) for (let i = 1; i < y.length; i++) assert.ok(y[i] - y[i - 1] >= 300, 'mínimo 30 cm libres');
+    assert.equal(r.ys0.length, 5, '1870 mm: 5 entrepaños como máximo');
+    assert.ok(r.pl5[0] <= 4 && r.pl5[0] * r.pl5[1] <= 900 && r.pl5[1] - 40 >= 80, 'grupo de cajones ≤ 90 cm, cada uno con 8 cm útiles');
+    assert.equal(r.tv[0], 350); assert.equal(r.tv[1], 400); assert.equal(r.tv[2], 400);
+    assert.deepEqual(r.tv[3], [['mueble', r.top], ['mueble', r.top]], 'las torres descansan sobre el mueble horizontal');
+    assert.equal(r.vert, false, 'sobre el mueble no lleva zócalo');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Cotizaciones · campana, closet, choques de elementos y tocar para ir a los controles', () => {
+  it('closet: se escogen cajones y entrepaños por cuerpo', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '2000'); await page.press('#qf-l', 'Enter'); await espera(page, 150);
+    await page.selectOption('[data-cdist="0"]', 'entrepanos'); await page.selectOption('[data-cdist="1"]', 'entrepanos'); await espera(page, 100);
+    const cajSvg = () => page.$$eval('#cz-svgf .cz-caj', e => e.length);
+    assert.equal(await cajSvg(), 0);
+    await page.click('[data-ccj="0"][data-cd="1"]'); await page.click('[data-ccj="0"][data-cd="1"]'); await espera(page, 100);
+    assert.equal(await cajSvg(), 2, '2 cajones en C1');
+    for (let i = 0; i < 2; i++) await page.click('[data-ccj="0"][data-cd="1"]');
+    await espera(page, 100);
+    assert.ok(await page.isDisabled('[data-ccj="0"][data-cd="1"]'), 'máximo 4 cajones');
+    const ent = () => page.$eval('[data-cen="1"][data-cd="1"]', b => +b.previousElementSibling.textContent);
+    while (!(await page.isDisabled('[data-cen="1"][data-cd="1"]'))) { await page.click('[data-cen="1"][data-cd="1"]'); await espera(page, 60); }
+    assert.equal(await ent(), 5, 'hasta que no caben (30 cm libres)');
+    await page.click('[data-cen="1"][data-cd="-1"]'); await espera(page, 100);
+    assert.equal(await ent(), 4, 'se quita un entrepaño');
+    await page.click('[data-despiece]'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-desp'), /Por proyecto: 1 pegante/);
+    assert.doesNotMatch(await texto(page, '.cz-desp'), /Minifix/);
+    await espera(page, 800);
+    const cl = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'closet').paredes)[0].cl;
+    assert.equal(cl.cj[0], 4); assert.equal(cl.en[1], 4);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('cocina: campana empotrada de 60/70/80, medidas entre elementos cercanos y la nevera no se puede montar sobre el lavaplatos', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=lineal]'); await espera(page);
+    await page.fill('#cz-l', '4200'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    const pon = async (t, f, d) => { await page.click(`[data-add=${t}]`); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * f, b.y + b.height / 2); await espera(page, 60); if (d != null) await page.fill('#cz-blf [data-k=d]', String(d)); await page.click('#cz-blf [type=submit]'); await espera(page, 80); };
+    await pon('nevera', 0.06, 0); await pon('lavaplatos', 0.3, 900); await pon('estufa', 0.7, 2600);
+    assert.deepEqual(await page.$$eval('#cz-svg .cz-libt.corto', e => e.map(x => x.textContent)), ['200'], 'en la planta se ve el espacio corto entre la nevera y el lavaplatos');
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    assert.deepEqual(await page.$$eval('#cz-svgf .cz-dist text', e => e.map(x => x.textContent)), ['200'], 'medida entre nevera y lavaplatos');
+    await page.click('#cz-svgf .cz-bl.lavaplatos'); await espera(page, 100);
+    assert.match(await texto(page, '.cz-bdist'), /200 mm hasta nevera/);
+    await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    // campana empotrada
+    await page.selectOption('[data-kcamp="w"]', '800'); await espera(page, 100);
+    assert.ok(await page.$$eval('#cz-svgf .cz-campe', e => e.length) === 1);
+    assert.match(await texto(page, '#cz-svgf'), /campana 80 cm/);
+    // el lavaplatos encima de la nevera: error y no deja seguir
+    await page.click('[data-paso=planta]'); await espera(page, 100);
+    await page.click('#cz-svg .cz-bl.lavaplatos'); await espera(page, 100);
+    await page.fill('#cz-blf [data-k=d]', '300'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svg .cz-bl.cruce', e => e.length), 2, 'en rojo en la planta');
+    assert.match(await texto(page, '.cz-libres .cz-error'), /(La nevera se cruza con el lavaplatos|El lavaplatos se cruza con la nevera)/);
+    await page.click('#cz-medido'); await espera(page, 150);
+    assert.match(await texto(page, '#toast'), /se cruzan/);
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    assert.ok(await page.$$eval('#cz-svgf .cz-choque', e => e.length) >= 2, 'en rojo en el frente');
+    await espera(page, 800);
+    const pared = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0];
+    assert.deepEqual(pared.mod.campana, { w: 800, h: 100 });
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('mueble de TV: al tocar un módulo, el vertical o el TV lleva a sus controles', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '3600'); await page.press('#qf-l', 'Enter'); await espera(page, 100);
+    await page.selectOption('[data-tvsel="vLado"]', 'der'); await espera(page, 100);
+    const flash = sel => page.$eval(sel, e => e.classList.contains('cz-flash'));
+    await page.click('#cz-svgf [data-vert="der"]'); await espera(page, 100);
+    assert.ok(await flash('[data-foco="v:der"]'), 'vertical');
+    await page.click('#cz-svgf .cz-tvt'); await espera(page, 100);
+    assert.ok(await flash('[data-foco="tv"]'), 'TV');
+    await page.click('#cz-svgf [data-tvm="1"]'); await espera(page, 100);
+    assert.ok(await flash('label:has([data-tvdist="1"])'), 'módulo M2');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.tvdist), '1');
     assert.deepEqual(errores, []);
     await ctx.close();
   });

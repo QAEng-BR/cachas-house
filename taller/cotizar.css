@@ -294,3 +294,25 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-choqt { fill: #B91C1C; font-weight: 800; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: white; stroke-width: .35em; pointer-events: none; }
 .cz-error { margin: 0 0 .6rem; padding: .65rem .8rem; border-radius: 12px; background: #FDE2E2; color: #B91C1C; font-weight: 600; font-size: .9rem; border: 1.5px solid #F5A3A3; }
 .cz-errs:empty { display: none; }
+
+/* elementos fijos que se cruzan, distancias, campana empotrada, tabla del TV, cajones y entrepaños del closet */
+.cz-bl.cruce polygon, .cz-bl.cruce rect { fill: rgba(220,38,38,.3); stroke: #DC2626; stroke-width: 22; }
+.cz-libt.corto { fill: #B45309; }
+.cz-dist line { stroke: #B45309; }
+.cz-dist text { fill: #B45309; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: rgba(255,255,255,.9); stroke-width: .3em; }
+.cz-campe { fill: #C9CED3; stroke: #6E7B86; stroke-width: 8; }
+.cz-campt { fill: #4B5563; font-weight: 600; text-anchor: middle; }
+.cz-tabla { fill: #6B5B4E; stroke: #3D3530; stroke-width: 8; }
+.cz-tabla.mad { fill: url(#cz-madera); }
+.cz-tvsel { cursor: pointer; }
+.cz-clc { border-radius: 10px; }
+.cz-clc.on { background: #FDF5EB; }
+.cz-cccnt { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0 .4rem .4rem; }
+.cz-ccnt { display: inline-flex; align-items: center; gap: .45rem; }
+.cz-ccnt small { font-size: .8rem; color: var(--muted, #6b6560); font-weight: 600; }
+.cz-ccnt .wz-cnt button:disabled { opacity: .35; }
+.cz-campf { margin: .3rem 0; }
+.cz-pproy { margin: .2rem 0 .8rem; }
+.cz-tvb { border-radius: 12px; }
+@keyframes cz-flash { 0%, 60% { box-shadow: 0 0 0 3px var(--cz-sel, #E8833A); background: #FFF4E8; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.cz-flash { animation: cz-flash 1.5s ease-out; }
