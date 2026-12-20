@@ -102,8 +102,8 @@ describe('Cotizaciones · planta y frente', () => {
     const hit = page.locator('.cz-hit').first(); const bx = await hit.boundingBox();
     await page.mouse.click(bx.x + bx.width * 0.85, bx.y + bx.height / 2); await espera(page, 150);
     assert.match(await texto(page, '.cz-ptit'), /Nevera.*pared 1/);
-    await page.fill('[data-k=w]', '750'); await page.fill('[data-k=d]', '2450'); await page.click('#cz-blf [type=submit]'); await espera(page, 150);
-    assert.match(await texto(page, '.cz-libres'), /P1 3\.200 mm · libre: 2\.450 mm/);
+    await page.fill('[data-k=w]', '750'); await page.fill('[data-k=d]', '1450'); await page.click('#cz-blf [type=submit]'); await espera(page, 150);   // en la esquina no puede ir la nevera
+    assert.match(await texto(page, '.cz-libres'), /P1 3\.200 mm · libre: 1\.450 \+ 1\.000 mm/);
     // frente de la pared 1: zonas y alto del techo
     await page.click('[data-paso=frente]'); await espera(page, 150);
     assert.ok(await page.isVisible('#cz-svgf'));
@@ -118,7 +118,7 @@ describe('Cotizaciones · planta y frente', () => {
     const e = (await datos(page, id)).espacios[0];
     assert.equal(e.forma, 'l'); assert.equal(e.medido, true); assert.equal(e.techo, 2600);
     assert.deepEqual(e.tramos[0].segs.map(s => [s.l, s.ok]), [[3200, true], [2450, true]]);
-    assert.equal(e.bloques[0].t, 'nevera'); assert.equal(e.bloques[0].w, 750); assert.equal(e.bloques[0].d, 2450);
+    assert.equal(e.bloques[0].t, 'nevera'); assert.equal(e.bloques[0].w, 750); assert.equal(e.bloques[0].d, 1450);
     assert.equal(Object.values(e.paredes)[0].altos, false);
     assert.deepEqual(errores, []);
     await ctx.close();
@@ -559,7 +559,7 @@ describe('Cotizaciones · campana, closet, choques de elementos y tocar para ir 
     await pon('nevera', 0.06, 0); await pon('lavaplatos', 0.3, 900); await pon('estufa', 0.7, 2600);
     assert.deepEqual(await page.$$eval('#cz-svg .cz-libt.corto', e => e.map(x => x.textContent)), ['200'], 'en la planta se ve el espacio corto entre la nevera y el lavaplatos');
     await page.click('[data-paso=frente]'); await espera(page, 150);
-    assert.deepEqual(await page.$$eval('#cz-svgf .cz-dist text', e => e.map(x => x.textContent)), ['200'], 'medida entre nevera y lavaplatos');
+    assert.deepEqual(await page.$$eval('#cz-svgf .cz-dist text', e => e.map(x => x.textContent)), ['200', '900'], 'medidas entre nevera, lavaplatos y estufa');
     await page.click('#cz-svgf .cz-bl.lavaplatos'); await espera(page, 100);
     assert.match(await texto(page, '.cz-bdist'), /200 mm hasta nevera/);
     await page.click('#cz-blf [type=submit]'); await espera(page, 100);
@@ -598,6 +598,119 @@ describe('Cotizaciones · campana, closet, choques de elementos y tocar para ir 
     await page.click('#cz-svgf [data-tvm="1"]'); await espera(page, 100);
     assert.ok(await flash('label:has([data-tvdist="1"])'), 'módulo M2');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.tvdist), '1');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+});
+
+describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
+  it('cocina: color de arriba distinto, ventana entre bajos y alacenas, nicho con LED sin puerta de madera y medidas al mover', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=lineal]'); await espera(page);
+    await page.fill('#cz-l', '4200'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    const pon = async (t, d, alto) => { await page.click(`[data-add=${t}]`); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2); await espera(page, 60);
+      if (alto) assert.equal(await page.inputValue('#cz-blf [data-k=alto]'), alto, 'en cocina la ventana va entre los bajos y las alacenas');
+      await page.fill('#cz-blf [data-k=d]', String(d)); await page.click('#cz-blf [type=submit]'); await espera(page, 80); };
+    await pon('nevera', 0); await pon('lavaplatos', 900); await pon('estufa', 2600); await pon('ventana', 850, '1000');
+    // al mover un elemento se ve el espacio que queda a cada lado (planta y frente)
+    await page.click('#cz-svg .cz-bl.lavaplatos'); await espera(page, 100);
+    assert.deepEqual(await page.$$eval('#cz-svg .cz-dist.on text', e => e.map(x => x.textContent)), ['200', '900']);
+    await page.click('[data-mv=right]'); await espera(page, 100);
+    assert.deepEqual(await page.$$eval('#cz-svg .cz-dist.on text', e => e.map(x => x.textContent)), ['250', '850']);
+    assert.match(await texto(page, '.cz-bdist'), /250 mm hasta nevera.*850 mm hasta estufa/);
+    await page.click('#cz-blf [type=submit]'); await espera(page, 80);
+    await page.click('[data-paso=frente]'); await espera(page, 150);
+    await page.click('#cz-svgf .cz-bl.lavaplatos'); await espera(page, 100);
+    assert.deepEqual(await page.$$eval('#cz-svgf .cz-dist.on text', e => e.map(x => x.textContent)), ['250', '850']);
+    await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    // alacena corta encima de la ventana
+    assert.match(await texto(page, '.cz-cl'), /sobre la ventana/);
+    // dos colores: arriba Nogal Europeo
+    await page.selectOption('[data-color2]', 'Nogal Europeo'); await espera(page, 100);
+    await page.check('[data-kp]'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf pattern', e => e.map(x => x.id).join()), 'cz-madera,cz-madera2');
+    assert.ok(await page.$$eval('#cz-svgf .ka .mad2', e => e.length) > 0, 'alacenas con el color de arriba');
+    assert.equal(await page.$$eval('#cz-svgf .kb .mad2', e => e.length), 0, 'bajos con el de abajo');
+    // nicho abierto: se ve el hueco con LED en los laterales, sin puerta de madera
+    const ka = await page.$$eval('[data-ka]', els => els.find(e => e.value === 'puertas').dataset.ka);
+    await page.selectOption(`[data-ka="${ka}"]`, 'nicho'); await espera(page, 100);
+    assert.equal(await page.$$eval(`#cz-svgf [data-mod="${ka}"] .cz-pta`, e => e.length), 0, 'sin puerta');
+    assert.equal(await page.$$eval(`#cz-svgf [data-mod="${ka}"] .cz-led rect`, e => e.length), 2, 'LED en los dos laterales');
+    assert.equal(await page.$$eval(`#cz-svgf [data-mod="${ka}"] .cz-hueco`, e => e.length), 1);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/cocina-2colores.png', fullPage: true });
+    await page.click('[data-despiece]'); await espera(page, 100);
+    const desp = await texto(page, '.cz-desp, .cz-dcol');
+    assert.match(await texto(page, '.cz-cl'), /Abajo · Taupe.*Arriba · Nogal Europeo/);
+    assert.match(await texto(page, '.cz-cl'), /Cinta LED en los 2 laterales/);
+    assert.ok(desp.length > 0);
+    await espera(page, 800);
+    const e = (await datos(page, id)).espacios.find(x => x.tipo === 'cocina');
+    assert.equal(e.color2, 'Nogal Europeo');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('closet: walking closet sin puertas y mueble de cajones debajo de la ventana', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    const id = await idActual(page);
+    await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]'); await espera(page);
+    await page.fill('#qf-l', '3600'); await page.press('#qf-l', 'Enter'); await espera(page, 150);
+    await page.click('[data-paso=planta]'); await espera(page, 100);
+    await page.click('[data-add=ventana]'); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2); await espera(page, 60);
+    await page.click('#cz-blf [type=submit]'); await page.click('[data-paso=frente]'); await espera(page, 150);
+    await page.selectOption('[data-clbv]', 'cajones2'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf [data-bv] .cz-caj', e => e.length), 2, 'cajones debajo de la ventana');
+    await page.selectOption('[data-clt]', 'walkin'); await espera(page, 100);
+    await page.check('[data-clp]'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf .cz-cuerpo .cz-pta, #cz-svgf .cz-cuerpo .cz-ptal', e => e.length), 0, 'walking closet sin puertas');
+    assert.ok(await page.$$eval('#cz-svgf .cz-cuerpo .cz-ent', e => e.length) > 0, 'se ve el interior');
+    assert.match(await texto(page, '.cz-clres'), /walking closet, sin puertas · 1 mueble bajo ventana/);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/walkin.png', fullPage: true });
+    await page.click('[data-despiece]'); await espera(page, 100);
+    const desp = await texto(page, '.cz-desp');
+    assert.match(desp, /Techo.*debajo de la ventana/);
+    assert.doesNotMatch(desp, /Bisagra|Puerta/);
+    await espera(page, 800);
+    const cl = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'closet').paredes)[0].cl;
+    assert.equal(cl.tipoP, 'walkin'); assert.deepEqual(Object.values(cl.bv), ['cajones2']);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('cocina en L: ni el lavaplatos ni la nevera pueden ir en la esquina (solo esquinero mágico)', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await entrar(page, 'nicolas'); await nueva(page);
+    await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=l]'); await espera(page);
+    await page.fill('#cz-l', '3600'); await page.press('#cz-l', 'Enter'); await page.fill('#cz-l', '2400'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
+    await page.click('[data-add=lavaplatos]'); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2); await espera(page, 60);
+    await page.fill('#cz-blf [data-k=d]', '3000'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svg .cz-bl.lavaplatos.cruce', e => e.length), 1, 'en rojo');
+    assert.match(await texto(page, '.cz-libres .cz-error'), /El lavaplatos no puede ir en la esquina de P1: ahí solo va el esquinero mágico/);
+    await page.click('#cz-medido'); await espera(page, 150);
+    assert.match(await texto(page, '#toast'), /se cruzan/);
+    await page.click('[data-paso=planta]'); await espera(page, 100);
+    await page.click('#cz-svg .cz-bl.lavaplatos'); await espera(page, 100);
+    await page.fill('#cz-blf [data-k=d]', '1200'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    assert.equal(await page.$$eval('.cz-libres .cz-error', e => e.length), 0, 'fuera de la esquina ya no hay error');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  });
+
+  it('biblioteca: LED en nichos y vitrinas; despiece del TV por color', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
+    await page.waitForFunction(() => window.CHBiblio);
+    const r = await page.evaluate(() => {
+      const B = CHBiblio, led = d => (d.herrajes.find(h => /Cinta LED/.test(h.nombre)) || {}).cant || 0;
+      const tv = B.distribuirTV(3600, 2400, { vLado: 'ambos', rec: true }), ab = B.despieceTV(tv, 'abajo'), ar = B.despieceTV(tv, 'arriba');
+      return { vit: led(B.moduloVertical('vitrina', 400, 1600, 350)), nicho: led(B.moduloCocina('nicho', 'alto', 600, 880)), vacio: led(B.moduloTV('vacio', 600, 400, 400)), puertas: led(B.moduloCocina('puertas', 'alto', 600, 880)),
+        ab: ab.piezas.map(p => p.nombre), ar: ar.piezas.map(p => p.nombre) };
+    });
+    assert.equal(r.vit, 3.2, '2 laterales × 1,6 m'); assert.equal(r.nicho, 1.76); assert.equal(r.vacio, 0.8); assert.equal(r.puertas, 0, 'con puertas no lleva');
+    assert.ok(r.ab.includes('Listón de anclaje con chaflán (CF)') && !r.ab.includes('Tabla detrás del TV'));
+    assert.ok(r.ar.includes('Tabla detrás del TV') && r.ar.includes('Listón de recubrimiento') && !r.ar.includes('Listón de anclaje con chaflán (CF)'));
     assert.deepEqual(errores, []);
     await ctx.close();
   });

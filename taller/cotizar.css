@@ -316,3 +316,13 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-tvb { border-radius: 12px; }
 @keyframes cz-flash { 0%, 60% { box-shadow: 0 0 0 3px var(--cz-sel, #E8833A); background: #FFF4E8; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .cz-flash { animation: cz-flash 1.5s ease-out; }
+
+/* dos colores, huecos abiertos / vidrio, LED, cotas al mover */
+.cz-svg .mad2 { fill: url(#cz-madera2) !important; }
+.cz-tabla.mad2 { fill: url(#cz-madera2); }
+.cz-hueco { fill: rgba(30,22,15,.38); pointer-events: none; }
+.cz-led rect { fill: #FFD84D; stroke: #F5B700; stroke-width: 4; filter: drop-shadow(0 0 30px rgba(255,214,77,.9)); }
+.cz-dist.on line { stroke: #C2410C; }
+.cz-dist.on text { fill: #C2410C; font-weight: 800; }
+.cz-dcol { display: flex; align-items: center; gap: .4rem; margin: .7rem 0 .3rem; font-size: .9rem; color: var(--dark); }
+.cz-c2 .cz-mu { vertical-align: middle; }

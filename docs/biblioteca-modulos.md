@@ -81,6 +81,11 @@ Todo en milímetros.
 - **Closet**: se escoge el número de cajones y de entrepaños. Un cajón no mide menos de 8 cm útiles; un grupo de cajones no pasa de 90 cm de alto y lleva máximo 4. Entrepaños: mínimo 30 cm libres entre ellos; el límite es cuando no cabe otro.
 - **Mueble de TV**: las torres (verticales) descansan sobre el mueble horizontal. El mueble flotante va normalmente de 35 a 40 cm del piso. Detrás del TV va una tabla 20 cm más grande que el TV por cada lado (arriba, abajo y a los lados).
 - **Cocina**: la nevera, el lavaplatos y los demás elementos del piso no se pueden superponer.
+- **Dos colores**: a veces la cocina va de un color arriba y de otro abajo (también maleteros del closet y verticales del TV); el despiece sale separado por color.
+- **Ventanas**: donde está la ventana no van muebles. En cocinas casi siempre va entre los bajos y las alacenas (si encima caben 30 cm, alacena corta). En closets puede ir un mueble pequeño debajo de la ventana.
+- **Esquinas**: en las esquinas de las paredes no puede ir ni lavaplatos ni nevera; solo va el herraje mágico (magic corner).
+- **Walking closet**: sin puertas.
+- **Nichos abiertos y vitrinas**: llevan luz LED en los dos laterales (perfil y ranura por confirmar con la sección O del cuestionario). No llevan puerta de madera.
 - **Lateral visto**: los 2 cm extra van de fondo y de alto.
 - **Cajones dentro del closet**: frente con canto grueso por los 4 lados, como las puertas.
 
@@ -93,7 +98,7 @@ Todo en milímetros.
 
 | Módulo | Opciones | Despiece |
 |---|---|---|
-| Cuerpo de closet (`closet`) | cajones (0–4) y entrepaños a elección; cajonera + colgar corto, colgar largo (con zapatero), colgar doble, entrepaños, entrepaños + colgar corto, cajonera + entrepaños, zapatero, pantalonero + entrepaños, colgar corto abajo + entrepaños arriba | laterales, piso, techo, fondo 6 mm, entrepaños (reengruese > 800), cajonera (frentes, cajas, riel oculto), puertas (luz 3 mm), zócalo, bisagras, tubos ovalados, patas |
+| Cuerpo de closet (`closet`) | puertas batientes, corredizas o walking closet (sin puertas); mueble bajo la ventana; cajones (0–4) y entrepaños a elección; cajonera + colgar corto, colgar largo (con zapatero), colgar doble, entrepaños, entrepaños + colgar corto, cajonera + entrepaños, zapatero, pantalonero + entrepaños, colgar corto abajo + entrepaños arriba | laterales, piso, techo, fondo 6 mm, entrepaños (reengruese > 800), cajonera (frentes, cajas, riel oculto), puertas (luz 3 mm), zócalo, bisagras, tubos ovalados, patas |
 | Maletero (`maletero`) | siempre con puertas aparte | caja + puertas |
 | Puertas de closet | batientes o corredizas (riel inferior con rodamiento) | hojas con traslape de 30 mm, rieles y rodachinas |
 | Bajo de cocina (`cocina`, zona bajo) | puertas + entrepaño, 2 cajones con cubiertero adentro, 3 cajones, 1 cajón + puertas, fregadero, horno empotrado + cajón, canasta extraíble (despensero), basurero extraíble, esquinero magic corner | laterales, piso, 2 amarres de 100, fondo, puertas/frentes, cajas de cajón, rieles ocultos, zócalo, patas |
