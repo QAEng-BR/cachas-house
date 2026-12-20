@@ -102,7 +102,7 @@ describe('Cotizaciones · planta y frente', () => {
     const hit = page.locator('.cz-hit').first(); const bx = await hit.boundingBox();
     await page.mouse.click(bx.x + bx.width * 0.85, bx.y + bx.height / 2); await espera(page, 150);
     assert.match(await texto(page, '.cz-ptit'), /Nevera.*pared 1/);
-    await page.fill('[data-k=w]', '750'); await page.fill('[data-k=d]', '1450'); await page.click('#cz-blf [type=submit]'); await espera(page, 150);   // en la esquina no puede ir la nevera
+    await page.fill('[data-k=d]', '1450'); await page.fill('[data-k=w]', '750'); await page.click('#cz-blf [type=submit]'); await espera(page, 150);   // en la esquina no puede ir la nevera
     assert.match(await texto(page, '.cz-libres'), /P1 3\.200 mm · libre: 1\.450 \+ 1\.000 mm/);
     // frente de la pared 1: zonas y alto del techo
     await page.click('[data-paso=frente]'); await espera(page, 150);
@@ -639,15 +639,23 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     assert.equal(await page.$$eval(`#cz-svgf [data-mod="${ka}"] .cz-pta`, e => e.length), 0, 'sin puerta');
     assert.equal(await page.$$eval(`#cz-svgf [data-mod="${ka}"] .cz-led rect`, e => e.length), 2, 'LED en los dos laterales');
     assert.equal(await page.$$eval(`#cz-svgf [data-mod="${ka}"] .cz-hueco`, e => e.length), 1);
+    // un módulo con su propio color: se toca en el dibujo y se escoge
+    const kb = await page.$eval('[data-kb]', x => x.dataset.kb);
+    await page.click(`#cz-svgf [data-mod="${kb}"]`); await espera(page, 100);
+    await page.selectOption(`[data-kcol="${kb}"]`, 'Cartagena'); await espera(page, 100);
+    assert.equal(await page.$$eval('#cz-svgf #cz-mc-8', e => e.length), 1);
+    assert.ok(await page.$$eval(`#cz-svgf [data-mod="${kb}"] .mc8`, e => e.length) > 0, 'el módulo se ve en Cartagena');
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/cocina-2colores.png', fullPage: true });
     await page.click('[data-despiece]'); await espera(page, 100);
     const desp = await texto(page, '.cz-desp, .cz-dcol');
-    assert.match(await texto(page, '.cz-cl'), /Abajo · Taupe.*Arriba · Nogal Europeo/);
+    assert.match(await texto(page, '.cz-cl'), /Taupe · bajos.*Nogal Europeo · alacenas/);
     assert.match(await texto(page, '.cz-cl'), /Cinta LED en los 2 laterales/);
     assert.ok(desp.length > 0);
     await espera(page, 800);
     const e = (await datos(page, id)).espacios.find(x => x.tipo === 'cocina');
     assert.equal(e.color2, 'Nogal Europeo');
+    assert.equal(Object.values(e.paredes)[0].mod.col[kb], 'Cartagena');
+    assert.match(await texto(page, '.cz-cl'), /Cartagena · bajos/);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
@@ -680,21 +688,29 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     await ctx.close();
   });
 
-  it('cocina en L: ni el lavaplatos ni la nevera pueden ir en la esquina (solo esquinero mágico)', async () => {
+  it('cocina en L: en la esquina no se puede poner nada (solo esquinero mágico)', async () => {
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'nicolas'); await nueva(page);
     await page.click('.cz-espr:has-text("Cocina")'); await page.click('[data-forma=l]'); await espera(page);
     await page.fill('#cz-l', '3600'); await page.press('#cz-l', 'Enter'); await page.fill('#cz-l', '2400'); await page.press('#cz-l', 'Enter'); await espera(page, 100);
-    await page.click('[data-add=lavaplatos]'); const b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2); await espera(page, 60);
+    assert.equal(await page.$$eval('#cz-svg .cz-esqz', e => e.length), 2, 'la esquina se marca en las dos paredes');
+    // la estufa tocada en la esquina se corre al lado
+    await page.click('[data-add=estufa]'); let b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.85, b.y + b.height / 2); await espera(page, 100);
+    assert.match(await texto(page, '#toast'), /lo puse al lado/);
+    assert.equal(await page.inputValue('#cz-blf [data-k=d]'), '2000', '3600 − 1000 de esquinero − 600 de estufa');
+    await page.fill('#cz-blf [data-k=d]', '500'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    // el lavaplatos escrito dentro de la esquina no se acepta
+    await page.click('[data-add=lavaplatos]'); b = await page.locator('.cz-hit').first().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2); await espera(page, 60);
+    const d0 = await page.inputValue('#cz-blf [data-k=d]');
     await page.fill('#cz-blf [data-k=d]', '3000'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
-    assert.equal(await page.$$eval('#cz-svg .cz-bl.lavaplatos.cruce', e => e.length), 1, 'en rojo');
-    assert.match(await texto(page, '.cz-libres .cz-error'), /El lavaplatos no puede ir en la esquina de P1: ahí solo va el esquinero mágico/);
-    await page.click('#cz-medido'); await espera(page, 150);
-    assert.match(await texto(page, '#toast'), /se cruzan/);
-    await page.click('[data-paso=planta]'); await espera(page, 100);
+    assert.match(await texto(page, '#toast'), /En la esquina solo va el esquinero mágico/);
+    assert.equal(await page.inputValue('#cz-blf [data-k=d]'), d0, 'se queda donde estaba');
+    // con las flechas tampoco entra
+    await page.fill('#cz-blf [data-k=d]', '1800'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
     await page.click('#cz-svg .cz-bl.lavaplatos'); await espera(page, 100);
-    await page.fill('#cz-blf [data-k=d]', '1200'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
-    assert.equal(await page.$$eval('.cz-libres .cz-error', e => e.length), 0, 'fuera de la esquina ya no hay error');
+    await page.click('[data-mv=right]'); await espera(page, 100);
+    assert.equal(await page.inputValue('#cz-blf [data-k=d]'), '1800');
+    assert.equal(await page.$$eval('.cz-libres .cz-error', e => e.length), 0);
     assert.deepEqual(errores, []);
     await ctx.close();
   });

@@ -50,7 +50,17 @@
   const ALTOS = { techo: 2400, zocalo: RB.bajo.zocalo, bajo: RB.bajo.alto, meson: RB.bajo.meson, sep: RB.alacena.sep, mueble: RB.tv.alto };   // alacenas hasta el techo
   const PASO = 50;
   const SUELO = /^(nevera|estufa|lavaplatos|columna|puerta)$/;
-  const NO_ESQ = /^(nevera|lavaplatos)$/, ESQ_ANCHO = 1000;   // en la esquina de una cocina en L / U solo va el esquinero mágico (hasta 1000 mm)   // elementos en el piso: no se pueden superponer entre sí
+  const NO_ESQ = /^(nevera|lavaplatos|estufa|horno)$/, ESQ_ANCHO = 1000;   // en la esquina de una cocina en L / U solo va el esquinero mágico (hasta 1000 mm): nada más
+  /* tramos de la pared que son esquina (cocina en L / U): al final de la pared que llega, el esquinero (1000); al inicio de la otra, su lado */
+  function zonasEsq(e, p) {
+    if (e.tipo !== 'cocina' || zonasDe(e, p.s).bajos === false) return [];
+    const q = esquinasDe(e, p), L = p.s.l, out = [];
+    if (q.ini) out.push([0, RB.bajo.fondo + 20]);
+    if (q.fin) out.push([Math.max(0, L - ESQ_ANCHO), L]);
+    return out;
+  }
+  const enEsquina = (e, b) => { if (!NO_ESQ.test(b.t)) return false; const p = paredes(e).find(x => x.s.id === b.p); return !!p && zonasEsq(e, p).some(([a, c]) => Math.min(c, b.d + b.w) - Math.max(a, b.d) > 1); };
+  const AVISO_ESQ = 'En la esquina solo va el esquinero mágico: ahí no se puede poner nevera, lavaplatos, estufa ni horno';   // elementos en el piso: no se pueden superponer entre sí
   /* muestras de color: recortes del catálogo de Madecentro en img/colores.jpg (6 × 6, en este orden) */
   const MUESTRAS = ['Ámbar', 'Artiko', 'Avellana', 'Bardolino', 'Bellota', 'Blanco nevado', 'Burdeos', 'Capri', 'Cartagena', 'Ceniza', 'Duna', 'Fresno Europeo',
     'Gales', 'Galápagos', 'Inox', 'Macadamia', 'Mamba', 'Milán', 'Nácar', 'Niebla', 'Nogal Europeo', 'Onix', 'Plomo', 'Positano', 'Roble negro', 'Rovere',
@@ -452,6 +462,10 @@
         s += `<text class="cz-libt ${corto ? 'corto' : ''}" x="${x}" y="${y}" font-size="${u * (corto ? 1.6 : 1.9)}">${fmt(b - a)}</text>`;
       }
     }
+    for (const p of P) for (const [a, c] of zonasEsq(e, p)) {   // esquina: solo esquinero mágico
+      const f = fondoDe(e, p.t), A = { x: p.a.x + p.dx * a, y: p.a.y + p.dy * a }, Z = { x: p.a.x + p.dx * c, y: p.a.y + p.dy * c };
+      s += `<polygon class="cz-esqz" points="${A.x},${A.y} ${Z.x},${Z.y} ${Z.x + p.nx * f},${Z.y + p.ny * f} ${A.x + p.nx * f},${A.y + p.ny * f}"/>`;
+    }
     for (const b of e.bloques) {   // elementos fijos
       const p = P.find(x => x.s.id === b.p); if (!p) continue;
       const B = BLQ[b.t] || {}, f = B.f || 300, d0 = clamp(b.d, 0, p.s.l), d1 = clamp(b.d + b.w, 0, p.s.l);
@@ -571,16 +585,13 @@
     const H = e.techo || ALTOS.techo, Z = RB.bajo.zocalo, out = [];
     const add = (id, nombre, x0, x1, y0, y1, movil) => out.push({ id, nombre, x0, x1, y0, y1, movil });
     for (const b of e.bloques.filter(x => x.p === p.s.id)) {
-      const B = BLQ[b.t]; if (!B || B.punto || b.t === 'horno') continue;   // el horno puede ir debajo de la estufa o en una torre
+      const B = BLQ[b.t]; if (!B || B.punto) continue;
+      if (b.t === 'horno') { add('b:' + b.id, 'el horno', b.d, b.d + b.w, 0, RB.bajo.zocalo + RB.bajo.alto, false); Object.assign(out[out.length - 1], { soloEsq: true, bid: b.id, t: b.t }); continue; }   // el horno puede ir debajo de la estufa o en una torre: solo cuenta la esquina
       const linea = /^(estufa|lavaplatos)$/.test(b.t);   // van dentro de los módulos: solo chocan con otros elementos fijos
       add('b:' + b.id, (b.t === 'lavaplatos' ? 'el ' : 'la ') + B.n.toLowerCase(), b.d, b.d + b.w, linea ? 0 : b.piso || 0, linea ? RB.bajo.zocalo + RB.bajo.alto + RB.bajo.meson : b.alto ? (b.piso || 0) + b.alto : H, false);
       Object.assign(out[out.length - 1], { blq: SUELO.test(b.t), linea, bid: b.id, t: b.t });
     }
-    if (e.tipo === 'cocina' && z.bajos !== false) {   // en las esquinas solo va el esquinero mágico: ni lavaplatos ni nevera
-      const q = esquinasDe(e, p), L = p.s.l, top = RB.bajo.zocalo + RB.bajo.alto;
-      if (q.ini) { add('q:ini', 'la esquina (ahí solo va el esquinero mágico)', 0, RB.bajo.fondo + 20, 0, top, false); out[out.length - 1].esq = true; }
-      if (q.fin) { add('q:fin', 'la esquina (ahí solo va el esquinero mágico)', Math.max(0, L - ESQ_ANCHO), L, 0, top, false); out[out.length - 1].esq = true; }
-    }
+    zonasEsq(e, p).forEach(([a, c], i) => { add('q:' + i, 'la esquina (ahí solo va el esquinero mágico)', a, c, 0, RB.bajo.zocalo + RB.bajo.alto, false); out[out.length - 1].esq = true; });   // en las esquinas solo va el esquinero mágico
     if (e.tipo === 'cocina' && (z.bajos || z.altos)) {
       const lay = cocinaDe(e, p, z); let bi = 0, ai = 0;
       lay.bajos.forEach(m => { if (m.tipo === '_nevera') return; bi++; add('k:' + m.key, 'B' + bi, m.x, m.x + m.w, 0, lay.Z + (/^torre/.test(m.tipo) ? H - lay.Z : RB.bajo.alto), false); });
@@ -608,6 +619,7 @@
           if (o.bid && NO_ESQ.test(o.t) && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1) out.push({ a: o, b: q });
           continue;
         }
+        if (a.soloEsq || b.soloEsq) continue;
         if (!a.movil && !b.movil && !(a.blq && b.blq)) continue;   // dos elementos fijos solo chocan si los dos van en el piso (nevera, lavaplatos…)
         if ((a.linea && !b.blq) || (b.linea && !a.blq)) continue;
         if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) out.push(a.movil ? { a, b } : { a: b, b: a });
@@ -673,6 +685,7 @@
     if (sel) {
       const S = SU()[sel.cat], campo = (k, t) => `<label>${t}<span class="cz-numl"><input class="cz-num" data-suk="${k}" inputmode="numeric" value="${Math.round(sel[k])}"><span>mm</span></span></label>`;
       html += `<div class="cz-sueltof"><div class="cz-blh"><span class="cz-ptit">${esc(S.n)} <small>S${ls.indexOf(sel) + 1}</small></span>${dpad(p, true, 'msu')}</div>
+        <label class="cz-clr ks"><span>Color ${muestra(sel.color || (/^(alto|maletero)$/.test(sel.cat) ? color2Esp(actual().e) || colorEsp(actual().e) : colorEsp(actual().e)))}</span><select data-sucol aria-label="Color del módulo suelto"><option value="">Igual que el espacio</option>${ctx.colores().map(x => `<option ${x.nombre === sel.color ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
         <label class="cz-clr ks"><span>Tipo</span><select data-sutipo>${Object.entries(S.tipos).map(([k, n]) => `<option value="${k}" ${k === sel.tipo ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <div class="cz-grid2">${campo('w', 'Ancho')}${campo('h', 'Alto')}${S.fijoF ? '' : campo('f', 'Fondo')}${campo('x', 'Desde la izquierda')}${campo('piso', 'Desde el piso')}</div>
         <div class="cz-acc"><button type="button" class="cz-link" data-sulisto>✓ Listo</button><button type="button" class="cz-link warn" data-suq>Quitar este módulo</button></div></div>`;
@@ -742,7 +755,7 @@
   function grupoMod(m, zona, y0, h, mod, Y, u, conPuertas, num, attr = 'mod') {
     const Gr = RB.grosor, x0 = m.x, xi = x0 + Gr, wi = m.w - 2 * Gr, on = attr === 'mod' ? ui.mod === m.key : ui.suelto === m.key;
     const kz = zona === 'alto' ? 'ka' : zona === 'suelto' ? 'ks' : 'kb';
-    const MAD = arribaDe(zona, m) ? MAD2 : MADB;   // color de abajo o de arriba
+    const MAD = m.color && MUESTRAS.includes(m.color) ? ' mc' + MUESTRAS.indexOf(m.color) : arribaDe(zona, m) ? MAD2 : MADB;   // color propio del módulo, o el de abajo / arriba
     let s = `<g class="cz-modg ${kz} ${on ? 'sel' : ''}" data-${attr}="${m.key}">`;
     const cajaY0 = y0, cajaH = h;
     if (m.tipo !== 'ninguna') s += `<rect class="cz-mod${conPuertas ? MAD : ''}" x="${x0}" y="${Y(cajaY0 + cajaH)}" width="${m.w}" height="${cajaH}"/>`;
@@ -792,13 +805,13 @@
       bi++;
       const torre = /^torre/.test(m.tipo), h = torre ? H - lay.Z : RB.bajo.alto;
       s += `<rect class="cz-zoc" x="${m.x}" y="${Y(lay.Z)}" width="${m.w}" height="${lay.Z}"/>`;
-      s += grupoMod(m, 'bajo', lay.Z, h, CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, h), Y, u, CER, 'B' + bi);
+      s += grupoMod({ ...m, color: (cfg.col || {})[m.key] }, 'bajo', lay.Z, h, CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, h), Y, u, CER, 'B' + bi);
       if (!torre) s += `<rect class="cz-meson" x="${m.x}" y="${Y(lay.meson)}" width="${m.w}" height="${lay.meson - lay.top0}"/>`;
     }
     for (const m of lay.altos) {
       ai++;
       const y0 = m.y0 || lay.alac0, h = m.h || lay.alac1 - lay.alac0;
-      s += grupoMod(m, 'alto', y0, h, CHBiblio.moduloCocina(m.tipo, 'alto', m.w, h, { campana: lay.campana }), Y, u, CER, 'A' + ai);
+      s += grupoMod({ ...m, color: (cfg.col || {})[m.key] }, 'alto', y0, h, CHBiblio.moduloCocina(m.tipo, 'alto', m.w, h, { campana: lay.campana }), Y, u, CER, 'A' + ai);
     }
     for (const r of lay.rellenos) {
       const y0 = r.zona === 'alto' ? lay.alac0 : lay.Z, h = r.zona === 'alto' ? lay.alac1 - lay.alac0 : RB.bajo.alto;
@@ -812,7 +825,10 @@
     const bajos = lay.bajos.filter(m => m.tipo !== '_nevera');
     if (!bajos.length && !lay.altos.length) return '<p class="cz-hint">No queda espacio para módulos en esta pared.</p>';
     const opt = (dic, sel) => Object.entries(dic).map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${n}</option>`).join('');
-    const fila = (m, num, dic, attr) => `<label class="cz-clr ${attr} ${ui.mod === m.key ? 'on' : ''}"><span><i class="cz-tag">${num}</i> ${fmt(m.w)} mm${m.fijo ? ' · ' + NOMBRE_FIJO[m.fijo] : ''}</span><select data-${attr}="${m.key}" aria-label="Módulo ${num}">${opt(dic, m.tipo)}</select></label>`;
+    const col = cfg.col || {}, base = colorEsp(e), arriba = color2Esp(e) || base;
+    const colorMod = (m, num, attr) => { const def = attr === 'ka' ? arriba : base;
+      return `<label class="cz-clr cz-mcol ${attr}"><span>Color de ${num} ${muestra(col[m.key] || def)}</span><select data-kcol="${m.key}" aria-label="Color del módulo ${num}"><option value="">Igual que ${attr === 'ka' ? 'arriba' : 'abajo'}${def ? ' (' + esc(def) + ')' : ''}</option>${ctx.colores().map(x => `<option ${x.nombre === col[m.key] ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>`; };
+    const fila = (m, num, dic, attr) => `<label class="cz-clr ${attr} ${ui.mod === m.key ? 'on' : ''}"><span><i class="cz-tag">${num}</i> ${fmt(m.w)} mm${m.fijo ? ' · ' + NOMBRE_FIJO[m.fijo] : ''}${col[m.key] ? ' ' + muestra(col[m.key]) : ''} <button type="button" class="cz-mcb" data-kmsel="${m.key}" aria-label="Color del módulo ${num}" title="Cambiar el color de este módulo">🎨</button></span><select data-${attr}="${m.key}" aria-label="Módulo ${num}">${opt(dic, m.tipo)}</select></label>${ui.mod === m.key ? colorMod(m, num, attr) : ''}`;
     const cuenta = {}; bajos.forEach(m => { if (m.tramo != null) cuenta[m.tramo] = (cuenta[m.tramo] || 0) + 1; });
     const mods = bajos.map(m => CHBiblio.moduloCocina(m.tipo, 'bajo', m.w, /^torre/.test(m.tipo) ? (e.techo || ALTOS.techo) - lay.Z : RB.bajo.alto))
       .concat(lay.altos.map(m => CHBiblio.moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0, { campana: lay.campana })));
@@ -832,8 +848,14 @@
       <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>`;
     if (ui.despiece) {
       const H = e.techo || ALTOS.techo, alto = r => r.zona === 'alto';
-      html += despPorColor(e, () => CHBiblio.despieceCocina({ ...lay, altos: [], rellenos: lay.rellenos.filter(r => !alto(r)) }, H),
-        () => CHBiblio.despieceCocina({ ...lay, bajos: [], rellenos: lay.rellenos.filter(alto) }, H), () => CHBiblio.despieceCocina(lay, H));
+      const cB = m => col[m.key] || base, cA = m => col[m.key] || arriba, cR = r => (alto(r) ? arriba : base);   // despiece separado por color
+      const colores = [...new Set(lay.bajos.map(cB).concat(lay.altos.map(cA), lay.rellenos.map(cR)))];
+      if (colores.length < 2) html += tablaDespiece(CHBiblio.despieceCocina(lay, H));
+      else html += colores.map(c => {
+        const sub = { ...lay, bajos: lay.bajos.filter(m => cB(m) === c), altos: lay.altos.filter(m => cA(m) === c), rellenos: lay.rellenos.filter(r => cR(r) === c) };
+        const q = [sub.bajos.some(m => m.tipo !== '_nevera') ? 'bajos' : '', sub.altos.length ? 'alacenas' : ''].filter(Boolean).join(' y ');
+        return `<h4 class="cz-dcol">${muestra(c)} ${esc(c || 'Color por definir')}${q ? ' · ' + q : ''}</h4>${tablaDespiece(CHBiblio.despieceCocina(sub, H))}`;
+      }).join('');
     }
     return html + '</div>';
   }
@@ -1041,7 +1063,10 @@
   function svgFrente(e, p, z) {
     const L = p.s.l, H = e.techo || ALTOS.techo, pad = Math.max(L, H) * 0.12, u = Math.max(L + 2 * pad, H + 2 * pad) / 100;
     const Y = h => H - h;   // y del dibujo desde la altura sobre el piso
-    const p1 = maderaPat(colorEsp(e), 'cz-madera'), p2 = maderaPat(color2Esp(e), 'cz-madera2'), defs = p1 || p2 ? `<defs>${p1}${p2}</defs>` : '';
+    const p1 = maderaPat(colorEsp(e), 'cz-madera'), p2 = maderaPat(color2Esp(e), 'cz-madera2');
+    const otros = [...new Set(Object.values((z.mod || {}).col || {}).concat((z.sueltos || []).map(m => m.color)).filter(c => MUESTRAS.includes(c)))];   // módulos con color propio
+    const px = otros.map(c => maderaPat(c, 'cz-mc-' + MUESTRAS.indexOf(c))).join(''), st = otros.length ? `<style>${otros.map(c => `.cz-svg .mc${MUESTRAS.indexOf(c)}{fill:url(#cz-mc-${MUESTRAS.indexOf(c)}) !important}`).join('')}</style>` : '';
+    const defs = p1 || p2 || px ? `<defs>${p1}${p2}${px}${st}</defs>` : '';
     MAD = MADB = p1 ? ' mad' : ''; MAD2 = p2 ? ' mad2' : MAD; CER = !!e.cerrado;
     let s = `<svg id="cz-svgf" class="cz-svg cz-fr" viewBox="${-pad} ${-pad} ${L + 2 * pad} ${H + 2 * pad}" style="aspect-ratio:${Math.round(L + 2 * pad)} / ${Math.round(H + 2 * pad)}" role="img" aria-label="Frente de la pared">${defs}
       <rect class="cz-muro" x="0" y="0" width="${L}" height="${H}"/>`;
@@ -1139,11 +1164,19 @@
     const B = BLQ[ui.colocar], proy = (pt.x - p.a.x) * p.dx + (pt.y - p.a.y) * p.dy;
     const w = Math.min(B.w, p.s.l), d = Math.round(clamp(proy - w / 2, 0, p.s.l - w) / 10) * 10;
     const b = { id: nid('b'), t: ui.colocar, p: segId, d, w, piso: B.piso, alto: ui.colocar === 'ventana' && r.e.tipo === 'cocina' ? 1000 : B.alto };   // en cocinas la ventana va entre los bajos y las alacenas
+    if (enEsquina(r.e, b)) {   // en la esquina no: se corre al lado más cercano fuera de ella
+      const ok = d2 => d2 >= 0 && d2 + w <= p.s.l && !enEsquina(r.e, { ...b, d: d2 });
+      const cand = zonasEsq(r.e, p).flatMap(([a, c]) => [c, a - w]).filter(ok).sort((x, y) => Math.abs(x - d) - Math.abs(y - d));
+      if (!cand.length) { ctx.toast(AVISO_ESQ); ui.colocar = null; render(); return; }
+      b.d = Math.round(cand[0]); ctx.toast('En la esquina solo va el esquinero mágico: lo puse al lado');
+    }
     cambiar(e => { e.bloques.push(b); e.medido = false; });
     ui.colocar = null; ui.sel = { k: 'blq', id: b.id }; render();
   }
+  let rechazoEsq = 0;   // si al salir del campo se rechazó (esquina), el ✓ no cierra el panel
   function guardarBloque(form) {
-    const id = form.dataset.b; let mal = false;
+    const id = form.dataset.b, b0 = actual().e.bloques.find(x => x.id === id), antes = b0 ? { d: b0.d, w: b0.w } : null;
+    let mal = false, esq = false;
     cambiar(e => {
       const b = e.bloques.find(x => x.id === id); if (!b) return;
       const s = paredes(e).find(x => x.s.id === b.p).s;
@@ -1153,15 +1186,18 @@
         b[i.dataset.k] = v;
       });
       b.w = clamp(b.w, 10, s.l); b.d = clamp(b.d, 0, Math.max(0, s.l - b.w));
+      if (antes && enEsquina(e, b)) { Object.assign(b, antes); esq = true; }   // en la esquina solo va el esquinero mágico
     });
+    if (esq) { rechazoEsq = Date.now(); ctx.toast(AVISO_ESQ); const b = actual().e.bloques.find(x => x.id === id); if (b) form.querySelectorAll('[data-k]').forEach(i => { i.value = b[i.dataset.k]; }); return false; }
     if (mal) ctx.toast('Revisa las medidas: solo números en mm');
+    return true;
   }
 
   /* flechas del elemento fijo: en la planta lo corren a lo largo de la pared; en el frente, a los lados y arriba/abajo */
   function mover(dir) {
     const r = actual(); if (!r || !ui.sel || ui.sel.k !== 'blq') return;
     const enFrente = pasoDe(r.e) === 'frente', v = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
-    let movio = false;
+    let movio = false, tope = false;
     cambiar(e => {
       const b = e.bloques.find(x => x.id === ui.sel.id); if (!b) return;
       const p = paredes(e).find(x => x.s.id === b.p); if (!p) return;
@@ -1169,14 +1205,16 @@
       if (enFrente && !v[0]) b.piso = clamp((b.piso || 0) - v[1] * PASO, 0, Math.max(0, (e.techo || ALTOS.techo) - (b.alto || 0)));
       else {
         const dot = enFrente ? v[0] : v[0] * p.dx + v[1] * p.dy;
-        if (Math.abs(dot) >= 0.5) b.d = clamp(b.d + Math.sign(dot) * PASO, 0, Math.max(0, p.s.l - b.w));
+        if (Math.abs(dot) >= 0.5) { const d0 = b.d; b.d = clamp(b.d + Math.sign(dot) * PASO, 0, Math.max(0, p.s.l - b.w)); if (enEsquina(e, b) && !enEsquina(e, { ...b, d: d0 })) { b.d = d0; tope = true; } }   // no entra a la esquina
       }
       movio = antes !== b.d + '|' + b.piso;
     });
     const b = actual().e.bloques.find(x => x.id === ui.sel.id), f = $('cz-blf');
     if (f && b) { f.querySelectorAll('[data-k]').forEach(i => { i.value = b[i.dataset.k]; }); const d = f.querySelector('.cz-bdist'), p = paredes(actual().e).find(x => x.s.id === b.p); if (d && p) d.outerHTML = distBloque(b, p); }
+    if (tope && !avisoEsq) { ctx.toast(AVISO_ESQ); avisoEsq = true; setTimeout(() => { avisoEsq = false; }, 2500); }
     if (movio) redibujar();
   }
+  let avisoEsq = false;
   let tMover = null;
   const pararMover = () => { clearTimeout(tMover); clearInterval(tMover); tMover = null; };
 
@@ -1379,6 +1417,7 @@
       cambiar(e => { const zz = { ...zonasDe(e, p.s) }, cl = { ...(zz.cl || {}) }; cl[k] = (cl[k] || []).slice(); cl[k][i] = n; if (caj && cl.en) { cl.en = cl.en.slice(); cl.en[i] = null; } zz.cl = cl; e.paredes[pid] = zz; });
       ui.cuerpo = i; redibujar(); return;
     }
+    if (d.kmsel) { ui.mod = ui.mod === d.kmsel ? null : d.kmsel; render(); const s2 = root().querySelector(`[data-kcol="${d.kmsel}"]`); if (s2) { s2.scrollIntoView({ block: 'nearest' }); s2.focus(); } return; }
     if (d.despiece !== undefined) { ui.despiece = !ui.despiece; render(); return; }
     if (d.suadd !== undefined) { ui.suAgregar = true; render(); return; }
     if (d.sucat) {
@@ -1421,7 +1460,7 @@
     const f = ev.target;
     if (f.id === 'wz') { wzSiguiente(); return; }
     if (f.id === 'cz-med-f') { aplicarMedida(); return; }
-    if (f.id === 'cz-blf') { guardarBloque(f); ui.sel = null; render(); return; }
+    if (f.id === 'cz-blf') { if (guardarBloque(f) && Date.now() - rechazoEsq > 600) ui.sel = null; render(); return; }
     if (f.id === 'cz-edit') {
       const r = rutaQ(); if (!r.c) return;
       const cl = $('qe-cliente').value.trim(); if (!cl) { ctx.toast('Falta el nombre del cliente'); return; }
@@ -1448,6 +1487,7 @@
       cambiarSuelto(ls => { const m = ls.find(x => x.id === ui.suelto); if (m) m[t.dataset.suk] = t.dataset.suk === 'w' || t.dataset.suk === 'h' ? Math.max(RB.bajo.anchoMin / 2, v) : v; });
       redibujar(); return;
     }
+    if (t.dataset.sucol !== undefined) { cambiarSuelto(ls => { const m = ls.find(x => x.id === ui.suelto); if (m) m.color = t.value; }); render(); return; }
     if (t.dataset.sutipo !== undefined) { cambiarSuelto(ls => { const m = ls.find(x => x.id === ui.suelto); if (m) m.tipo = t.value; }); render(); return; }
     if (t.dataset.tvsel) { cambiarTV(tv => { tv[t.dataset.tvsel] = t.value; if (t.dataset.tvsel === 'vLado') { tv.vX = null; tv.vP = null; } }); render(); return; }
     if (t.dataset.tvk) {
@@ -1471,6 +1511,11 @@
         else { tv.dist = lay.mods.map(m => m.tipo); tv.dist[+t.dataset.tvdist] = t.value; ui.cuerpo = +t.dataset.tvdist; }
       });
       render(); return;
+    }
+    if (t.dataset.kcol) {
+      const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
+      cambiar(e => { const zz = { ...zonasDe(e, p.s) }, mod = { ...(zz.mod || {}) }; mod.col = { ...(mod.col || {}), [t.dataset.kcol]: t.value }; if (!t.value) delete mod.col[t.dataset.kcol]; zz.mod = mod; e.paredes[pid] = zz; });
+      ui.mod = t.dataset.kcol; render(); return;
     }
     if (t.dataset.kcamp) {
       const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
