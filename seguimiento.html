@@ -422,7 +422,7 @@
     </div>
 
     <div class="trk-search">
-      <input class="trk-input" id="trk-input" type="text" placeholder="Ejemplo: ABC-123" maxlength="10" autocomplete="off" spellcheck="false">
+      <input class="trk-input" id="trk-input" type="text" placeholder="Ejemplo: ABC-4K7M9" maxlength="12" autocomplete="off" spellcheck="false">
       <button class="trk-btn-search" id="trk-search-btn">Ver estado</button>
     </div>
 
@@ -492,7 +492,7 @@
   if (urlCode) { trkInput.value = urlCode; }
 
   function searchProject() {
-    const code = trkInput.value.trim().toUpperCase().replace(/\s/g,'');
+    const code = trkInput.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
     if (!code) return;
     trkError.classList.remove('visible');
     trkCard.classList.remove('visible');

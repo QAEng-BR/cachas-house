@@ -38,9 +38,16 @@
       return !!user && user.emailVerified === true &&
         ADMIN_EMAILS.includes(String(user.email || '').toLowerCase());
     },
+    /* código del proyecto que recibe el cliente (seguimiento.html). Con él se lee el estado sin iniciar sesión, así que no debe poderse adivinar:
+       3 letras y 5 caracteres al azar (unas 390.000 millones de combinaciones). Los códigos viejos, ABC-123, siguen sirviendo. */
+    codigoNuevo(usados) {
+      const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ', M = L + '23456789', al = (t, n) => [...crypto.getRandomValues(new Uint32Array(n))].map(x => t[x % t.length]).join('');
+      let c; do { c = al(L, 3) + '-' + al(M, 5); } while (usados && usados[c]);
+      return c;
+    },
     esc(s) {
       return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-        .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;');
     },
   };
 })();

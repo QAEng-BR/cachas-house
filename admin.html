@@ -646,17 +646,7 @@
   /* teléfono: primero el nodo privado; si no, el campo viejo (antes de migrar) */
   const phoneOf = code => (priv[code] && priv[code].phone) || (projects[code] && projects[code].phone) || '';
 
-  function genCode() {
-    const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ', D = '0123456789';
-    let c;
-    do {
-      c = '';
-      for (let i = 0; i < 3; i++) c += L[Math.floor(Math.random() * L.length)];
-      c += '-';
-      for (let i = 0; i < 3; i++) c += D[Math.floor(Math.random() * D.length)];
-    } while (projects[c]);
-    return c;
-  }
+  const genCode = () => CH.codigoNuevo(projects);
 
   /* en celular cada fila se muestra como tarjeta: cada celda lleva el nombre de su columna */
   function labelize(tbody) {
@@ -816,7 +806,7 @@
     .sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
   const PORTAL_URL = CH.SITE_URL + '/constructores.html';
   const teamEmail = username => username + '@' + CH.TEAM_EMAIL_DOMAIN;
-  const newPin = () => String(Math.floor(100000 + Math.random() * 900000));   // 6 dígitos
+  const newPin = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);   // 6 dígitos al azar
   const pinOk = pin => /^[0-9]{6,12}$/.test(pin);   // solo números, 6 a 12
 
   async function secondaryAuth() {

@@ -29,6 +29,7 @@ export function iniciarServidor() {
       let html = fs.readFileSync(archivo, 'utf8');
       if (/www\.gstatic\.com\/firebasejs/.test(html)) {
         html = html.replace(/<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[^"]+"><\/script>\s*/g, '');
+        html = html.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'");   // el simulador evalúa las reglas con new Function; lo demás de la política queda igual
         html = html.replace(/<head>/i, '<head>\n<script src="/__test__/mock-firebase.js"></script>');
       }
       return res.end(html);

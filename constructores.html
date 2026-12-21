@@ -555,17 +555,7 @@
   $('btn-edit-project').addEventListener('click', () => openEdit(current));
   $('e-back').addEventListener('click', () => editing ? openProject(editing) : show('home'));
 
-  function genCode() {
-    const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ', D = '0123456789';
-    let c;
-    do {
-      c = '';
-      for (let i = 0; i < 3; i++) c += L[Math.floor(Math.random() * L.length)];
-      c += '-';
-      for (let i = 0; i < 3; i++) c += D[Math.floor(Math.random() * D.length)];
-    } while (projects[c]);
-    return c;
-  }
+  const genCode = () => CH.codigoNuevo(projects);
 
   async function openEdit(code) {
     editing = code;

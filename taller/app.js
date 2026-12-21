@@ -194,12 +194,26 @@
       else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') $('login-err').textContent = 'No se pudo entrar con Google.';
     }
   });
-  $('btn-logout').addEventListener('click', () => { if (confirm('¿Salir de Cachas Taller?')) auth.signOut(); });
+  $('btn-logout').addEventListener('click', () => {
+    const n = window.CHCotizar && isJefe() ? CHCotizar.int.todas().filter(c => c.pend).length : 0;
+    if (confirm('¿Salir de Cachas Taller?' + (n ? `\n\n${plural(n, 'cotización sigue', 'cotizaciones siguen')} sin subir: ${n === 1 ? 'queda guardada' : 'quedan guardadas'} en este equipo hasta que un jefe vuelva a entrar con internet.` : ''))) auth.signOut();
+  });
+  /* al salir no quedan en el equipo ni clientes, ni teléfonos, ni precios (lo que falta por subir sí se conserva) */
+  function olvidarEquipo() {
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith('ch-perfil-')).forEach(k => localStorage.removeItem(k));
+      const cs = JSON.parse(localStorage.getItem('ch-cotizaciones-v1') || '{}') || {}, quedan = Object.fromEntries(Object.entries(cs).filter(([, c]) => c && c.pend));
+      if (Object.keys(quedan).length) localStorage.setItem('ch-cotizaciones-v1', JSON.stringify(quedan)); else localStorage.removeItem('ch-cotizaciones-v1');
+      const pr = JSON.parse(localStorage.getItem('ch-precios-v1') || 'null'); if (pr && !pr.pend) localStorage.removeItem('ch-precios-v1');
+    } catch (e) { /* sin almacenamiento */ }
+    projects = {}; avance = {}; comentarios = {}; costos = {}; privados = {}; materiales = {}; inventario = {}; movs = {}; loaded = {};
+    ['p-list', 'p-recs', 'p-metrics', 'c-list', 'c-sum', 'g-list', 'g-sum', 't-cotizar'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
+  }
 
   auth.onAuthStateChanged(async user => {
     offs.forEach(f => f()); offs = [];
     me = null;
-    if (!user) { $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden'); return; }
+    if (!user) { olvidarEquipo(); $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden'); return; }
     if (CH.isAdminUser(user)) {
       me = { uid: user.uid, name: user.displayName || 'Admin', username: '', role: 'admin' };
     } else {
@@ -676,17 +690,7 @@
 
   /* ─── NUEVO / EDITAR PROYECTO (jefes) ─── */
   let editCode = null;
-  function genCode() {
-    const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ', D = '0123456789';
-    let c, n = 0;
-    do {
-      c = '';
-      for (let i = 0; i < 3; i++) c += L[Math.floor(Math.random() * L.length)];
-      c += '-';
-      for (let i = 0; i < 3; i++) c += D[Math.floor(Math.random() * D.length)];
-    } while (projects[c] && n++ < 50);
-    return c;
-  }
+  const genCode = () => CH.codigoNuevo(projects);
   function openProj(code) {
     const p = code ? projects[code] || {} : {}, a = code ? avance[code] || {} : {};
     $('np-title').textContent = code ? 'Editar proyecto' : 'Nuevo proyecto';
