@@ -14,9 +14,10 @@ export async function entorno() {
 }
 
 /* Abre una página con datos iniciales propios. Devuelve { page, errores }. */
-export async function abrir(env, ruta, { seed = {}, viewport = CEL, google = null, sw = false, ctxOpts = {} } = {}) {
+export async function abrir(env, ruta, { seed = {}, viewport = CEL, google = null, sw = false, ctxOpts = {}, todo = false } = {}) {
   const ctx = await env.browser.newContext({ viewport, serviceWorkers: sw ? 'allow' : 'block', acceptDownloads: true, ...ctxOpts });
   await ctx.addInitScript(([s, g]) => { window.__CH_SEED__ = s; if (g) window.__CH_GOOGLE__ = g; }, [seed, google]);
+  if (todo) await ctx.addInitScript(() => { try { if (!localStorage.getItem('ch-cz-todo')) localStorage.setItem('ch-cz-todo', '1'); } catch (x) { /* página sin almacenamiento */ } });   // cotizar: todas las tarjetas a la vista
   await ctx.route(/^https?:\/\/(?!localhost)/, r => r.abort());          // nada sale a internet (fuentes, etc.)
   const page = await ctx.newPage();
   const errores = [];

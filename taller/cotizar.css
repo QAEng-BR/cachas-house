@@ -153,7 +153,7 @@ body.cz-ancho .wrap { max-width: 1100px; }
 
 @media (min-width: 900px) {
   /* iPad horizontal y computador: dibujo a la izquierda, panel a la derecha */
-  body.cz-ancho #t-cotizar .cz-lienzo { float: left; width: calc(62% - .4rem); }
+  body.cz-ancho #t-cotizar .cz-dib { float: left; width: calc(62% - .4rem); }
   body.cz-ancho #t-cotizar .cz-panel, body.cz-ancho #t-cotizar .cz-libres { margin-left: calc(62% + .4rem); margin-top: 0; }
   body.cz-ancho #t-cotizar .cz-libres { margin-top: .6rem; }
   body.cz-ancho #t-cotizar .cz-notas { clear: both; padding-top: .6rem; }
@@ -377,3 +377,27 @@ body.c3-on { overflow: hidden; }
 .cz-v3d { margin: .3rem 0 .9rem; }
 .cz-ledb { fill: #FFD84D; pointer-events: none; }
 .pz-led { flex: 1 1 14rem; margin: 0; }
+
+/* lo que hay que llenar, por tarjetas (Atrás / Siguiente) */
+.cz-prog { margin-bottom: .8rem; }
+.cz-prog p { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin: 0 0 .4rem; color: var(--dark); font-size: 1.05rem; }
+.cz-prog small { color: var(--muted); font-size: .8rem; }
+.cz-prog div { display: flex; gap: .3rem; }
+.cz-prog button { flex: 1; min-width: 0; height: 36px; border-radius: 10px; background: var(--surf2); color: var(--muted); font-weight: 700; font-size: .85rem; }
+.cz-prog .ya { color: var(--accentdk); box-shadow: inset 0 -3px 0 var(--accent); }
+.cz-prog .on { background: var(--dark); color: white; }
+.cz-sec { display: none; }
+.cz-sec.on { display: block; }
+.cz-sec > .cz-h3 { display: none; }
+.cz-sec > .cz-cl:first-of-type, .cz-sec > .cz-tv, .cz-sec > .cz-su { border-top: 0; margin-top: 0; padding-top: 0; }
+.cz-nav { display: flex; gap: .6rem; margin-top: 1rem; }
+.cz-nav .btn { flex: 1; min-width: 0; margin: 0; padding-left: .5rem; padding-right: .5rem; }
+.cz-todob { display: block; margin: .5rem auto 0; font-weight: 500; }
+.cz-tar.todo .cz-prog, .cz-tar.todo .cz-nav { display: none; }
+.cz-tar.todo .cz-sec { display: block; padding: .4rem 0 .9rem; border-bottom: 1px solid var(--border); }
+.cz-tar.todo .cz-sec > .cz-h3 { display: block; margin: .3rem 0 .5rem; }
+.cz-cver { display: flex; flex-wrap: wrap; gap: .4rem; }
+.cz-tar.todo .cz-cver, .cz-tar:not(.todo) .cz-clc:not(.act) { display: none; }
+.cz-opc { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.cz-opc .cz-sw { background: white; }
+.cz-libres summary { cursor: pointer; font-weight: 600; font-size: .9rem; padding: .5rem 0; }

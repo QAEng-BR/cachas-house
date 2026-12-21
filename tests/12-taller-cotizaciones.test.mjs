@@ -3,9 +3,10 @@
    (se guarda en el equipo y se sube a Firebase al volver la señal). */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { entorno, abrir, entrar, texto, espera, db, dbSet } from './support/helpers.mjs';
+import { entorno, abrir as abrirApp, entrar, texto, espera, db, dbSet } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
 
+const abrir = (e, ruta, o = {}) => abrirApp(e, ruta, { todo: true, ...o });   // «Ver todo junto»: las tarjetas se prueban aparte
 let env;
 before(async () => { env = await entorno(); });
 after(async () => { await env.cerrar(); });
@@ -158,7 +159,7 @@ describe('Cotizaciones · planta y frente', () => {
     await page.fill('#qf-l', '3200'); await page.press('#qf-l', 'Enter'); await espera(page, 150);
     // 3200 − 2 rellenos de 40 = 3120 → 4 cuerpos de 780 (máximo 1000 por cuerpo, puertas de 500 máximo)
     assert.equal(await page.$$eval('#cz-svgf .cz-cuerpo', e => e.length), 4);
-    assert.match(await texto(page, '.cz-cl'), /C1 · 780 mm · 2 puertas.*C4 · 780 mm/);
+    assert.match(await texto(page, '.cz-cl[data-v=dentro]'), /C1 · 780 mm · 2 puertas.*C4 · 780 mm/);
     assert.match(await texto(page, '.cz-clres'), /4 cuerpos de 1\.900 mm \+ 4 maleteros de 380 mm · 16 puertas · 4 cajones/);
     assert.equal(await page.$$eval('#cz-svgf .cz-caj', e => e.length), 4, 'siempre una cajonera de 4 cajones');
     assert.ok(await page.$$eval('#cz-svgf .cz-ent', e => e.length) > 0, 'entrepaños');
@@ -626,7 +627,7 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     assert.deepEqual(await page.$$eval('#cz-svgf .cz-dist.on text', e => e.map(x => x.textContent)), ['250', '850']);
     await page.click('#cz-blf [type=submit]'); await espera(page, 100);
     // alacena corta encima de la ventana
-    assert.match(await texto(page, '.cz-cl'), /sobre la ventana/);
+    assert.match(await texto(page, '.cz-tar'), /sobre la ventana/);
     // dos colores: arriba Nogal Europeo
     await page.selectOption('[data-color2]', 'Nogal Europeo'); await espera(page, 100);
     await page.check('[data-kp]'); await espera(page, 100);
@@ -648,14 +649,14 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/cocina-2colores.png', fullPage: true });
     await page.click('[data-despiece]'); await espera(page, 100);
     const desp = await texto(page, '.cz-desp, .cz-dcol');
-    assert.match(await texto(page, '.cz-cl'), /Taupe · bajos.*Nogal Europeo · alacenas/);
-    assert.match(await texto(page, '.cz-cl'), /Cinta LED en los 2 laterales/);
+    assert.match(await texto(page, '.cz-cl[data-v=resumen]'), /Taupe · bajos.*Nogal Europeo · alacenas/);
+    assert.match(await texto(page, '.cz-cl[data-v=resumen]'), /Cinta LED en los 2 laterales/);
     assert.ok(desp.length > 0);
     await espera(page, 800);
     const e = (await datos(page, id)).espacios.find(x => x.tipo === 'cocina');
     assert.equal(e.color2, 'Nogal Europeo');
     assert.equal(Object.values(e.paredes)[0].mod.col[kb], 'Cartagena');
-    assert.match(await texto(page, '.cz-cl'), /Cartagena · bajos/);
+    assert.match(await texto(page, '.cz-cl[data-v=resumen]'), /Cartagena · bajos/);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
