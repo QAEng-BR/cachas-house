@@ -1,0 +1,157 @@
+/* Diseños listos, propuestas (3 variantes), 3D, presupuesto, lista de precios y PDF de una cotización. Todos los precios son inventados. */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { entorno, abrir, entrar, texto, espera, db, pesos } from './support/helpers.mjs';
+import { conProyectos } from './support/seed.mjs';
+import { conCotizacion, cotLista, PRECIOS } from './support/cotizacion.mjs';
+
+let env;
+before(async () => { env = await entorno(); });
+after(async () => { await env.cerrar(); });
+
+async function listo({ hash = 'q-cotprueba/propuestas', precios, cot, usuario = 'nicolas', viewport } = {}) {
+  const r = await abrir(env, '/taller/', { seed: conProyectos(), ...(viewport ? { viewport } : {}) });
+  await conCotizacion(r.ctx, { ...(precios !== undefined ? { precios } : {}), ...(cot ? { cot } : {}) });
+  await r.page.reload(); await entrar(r.page, usuario);
+  await r.page.evaluate(h => { location.hash = h; }, hash); await espera(r.page, 400);
+  return r;
+}
+const guardada = async page => JSON.parse((await db(page, 'taller-cotizaciones')).cotprueba.datos);
+/* cajas en el mundo real (mm) de todos los módulos del 3D: ninguna se puede meter en otra */
+const CRUCES = `(esc => { const cs = []; esc.marcos.forEach((p, i) => p.mods.forEach((m, j) => { const f = (s, n) => [p.ax + p.dx * s + p.nx * n, p.ay + p.dy * s + p.ny * n], a = f(m.x, 0), b = f(m.x + m.w, m.f);
+  cs.push({ n: 'P' + (i + 1) + '#' + j, x: [Math.min(a[0], b[0]), Math.max(a[0], b[0])], z: [Math.min(a[1], b[1]), Math.max(a[1], b[1])], y: [m.y, m.y + m.h] }); }));
+  const out = []; for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) if (['x', 'y', 'z'].every(k => Math.min(cs[i][k][1], cs[j][k][1]) - Math.max(cs[i][k][0], cs[j][k][0]) > 3)) out.push(cs[i].n + ' × ' + cs[j].n); return out; })`;
+
+describe('Diseños listos', () => {
+  it('todos se acomodan a cualquier medida sin choques, sin nada en las esquinas y sin módulos cruzados en 3D', async () => {
+    const { page, ctx, errores } = await listo({ hash: 'q-cotprueba' });
+    const r = await page.evaluate(cruces => {
+      const Q = CHCotizar.int, X = eval(cruces), mal = []; let n = 0;
+      for (const P of CHPresets.LISTA) for (const L of [1500, 1900, 2350, 2700, 3130, 3600, 4275, 5200]) for (const k of [1, 0.8]) for (const techo of [2300, 2400, 2800]) {
+        const e = { id: 'x', nombre: 'x', tipo: P.tipo, techo, tramos: [], bloques: [], paredes: {} };
+        CHPresets.aplicar(e, P.id, Q.plantilla);
+        const antes = e.huella; Q.paredes(e).forEach((p, i) => { p.s.l = Math.max(1500, Math.round(L * (i ? k : 1))); }); CHPresets.reacomodar(e, antes);
+        const ch = Q.choquesEsp(e), cr = X(CHPropuestas.escena(e)); n++;
+        if (ch.length || cr.length) mal.push(`${P.id} ${L}×${k} techo ${techo}: ${ch.map(c => c.a.nombre + '/' + (c.b ? c.b.nombre : 'pared')).concat(cr).join(', ')}`);
+        for (const v of CHPropuestas.variantes(e)) { const c2 = X(CHPropuestas.escena(v.e)); if (c2.length || Q.choquesEsp(v.e).length) mal.push(`${P.id} ${L} variante ${v.k}: ${c2}`); }
+      }
+      return { n, mal };
+    }, CRUCES);
+    assert.ok(r.n > 700); assert.deepEqual(r.mal.slice(0, 12), [], r.mal.length + ' casos con error');
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+});
+
+describe('Diseño listo en la pantalla', () => {
+  it('escoger un diseño arma el espacio, al escribir las medidas se acomoda solo y se ve igual en 3D', async () => {
+    const c = cotLista(); c.espacios = [{ id: 'eco', nombre: 'Cocina', tipo: 'cocina', color: '', color2: 'Nogal Europeo', tramos: [], bloques: [], paredes: {}, notas: '' }];
+    const { page, ctx, errores } = await listo({ hash: 'q-cotprueba/eco', cot: c });
+    assert.equal(await page.$$eval('.cz-pre', e => e.length), 6);
+    assert.ok(await page.$$eval('.cz-pre img', async l => (await Promise.all(l.map(i => { i.loading = 'eager'; return i.decode().then(() => i.naturalWidth === 480, () => false); }))).every(Boolean)), 'todas las fotos existen');
+    await page.click('[data-preset=c-l]'); await espera(page, 150);
+    assert.match(await texto(page, '.cz-ptit'), /Pared 1/);
+    await page.fill('#cz-l', '4000'); await page.press('#cz-l', 'Enter'); await page.fill('#cz-l', '3000'); await page.press('#cz-l', 'Enter'); await espera(page, 150);
+    assert.deepEqual(await page.$$eval('#cz-svg .cz-bl text', e => e.map(x => x.textContent)), ['Nevera', 'Lavaplatos', 'Ventana', 'Estufa']);
+    assert.equal(await page.$$eval('.cz-error', e => e.length), 0);
+    await espera(page, 800); const e = (await guardada(page)).espacios[0];
+    assert.equal(e.preset, 'c-l'); assert.deepEqual(e.tramos[0].segs.map(s => s.l), [4000, 3000]);
+    /* el 3D sale del mismo plano 2D: mismos módulos, en el mismo sitio, con los mismos colores */
+    const r = await page.evaluate(() => {
+      const Q = CHCotizar.int, e = Q.cotAbierta().espacios[0], esc = CHPropuestas.escena(e);
+      return Q.paredes(e).map((p, i) => { const z = Q.zonasDe(e, p.s), l = Q.cocinaDe(e, p, z); return {
+        plano: l.bajos.filter(m => m.tipo !== '_nevera').map(m => ['Taupe', m.x, m.w]).concat(l.altos.filter(m => m.fijo !== 'nevera').map(m => ['Nogal Europeo', m.x, m.w])),
+        tres: esc.marcos[i].mods.filter(m => !m.solido && (m.y < 500 || m.f < 600)).map(m => [m.color, m.x, m.w]) }; });
+    });
+    for (const p of r) { assert.ok(p.plano.length > 2); assert.deepEqual(p.tres, p.plano); }
+    /* si el jefe mueve algo a mano, otra medida ya no reacomoda el diseño */
+    await page.click('#cz-svg .cz-bl.estufa'); await espera(page, 100); await page.fill('#cz-blf [data-k=d]', '1000'); await page.click('#cz-blf [type=submit]'); await espera(page, 100);
+    const d = await page.evaluate(() => { const Q = CHCotizar.int, e = Q.cotAbierta().espacios[0]; return [CHPresets.huella(e) === e.huella, e.bloques.find(b => b.t === 'estufa').d]; });
+    assert.deepEqual(d, [false, 1000]);
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('muebles al otro lado y la cocina paralela se ven en el frente igual que parado delante de la pared', async () => {
+    const { page, ctx, errores } = await listo({ hash: 'q-cotprueba' });
+    const r = await page.evaluate(() => { const Q = CHCotizar.int, e = { id: 'x', tipo: 'cocina', tramos: Q.plantilla('cocina', 'paralela'), bloques: [], paredes: {} }; return Q.paredes(e).map(p => [p.dx, p.nx + 0, p.ny, p.a.x]); });
+    assert.deepEqual(r, [[1, 0, 1, 0], [-1, 0, -1, 3000]], 'las dos paredes miran al centro y van de izquierda a derecha');
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+});
+
+describe('Propuestas, 3D y PDF', () => {
+  it('3 variantes por espacio con su total; elegir otra cambia el presupuesto y queda guardada', async () => {
+    const { page, ctx, errores } = await listo();
+    assert.deepEqual(await page.$$eval('.pz-esp', l => l.map(s => s.querySelectorAll('.pz-var').length)), [3, 3, 3]);
+    const total = async () => pesos(await texto(page, '.pz-total b')), t0 = await total();
+    const suma = (await page.$$eval('.pz-var.on .pz-vp', l => l.map(x => x.textContent))).map(pesos).reduce((a, b) => a + b, 0); assert.equal(t0, suma, 'el total es la suma de lo elegido');
+    const pb = pesos(await texto(page, '[data-pvar=B][data-pe=eco] .pz-vp')), pa = pesos(await texto(page, '[data-pvar=A][data-pe=eco] .pz-vp')); assert.notEqual(pa, pb);
+    await page.click('[data-pvar=B][data-pe=eco]'); await espera(page, 700);
+    assert.equal(await total(), t0 - pa + pb); assert.equal((await guardada(page)).espacios[0].var, 'B');
+    assert.ok(await page.$$eval('.pz-mini pattern', l => new Set(l.map(p => p.id)).size === l.length), 'cada dibujo tiene sus propios colores');
+    await page.click('[data-pusar=eco]'); await espera(page, 700);
+    const e = (await guardada(page)).espacios[0]; assert.equal(e.var, 'A'); assert.ok(Object.values(Object.values(e.paredes)[0].mod.b).includes('cajones3'), 'la B queda como diseño para editar');
+    assert.ok(await page.isVisible('#cz-svgf')); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('3D: se abren y cierran las puertas (todas o tocando una), y las luces y la noche se prenden y apagan', async () => {
+    const { page, ctx, errores } = await listo();
+    await page.click('[data-p3d=etv]'); await page.waitForFunction(() => CHPropuestas.visor(), null, { timeout: 20000 }); await espera(page, 600);
+    const est = () => page.evaluate(() => CHPropuestas.visor().estado()); const e0 = await est();
+    assert.deepEqual([e0.abiertos, e0.luces, e0.noche], [0, true, false]); assert.ok(e0.puntos > 0, 'el nicho alumbra');
+    await page.click('[data-c3=abrir]'); assert.equal((await est()).abiertos, 4); assert.match(await texto(page, '[data-c3=abrir]'), /Cerrar/);
+    await page.click('[data-c3=abrir]'); await page.click('[data-c3=luces]'); await page.click('[data-c3=noche]'); const e1 = await est(); assert.deepEqual([e1.abiertos, e1.luces, e1.noche], [0, false, true]);
+    await page.click('[data-c3f="0"]'); await espera(page, 1500);
+    const b = await page.locator('.c3-cv').boundingBox(); let abrio = 0;
+    for (const x of [0.2, 0.27, 0.34, 0.7, 0.77]) for (const y of [0.55, 0.58, 0.61]) if (!abrio) { await page.mouse.click(b.x + b.width * x, b.y + b.height * y); await espera(page, 60); abrio = (await est()).abiertos; }
+    assert.equal(abrio, 1, 'tocar una puerta la abre');
+    await page.keyboard.press('Escape'); assert.equal(await page.$('.c3'), null); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('PDF: se descarga, no lleva costos ni ganancia y la cotización queda pendiente por aceptación', async () => {
+    const c = cotLista(); c.espacios = [c.espacios[2]];
+    const { page, ctx, errores } = await listo({ cot: c });
+    await page.evaluate(() => { const g = CHPdf.generar; CHPdf.generar = d => { window.__pdf = d; return g(d); }; });
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#pz-pdf')]);
+    assert.equal(dl.suggestedFilename(), 'Cotizacion Carolina Perez.pdf');
+    const f = await readFile(await dl.path()); assert.equal(f.subarray(0, 5).toString(), '%PDF-'); assert.ok(f.length > 40000 && f.length < 3e6, 'con renders y liviano: ' + f.length);
+    const d = await page.evaluate(() => ({ claves: Object.keys(window.__pdf.items[0]).sort(), imgs: window.__pdf.items[0].imgs.map(i => [i.pie, i.data.length > 10000]), total: window.__pdf.total }));
+    assert.deepEqual(d.claves, ['colores', 'desc', 'final', 'imgs', 'nombre', 'nota', 'planos', 'precio', 'vinetas']); assert.deepEqual(d.imgs, [['Vista general', true], ['Por dentro, con las luces encendidas', true]]);
+    assert.equal(d.total, pesos(await texto(page, '.pz-total b'))); await espera(page, 800);
+    assert.equal((await db(page, 'taller-cotizaciones')).cotprueba.estado, 'pendiente'); assert.deepEqual(errores, []); await ctx.close();
+  });
+});
+
+describe('Presupuesto y lista de precios', () => {
+  it('cuentas a mano: láminas a media lámina, cantos por metro, herrajes, días y ganancia sobre el precio', async () => {
+    const { page, ctx, errores } = await listo({ hash: 'q-cotprueba' });
+    const r = await page.evaluate(P => {
+      const d = { piezas: [{ nombre: 'Lateral', cant: 2, largo: 2000, ancho: 600, grosor: 15, cantos: '1·0·0·0' }, { nombre: 'Puerta', cant: 1, largo: 1000, ancho: 500, grosor: 15, cantos: '2·2·2·2' }, { nombre: 'Fondo', cant: 1, largo: 2000, ancho: 900, grosor: 6, cantos: '0·0·0·0' }],
+        herrajes: [{ nombre: 'Bisagra cazoleta 35 mm cierre lento', cant: 3 }, { nombre: 'Riel oculto 450 mm (par)', cant: 2 }, { nombre: 'Cinta LED en los 2 laterales (m)', cant: 1.5 }, { nombre: 'Campana empotrada 60 × 10 cm (la compra el cliente)', cant: 1 }] };
+      return { a: CHPresu.espacio([{ color: 'Taupe', d }], P, {}, { dias: { carpintero: 2, ayudante: 1 }, proyecto: true }), b: CHPresu.cantidades([{ color: 'Blanco', d }], CHPresu.CFG).q };
+    }, PRECIOS);
+    const q = Object.fromEntries(r.a.lineas.map(l => [l.k, l.cant]));
+    /* 2,9 m² / (5,246 × 0,85) = 0,65 → 1 lámina; fondo 1,8 m² → 0,5; canto flexible 2 × 2 m; rígido 2 × (1 + 0,5) m */
+    assert.deepEqual([q['mel-color'], q.fondo6, q['cflex-color'], q['crig-color'], q['pegado-flex'], q['pegado-rig'], q.corte], [1, 0.5, 4, 3, 4, 3, 6]);
+    assert.deepEqual([q.bisagra, q['riel-45'], q.led, q['led-perfil'], q.carpintero, q.ayudante, q.fijos, q.pegante, q.acarreo], [3, 2, 1.5, 1.5, 2, 1, 2, 1, 1]);
+    assert.equal(r.b['mel-blanca'], 1); assert.equal(r.b['mel-color'], undefined); assert.equal(r.b['cflex-blanco'], 4);
+    const sub = r.a.lineas.reduce((a, l) => a + l.sub, 0); assert.equal(Math.round(r.a.sub), Math.round(sub));
+    assert.equal(Math.round(r.a.total), Math.round(sub * 1.07 / 0.75), '5 % imprevistos + 2 % herramientas, ganancia 25 % del precio'); assert.equal(r.a.final, Math.round(sub * 1.07 / 0.75 / 10000) * 10000);
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('sin precios avisa; el jefe los carga desde el Excel, quedan en Firebase y los totales salen', async () => {
+    const { page, ctx, errores } = await listo({ precios: null });
+    assert.match(await texto(page, '.pz-aviso'), /Falta la lista de precios/); assert.ok(await page.isDisabled('#pz-pdf'));
+    await page.click('.pz-aviso [data-ir=cotizar-precios]'); await espera(page, 200);
+    const b64 = await page.evaluate(async P => {
+      const filas = [[null, 'Producto servicio ', 'Valor']]; for (const p of CHPresu.PARTIDAS) if (!['canasta', 'fijos'].includes(p[0])) filas.push([null, p[1] + ' ', P[p[0]]]);
+      filas.push([null, 'costo fijos (arriendo, servicios)', '=N76/30', null, 60000, 90000]);
+      const u = new Uint8Array(await new Blob([CHXlsx.libro([{ nombre: 'Base de datos precios', filas }])]).arrayBuffer()); let s = ''; u.forEach(x => { s += String.fromCharCode(x); }); return btoa(s); }, PRECIOS);
+    await page.setInputFiles('#pz-xlsx', { name: 'Costos.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(b64, 'base64') }); await espera(page, 600);
+    const nube = JSON.parse((await db(page, 'taller-precios')).datos).precios; assert.equal(nube['mel-color'], 100000); assert.equal(nube.fijos, 5000, 'costos fijos por día = suma / 30'); assert.equal(nube.canasta, undefined);
+    assert.equal(await page.inputValue('[data-pprecio=mel-color]'), '100.000');
+    await page.fill('[data-pprecio=canasta]', '9.500'); await page.fill('[data-pemp=direccion]', 'Calle de prueba 1'); await page.click('#pz-fprecios [type=submit]'); await espera(page, 400);
+    const d = JSON.parse((await db(page, 'taller-precios')).datos); assert.equal(d.precios.canasta, 9500); assert.equal(d.empresa.direccion, 'Calle de prueba 1');
+    await page.evaluate(() => { location.hash = 'q-cotprueba/propuestas'; }); await espera(page, 300);
+    assert.ok(pesos(await texto(page, '.pz-total b')) > 100000); const t0 = pesos(await texto(page, '.pz-total b'));
+    await page.fill('[data-pcfg=util]', '30'); await page.press('[data-pcfg=util]', 'Tab'); await espera(page, 200); assert.ok(pesos(await texto(page, '.pz-total b')) > t0, 'más ganancia, más precio');
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+});

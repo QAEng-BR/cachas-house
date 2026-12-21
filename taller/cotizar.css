@@ -329,3 +329,50 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-esqz { fill: rgba(220,38,38,.10); stroke: #DC2626; stroke-width: 10; stroke-dasharray: 40 30; pointer-events: none; }
 .cz-mcb { border: 0; background: transparent; font-size: 1rem; padding: 0 .2rem; cursor: pointer; line-height: 1; }
 .cz-mcol { margin: -.1rem 0 .3rem 1.2rem; background: #F7F3EE; }
+
+/* ─── propuestas, presupuesto y precios ─── */
+.pz .muted { margin: .2rem 0 .5rem; }
+.pz-esp { margin-bottom: 1.6rem; }
+.pz-vars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: .7rem; overflow-x: auto; padding: .2rem .2rem .5rem; scroll-snap-type: x proximity; }
+.pz-var { display: grid; grid-template-rows: 1fr auto auto; gap: .35rem; text-align: left; font: inherit; color: var(--dark); background: white; border: 2px solid var(--border); border-radius: 12px; padding: .6rem; cursor: pointer; scroll-snap-align: start; }
+.pz-var.on { border-color: var(--cz-sel); background: #F3FAF5; }
+.pz-dib { display: grid; align-items: center; min-height: 8rem; }
+.pz-mini { width: 100%; height: auto; max-height: 13rem; display: block; pointer-events: none; }
+.pz-mini .cz-choque, .pz-mini .cz-cnum, .pz-mini .cz-dist, .pz-mini .cz-ztit, .pz-mini .cz-tvt { display: none; }
+.pz-vn { font-size: .9rem; } .pz-vp { font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.pz-acc, .pz-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .5rem; }
+.pz-aviso { background: #FDF5EB; border: 1px solid #EBCFA9; border-radius: 12px; padding: .8rem; margin: 0 0 1rem; font-size: .92rem; }
+.pz-aviso .btn { margin-top: .6rem; display: inline-flex; width: auto; } .pz-aviso.warn { background: #FFF4E0; }
+.pz-file { position: relative; cursor: pointer; } .pz-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; } .pz-file:focus-within { outline: 3px solid var(--cz-sel); outline-offset: 2px; }
+.pz-fila { background: white; border: 1px solid var(--border); border-radius: 12px; padding: .8rem; margin-bottom: .7rem; }
+.pz-fh { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; } .pz-tot { font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pz-cat td { font-weight: 700; background: #FAF6F1; } .pz-falta td, .pz-falta span { color: #A8480F; }
+.pz .cz-desp td:nth-child(2), .pz .cz-desp th:nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pz-tex label, .pz-emp label { display: block; font-size: .85rem; font-weight: 600; margin: .6rem 0; }
+.pz-tex textarea, .pz-emp textarea, .pz-emp input { display: block; width: 100%; margin-top: .25rem; font: inherit; font-weight: 400; padding: .55rem .6rem; border: 2px solid var(--border); border-radius: 10px; background: white; color: var(--dark); }
+.pz-cfg { margin: .8rem 0; }
+.pz-total { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .1rem 1rem; padding: .9rem; margin: .8rem 0; border-radius: 12px; background: var(--dark); color: white; }
+.pz-total b { font-size: 1.5rem; font-variant-numeric: tabular-nums; } .pz-total small { grid-column: 1 / -1; } .pz-total s { opacity: .75; font-weight: 400; }
+.pz-precios { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem 1rem; }
+.pz-precios label { display: grid; grid-template-columns: 1fr 8rem; gap: .6rem; align-items: center; font-size: .9rem; } .pz-precios small { color: var(--mid, #6b6560); }
+.pz-precios input { text-align: right; padding: .5rem; border: 2px solid var(--border); border-radius: 10px; min-width: 0; width: 100%; }
+
+/* visor 3D */
+body.c3-on { overflow: hidden; }
+.c3 { position: fixed; inset: 0; z-index: 400; display: grid; grid-template-rows: auto 1fr auto auto; background: #26221E; color: white; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.c3-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem .5rem .5rem 1rem; } .c3-top b { overflow-wrap: anywhere; }
+.c3-x { border: 0; background: transparent; color: white; font-size: 1.3rem; width: 2.75rem; height: 2.75rem; cursor: pointer; }
+.c3-lz { position: relative; min-height: 0; overflow: hidden; background: #EEEAE3; } .c3-cv { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.c3-msg { color: #26221E; text-align: center; padding: 3rem 1rem; }
+.c3-bar { display: flex; gap: .5rem; overflow-x: auto; padding: .6rem 1rem .3rem; }
+.c3-bar button { flex: none; font: inherit; font-size: .9rem; font-weight: 600; min-height: 2.75rem; padding: 0 .9rem; border-radius: 10px; border: 1.5px solid #6b6157; background: transparent; color: white; cursor: pointer; }
+.c3-bar button[aria-pressed="true"] { background: #F2D9A6; border-color: #F2D9A6; color: #26221E; }
+.c3 button:focus-visible { outline: 3px solid #F2D9A6; outline-offset: 2px; }
+.c3-hint { margin: 0; padding: .1rem 1rem .7rem; font-size: .8rem; color: #D8CFC4; }
+.cz-pres { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .7rem; }
+.cz-pre { display: grid; gap: .1rem; align-content: start; text-align: left; font: inherit; color: var(--dark); background: white; border: 2px solid var(--border); border-radius: 12px; padding: 0 0 .6rem; overflow: hidden; cursor: pointer; }
+.cz-pre img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; background: #EEEAE3; display: block; margin-bottom: .35rem; } .cz-pre b, .cz-pre small { padding: 0 .65rem; } .cz-pre small { color: #6b6560; line-height: 1.3; }
+.cz-pre.on { border-color: var(--cz-sel); }
+.cz-v3d { margin: .3rem 0 .9rem; }
+.cz-ledb { fill: #FFD84D; pointer-events: none; }
+.pz-led { flex: 1 1 14rem; margin: 0; }

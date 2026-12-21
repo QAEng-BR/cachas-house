@@ -8,6 +8,7 @@ import { mkdir } from 'node:fs/promises';
 import playwright from 'playwright';
 import { entorno, abrir, entrar, espera } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
+import { cotLista } from './support/cotizacion.mjs';
 
 const { devices } = playwright;
 const equipo = (n, extra = {}) => { const { defaultBrowserType, ...d } = devices[n]; return { nombre: n, ...d, ...extra }; };
@@ -141,6 +142,11 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.selectOption('[data-tvsel="vLado"]', 'ambos'); await page.click('[data-suadd]'); await revisar(page, 'cotizar TV vertical y sueltos');
       await page.click('[data-sucat=vertical]'); await revisar(page, 'cotizar módulo suelto');
       await page.click('.tabbar [data-tab=cotizar]'); await page.click('[data-delcot]'); await revisar(page, 'cotizar borrar');
+      // diseños listos, propuestas, presupuesto y precios
+      await page.evaluate(c => { CHCotizar.int.guardar(c); location.hash = 'q-cotprueba/propuestas'; }, cotLista()); await page.waitForTimeout(250); await revisar(page, 'propuestas sin precios');
+      await page.evaluate(() => { location.hash = 'cotizar-precios'; }); await page.waitForTimeout(150); await page.fill('[data-pprecio=mel-color]', '100.000'); await page.click('#pz-fprecios [type=submit]'); await page.waitForTimeout(150); await revisar(page, 'lista de precios');
+      await page.evaluate(() => { location.hash = 'q-cotprueba/propuestas'; }); await page.waitForTimeout(250); await page.click('[data-pdet=eco]'); await page.click('[data-ptex=eco]'); await revisar(page, 'propuestas y costos');
+      await page.click('[data-p3d=etv]'); await page.waitForFunction(() => CHPropuestas.visor(), null, { timeout: 30000 }); await revisar(page, 'visor 3D'); await page.click('[data-c3=x]');
       assert.deepEqual(errores, []);
       await ctx.close();
       if (problemas.length) console.log('\n[responsive] ' + nombre + ':\n  ' + problemas.join('\n  '));

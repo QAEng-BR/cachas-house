@@ -33,6 +33,8 @@ describe('Reglas de Firebase', () => {
     assert.equal(await lee('team-private'), 'PERMISSION_DENIED', 'nadie del equipo ve los PIN');
     assert.equal(await lee('taller'), 'ok');
     assert.equal(await lee('taller-cotizaciones'), 'PERMISSION_DENIED', 'un constructor no ve las cotizaciones');
+    assert.equal(await lee('taller-precios'), 'PERMISSION_DENIED', 'ni la lista de precios');
+    assert.equal(await intento('taller-precios', { datos: '{}', actualizado: 1 }), 'PERMISSION_DENIED', 'ni la cambia');
     assert.equal(await intento('taller-cotizaciones/c1', { datos: '{}', cliente: 'X', actualizado: 1 }), 'PERMISSION_DENIED', 'ni las escribe');
     await page.evaluate(() => { window.__mockDB_rechazos.length = 0; });   // estos rechazos eran a propósito
     await ctx.close();

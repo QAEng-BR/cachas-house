@@ -276,7 +276,7 @@
     editEq = false;
     if (current !== route.ultimo) { matEdit = null; matVista = 'recepcion'; matFiltro = 'todo'; matTab = 'pieza'; matBusca = ''; route.ultimo = current; }
     const verHist = h === 'historial', verOtros = h === 'otros';   // historial y otros elementos viven dentro de Inventario
-    const verCot = h === 'cotizar-nueva' || /^q-/.test(h);           // cotizaciones: nueva, una cotización o uno de sus espacios
+    const verCot = h === 'cotizar-nueva' || h === 'cotizar-precios' || /^q-/.test(h);           // cotizaciones: nueva, una cotización o uno de sus espacios
     tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : verCot ? 'cotizar' : (TITLES[h] ? h : 'proyectos');
     if ((tab === 'costos' || tab === 'cotizar') && !isJefe()) tab = 'proyectos';
     if (tab !== 'cotizar') document.body.classList.remove('cz-ancho');

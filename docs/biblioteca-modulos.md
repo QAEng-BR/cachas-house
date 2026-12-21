@@ -89,10 +89,14 @@ Todo en milímetros.
 - **Lateral visto**: los 2 cm extra van de fondo y de alto.
 - **Cajones dentro del closet**: frente con canto grueso por los 4 lados, como las puertas.
 
+- **Presupuesto en la app** (dic 2026): se usa la lista de Costos.xlsx y la fórmula de Nicolás (imprevistos 5 %, herramientas 2 %, ganancia 25 % del precio de venta); el Excel tenía 7 %, 5 % y 20 %. Se cambia en cada cotización.
+- **Luz de ambiente**: como las luces van siempre incluidas (68), la app pone LED bajo las alacenas y arriba dentro de cada cuerpo de closet; se puede quitar por espacio.
+
 ## Pendiente de confirmar con Nicolás
 
 1. **(45)** Alto de la caja del cajón respecto a su frente: por ahora frente − 40 mm.
 2. **(55)** Ancho más común de la torre de despensa: sin valor.
+3. **Días de taller**: la app sugiere 3 horas por módulo (promedio de la 87). Falta confirmar con proyectos reales.
 
 ## Módulos listos
 
