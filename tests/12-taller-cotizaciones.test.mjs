@@ -638,7 +638,7 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     // un módulo con su propio color: se toca en el dibujo y se escoge
     const kb = await page.$eval('[data-kb]', x => x.dataset.kb);
     await page.click(`#cz-svgf [data-mod="${kb}"]`); await espera(page, 100);
-    await page.selectOption(`[data-kcol="${kb}"]`, 'Cartagena'); await espera(page, 100);
+    await page.check(`[data-sec=bajos] [data-marc="${kb}"]`); await page.selectOption('[data-sec=bajos] [data-mcolor]', 'Cartagena'); await espera(page, 100);
     assert.equal(await page.$$eval('#cz-svgf #cz-mc-8', e => e.length), 1);
     assert.ok(await page.$$eval(`#cz-svgf [data-mod="${kb}"] .mc8`, e => e.length) > 0, 'el módulo se ve en Cartagena');
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/cocina-2colores.png', fullPage: true });
@@ -775,8 +775,10 @@ describe('Cotizaciones · sin internet', () => {
   it('un jefe entra sin internet con el perfil guardado en el equipo', async () => {
     const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() });
     await entrar(page, 'nicolas');
-    await page.click('#btn-logout'); await espera(page, 200);   // confirm() se acepta solo
-    await page.evaluate(() => { window.__mockDB.sinRed(true); });
+    /* la app se abre sin internet con la sesión de Firebase todavía abierta: el perfil sigue en el equipo (al salir con el botón sí se borra) */
+    const perfil = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('ch-perfil-')));
+    assert.equal(perfil.length, 1); await page.click('#btn-logout'); await espera(page, 200);
+    await page.evaluate(p => { p.forEach(([k, v]) => localStorage.setItem(k, v)); window.__mockDB.sinRed(true); }, perfil);
     await entrar(page, 'nicolas');
     assert.ok(await page.isVisible('#tab-cotizar'));
     await page.evaluate(() => { window.__mockDB.sinRed(false); });

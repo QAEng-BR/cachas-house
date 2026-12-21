@@ -62,8 +62,12 @@
   /* luz de ambiente: Nicolás la incluye siempre (68); bajo las alacenas en cocina y arriba dentro de cada cuerpo en closet. Se quita con espacio.led = false */
   function ledDe(e, p, z) {
     if (e.led === false) return [];
-    if (e.tipo === 'cocina' && z.altos) { const lay = I().cocinaDe(e, p, z); return lay.altos.filter(m => !/^(campana|sobre-nevera|ninguna)$/.test(m.tipo) && !m.y0).map(m => ({ x: m.x, w: m.w, h: 6, y: lay.alac0 - 7, z: B().R.alacena.fondo - 70, m: m.w })); }
+    if (e.tipo === 'cocina' && z.altos) { const lay = I().cocinaDe(e, p, z); return lay.altos.filter(m => !/^(campana|sobre-nevera|ninguna)$/.test(m.tipo) && !m.y0).map(m => ({ x: m.x, w: m.w, h: 6, y: lay.alac0 - 7, z: Math.round(B().R.alacena.fondo / 2) - 6, m: m.w })); }
     if (e.tipo === 'closet' && z.closet) { const lay = I().closetDe(e, p, z), G = B().R.grosor; return lay.cuerpos.flatMap(c => [c.x + G, c.x + c.w - G - 6].map((x, i) => ({ x, w: 6, y: lay.Z + G + 20, h: lay.alto - 2 * G - 40, z: lay.fondo - 60, m: lay.alto - 2 * G, luz: i ? 0 : c.w / 2 - G }))); }   // en los dos laterales, de arriba a abajo
+    if (e.tipo === 'tv' && z.mueble) {   // detrás del panel del TV o del recubrimiento: una cinta por cada lado (102)
+      const lay = I().tvDe(e, p, z), q = lay.tabla || lay.rec; if (!q) return [];
+      return [q.x - 8, q.x + q.w + 2].map((x, i) => ({ x, w: 6, y: q.y + 20, h: q.h - 40, z: 4, lz: 170, m: q.h, luz: i ? 60 : -60 }));
+    }
     return [];
   }
   /* ─── despiece de todo el espacio, junto por color ─── */
@@ -74,26 +78,13 @@
     const cu = { bajos: 0, altos: 0, torres: 0, cuerpos: 0, maleteros: 0, tv: 0, verts: 0, sueltos: 0, tipoP: '', islas: 0, colores: new Set(), rec: false, tabla: false, flotante: false };
     for (const p of Q.paredes(e)) {
       const z = Q.zonasDe(e, p.s);
-      if (e.tipo === 'cocina' && (z.bajos || z.altos)) {
-        const lay = Q.cocinaDe(e, p, z), col = (z.mod || {}).col || {};
-        const sub = (color, x) => { cu.colores.add(color); add(color, B().despieceCocina({ ...lay, bajos: [], altos: [], rellenos: [], ...x }, H)); };
-        for (const m of lay.bajos) { sub(col[m.key] || base, { bajos: [m] }); if (m.tipo !== '_nevera') { nMod++; if (/^torre/.test(m.tipo)) cu.torres++; else cu.bajos++; } }
-        for (const m of lay.altos) if (m.tipo !== 'ninguna') { sub(col[m.key] || arriba, { altos: [m] }); nMod++; cu.altos++; }
-        for (const r of lay.rellenos) sub(r.zona === 'alto' ? arriba : base, { rellenos: [r] });
-      }
-      if (z.closet) {
-        const lay = Q.closetDe(e, p, z), tp = (z.cl || {}).tipoP, bvs = Q.bajosVentana(e, p, z);
-        if (lay.cuerpos.length) { cu.colores.add(base); add(base, Q.despieceDe(lay, tp, 'abajo', bvs)); if (lay.maletero) { cu.colores.add(arriba); add(arriba, Q.despieceDe(lay, tp, 'arriba')); cu.maleteros += lay.cuerpos.length; } }
-        nMod += lay.cuerpos.length * (lay.maletero ? 1.5 : 1) + bvs.length; cu.cuerpos += lay.cuerpos.length; cu.tipoP = tp || cu.tipoP;
-      }
-      if (e.tipo === 'tv' && z.mueble) {
-        const lay = Q.tvDe(e, p, z); cu.colores.add(base); add(base, B().despieceTV(lay, 'abajo'));
-        if (lay.verts.length || lay.tabla || lay.rec) { cu.colores.add(arriba); add(arriba, B().despieceTV(lay, 'arriba')); }
-        nMod += lay.mods.length + lay.verts.length + (lay.rec ? 2 : 0) + (lay.tabla ? 0.5 : 0); cu.tv += lay.mods.length; cu.verts += lay.verts.length; cu.rec = cu.rec || !!lay.rec; cu.tabla = cu.tabla || !!lay.tabla; cu.flotante = cu.flotante || lay.flotante;
-      }
+      for (const x of Q.partesPared(e, p)) { add(x.color, x.d); nMod += x.n; if (x.color) cu.colores.add(x.color); }
+      if (e.tipo === 'cocina' && (z.bajos || z.altos)) { const lay = Q.cocinaDe(e, p, z), b = lay.bajos.filter(m => m.tipo !== '_nevera'), t = b.filter(m => /^torre/.test(m.tipo)).length; cu.torres += t; cu.bajos += b.length - t; cu.altos += lay.altos.filter(m => m.tipo !== 'ninguna').length; }
+      if (z.closet) { const lay = Q.closetDe(e, p, z); cu.cuerpos += lay.cuerpos.length; if (lay.maletero) cu.maleteros += lay.cuerpos.length; cu.tipoP = (z.cl || {}).tipoP || cu.tipoP; }
+      if (e.tipo === 'tv' && z.mueble) { const lay = Q.tvDe(e, p, z); cu.tv += lay.mods.length; cu.verts += lay.verts.length; cu.rec = cu.rec || !!lay.rec; cu.tabla = cu.tabla || !!lay.tabla; cu.flotante = cu.flotante || lay.flotante; }
+      cu.sueltos += (z.sueltos || []).length;
       const ml = ledDe(e, p, z).reduce((a, l) => a + l.m, 0) / 1000;
-      if (ml) add(base, { piezas: [], herrajes: [{ nombre: e.tipo === 'cocina' ? 'Cinta LED bajo las alacenas (m)' : 'Cinta LED en los laterales del closet (m)', cant: Math.round(ml * 100) / 100, unidad: 'm' }] });
-      for (const m of z.sueltos || []) { const c = m.color || (/^(alto|maletero)$/.test(m.cat) ? arriba : base); cu.colores.add(c); add(c, B().moduloSuelto(m)); nMod++; cu.sueltos++; }
+      if (ml) add(base, { piezas: [], herrajes: [{ nombre: e.tipo === 'cocina' ? 'Cinta LED bajo las alacenas (m)' : e.tipo === 'tv' ? 'Cinta LED detrás del panel del TV (m)' : 'Cinta LED en los laterales del closet (m)', cant: Math.round(ml * 100) / 100, unidad: 'm' }] });
     }
     return { partes: [...por].map(([color, ds]) => ({ color, d: B().juntar(ds) })), nMod, cu };
   }
@@ -121,7 +112,7 @@
     if (cu.tabla) v.push('Panel detrás del televisor'); if (cu.rec) v.push('Pared recubierta con listones');
     const cj = suma(/^Riel oculto/); if (cj) v.push(pl(cj, 'cajón', 'cajones') + ' con riel oculto de cierre lento');
     if (hay(/^Bisagra/)) v.push('Puertas con bisagras de cierre lento'); if (hay(/^Puerta de vidrio/)) v.push('Vitrinas de vidrio con marco de aluminio negro');
-    if (hay(/^Cinta LED bajo/)) v.push('Luz LED cálida bajo las alacenas'); if (hay(/^Cinta LED en los laterales del closet/)) v.push('Luz LED cálida en los laterales del closet'); if (hay(/^Cinta LED en los 2/)) v.push('Luz LED cálida en nichos y vitrinas'); if (hay(/^Esquinero magic/)) v.push('Herraje mágico para aprovechar la esquina'); if (hay(/^Escurridor/)) v.push('Platero con escurridor'); if (hay(/^Canasta/)) v.push('Despensero con canasta extraíble');
+    if (hay(/^Cinta LED bajo/)) v.push('Luz LED cálida bajo las alacenas'); if (hay(/^Cinta LED en los laterales del closet/)) v.push('Luz LED cálida en los laterales del closet'); if (hay(/^Cinta LED detrás del panel/)) v.push('Luz LED cálida detrás del panel del televisor'); if (hay(/^Cinta LED en los 2/)) v.push('Luz LED cálida en nichos y vitrinas'); if (hay(/^Esquinero magic/)) v.push('Herraje mágico para aprovechar la esquina'); if (hay(/^Escurridor/)) v.push('Platero con escurridor'); if (hay(/^Canasta/)) v.push('Despensero con canasta extraíble');
     return { desc: `Fabricación e instalación de ${que} en melamina RH${cols.length ? ' color ' + cols.join(' y ') : ''}.`, vinetas: v.join('\n'), nota: e.tipo === 'cocina' ? 'No incluye mesón, salpicadero ni electrodomésticos.' : '' };
   }
   const textoDe = (c, e, x) => ({ ...textoAuto(c, e, x), ...(((c.presu || {}).textos || {})[e.id] || {}) });
@@ -146,19 +137,20 @@
         const lay = Q.closetDe(e, p, z), tp = (z.cl || {}).tipoP, conP = tp !== 'corredizas' && tp !== 'walkin';
         const hojas = (n, w, h) => Array.from({ length: n }, (_, i) => ({ k: 'puerta', y: 0, h, x: i * w / n, w: w / n }));
         for (const c of lay.cuerpos) {
+          const cC = Q.colorDe(e, p, 'c' + c.i, base), cM = Q.colorDe(e, p, 'm' + c.i, arriba);
           const it = B().interior(c.dist, lay.alto - 2 * G, c.opt).map(d => ({ ...d, y: d.y + G, ...(d.k === 'cajon' ? { dentro: true } : {}) }));
-          mods.push({ x: c.x, w: c.w, y: lay.Z, h: lay.alto, f: lay.fondo, color: base, zoc: true, it: it.concat(conP ? hojas(c.nd, c.w, lay.alto) : []) });
-          if (lay.maletero) mods.push({ x: c.x, w: c.w, y: lay.top, h: lay.maletero, f: lay.fondo, color: arriba, it: tp === 'walkin' ? [] : hojas(c.nd, c.w, lay.maletero) });
+          mods.push({ x: c.x, w: c.w, y: lay.Z, h: lay.alto, f: lay.fondo, color: cC, zoc: true, it: it.concat(conP ? hojas(c.nd, c.w, lay.alto) : []) });
+          if (lay.maletero) mods.push({ x: c.x, w: c.w, y: lay.top, h: lay.maletero, f: lay.fondo, color: cM, it: tp === 'walkin' ? [] : hojas(c.nd, c.w, lay.maletero) });
         }
-        if (tp === 'corredizas' && lay.cuerpos.length) { const a = lay.cuerpos[0].x, u = lay.cuerpos[lay.cuerpos.length - 1], W = u.x + u.w - a, k = B().corredizas(W, lay.alto); correderas = { x: a, w: W, y: lay.Z, h: lay.alto, n: k.n, hw: k.hw, z: lay.fondo, color: base }; }
-        for (const v of Q.bajosVentana(e, p, z)) mods.push({ x: v.x, w: v.w, y: Z, h: v.h, f: lay.fondo, color: base, zoc: true, it: B().moduloBajoVentana(v.tipo, v.w, v.h, lay.fondo).it });
+        if (tp === 'corredizas' && lay.cuerpos.length) { const a = lay.cuerpos[0].x, u = lay.cuerpos[lay.cuerpos.length - 1], W = u.x + u.w - a, k = B().corredizas(W, lay.alto); correderas = { x: a, w: W, y: lay.Z, h: lay.alto, n: k.n, hw: k.hw, z: lay.fondo, color: Q.colorDe(e, p, 'pc', base) }; }
+        Q.bajosVentana(e, p, z).forEach((v, i) => mods.push({ x: v.x, w: v.w, y: Z, h: v.h, f: lay.fondo, color: Q.colorDe(e, p, 'bv' + i, base), zoc: true, it: B().moduloBajoVentana(v.tipo, v.w, v.h, lay.fondo).it }));
       }
       if (e.tipo === 'tv' && z.mueble) {
         const lay = Q.tvDe(e, p, z), y0 = lay.flotante ? lay.piso : Z; let zt = 0;
-        for (const m of lay.mods) mods.push({ x: m.x, w: m.w, y: y0, h: lay.alto, f: lay.fondo, color: base, zoc: !lay.flotante, it: B().moduloTV(m.tipo, m.w, lay.alto, lay.fondo).it });
-        for (const v of lay.verts) mods.push({ x: v.x, w: v.w, y: v.piso, h: v.h, f: v.f, color: arriba, zoc: v.apoyo === 'piso', it: B().moduloVertical(v.tipo, v.w, v.h, v.f, v.apoyo).it });
-        if (lay.rec) { const r = lay.rec; if (r.fondo) extras.push({ x: r.x, w: r.w, y: r.y, h: r.h, d: 6, mat: 'oscuro' }); for (let k = 0; k < r.n; k++) extras.push({ x: r.x0 + k * (r.la + r.sep), w: r.la, y: r.y, h: r.h, z: 6, d: 15, color: arriba }); zt = 21; }
-        if (lay.tabla) { extras.push({ ...lay.tabla, z: zt, d: 18, color: arriba }); zt += 18; }
+        for (const m of lay.mods) mods.push({ x: m.x, w: m.w, y: y0, h: lay.alto, f: lay.fondo, color: Q.colorDe(e, p, 'm' + m.i, base), zoc: !lay.flotante, it: B().moduloTV(m.tipo, m.w, lay.alto, lay.fondo).it });
+        for (const v of lay.verts) mods.push({ x: v.x, w: v.w, y: v.piso, h: v.h, f: v.f, color: Q.colorDe(e, p, 'v' + v.lado, arriba), zoc: v.apoyo === 'piso', it: B().moduloVertical(v.tipo, v.w, v.h, v.f, v.apoyo).it });
+        if (lay.rec) { const r = lay.rec; if (r.fondo) extras.push({ x: r.x, w: r.w, y: r.y, h: r.h, d: 6, mat: 'oscuro' }); for (let k = 0; k < r.n; k++) extras.push({ x: r.x0 + k * (r.la + r.sep), w: r.la, y: r.y, h: r.h, z: 6, d: 15, color: Q.colorDe(e, p, 'rec', arriba) }); zt = 21; }
+        if (lay.tabla) { extras.push({ ...lay.tabla, z: zt, d: 18, color: Q.colorDe(e, p, 'tabla', arriba) }); zt += 18; }
         extras.push({ k: 'tv', ...lay.tv, z: zt + 6, d: 40, mat: 'negro', luz: true });
       }
       for (const m of z.sueltos || []) { const d = B().moduloSuelto(m), S = B().SUELTOS[m.cat], pisa = m.piso === Z && /^(bajo|torre|closet|vertical)$/.test(m.cat);
@@ -200,7 +192,7 @@
     const conMuebles = P1.filter(p => { const z = zonasDe(e, p.s); return z.bajos || z.altos || z.closet || z.mueble || (z.sueltos || []).length; }), p = (conMuebles.length ? conMuebles : P1).slice().sort((a, b) => b.s.l - a.s.l)[0];
     return `<section class="pz-esp"><div class="h-sec"><h2>${esc(e.nombre)}</h2><span>${vs.length > 1 ? 'escoge una propuesta' : 'una propuesta'}</span></div>
       <div class="pz-vars" role="radiogroup" aria-label="Propuestas de ${esc(e.nombre)}">${vs.map(v => `<button type="button" role="radio" aria-checked="${v.k === sel}" class="pz-var ${v.k === sel ? 'on' : ''}" data-pvar="${v.k}" data-pe="${esc(e.id)}"><span class="pz-dib">${mini(v.e, p)}</span><span class="pz-vn"><b>${v.k}</b> ${esc(v.n)}</span></button>`).join('')}</div>
-      <div class="pz-acc"><button class="btn btn-dark btn-sm" type="button" data-p3d="${esc(e.id)}">Ver la ${sel} en 3D</button>${sel !== 'A' ? `<button class="btn btn-ghost btn-sm" type="button" data-pusar="${esc(e.id)}">Cambiar la ${sel} a mano</button>` : ''}${/^(cocina|closet)$/.test(e.tipo) ? `<label class="cz-sw pz-led"><input type="checkbox" data-pled="${esc(e.id)}" ${e.led === false ? '' : 'checked'}><span>${e.tipo === 'cocina' ? 'Luz bajo las alacenas' : 'Luz en los laterales'}</span></label>` : ''}</div></section>`;
+      <div class="pz-acc"><button class="btn btn-dark btn-sm" type="button" data-p3d="${esc(e.id)}">Ver la ${sel} en 3D</button>${sel !== 'A' ? `<button class="btn btn-ghost btn-sm" type="button" data-pusar="${esc(e.id)}">Cambiar la ${sel} a mano</button>` : ''}${/^(cocina|closet|tv)$/.test(e.tipo) ? `<label class="cz-sw pz-led"><input type="checkbox" data-pled="${esc(e.id)}" ${e.led === false ? '' : 'checked'}><span>${{ cocina: 'Luz bajo las alacenas', closet: 'Luz en los laterales', tv: 'Luz detrás del panel' }[e.tipo]}</span></label>` : ''}</div></section>`;
   }
   const unidades = l => (l.cant === 1 || /^(m|m²|und)$/.test(l.unidad) ? l.unidad : l.unidad === 'par' ? 'pares' : l.unidad.replace(/^(\S+)/, '$1s'));
   function vPresu(c, r, ok) {

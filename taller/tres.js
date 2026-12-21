@@ -43,7 +43,7 @@
   function fijos(cache) {
     if (cache.f) return cache.f;
     const M = (color, r = 0.6, me = 0, extra = {}) => new T.MeshStandardMaterial({ color, roughness: r, metalness: me, ...extra });
-    return (cache.f = { pared: M(0xf3efe8, 0.95), piso: M(0xcbb89d, 0.8), zoc: M(0x3c3630, 0.8), meson: M(0xe9e5df, 0.25), acero: M(0xc9ccce, 0.42, 0.25), parrilla: M(0x3b3e41, 0.5, 0.3), negro: M(0x161616, 0.25, 0.2), oscuro: M(0x2a2622, 0.6),
+    return (cache.f = { pared: M(0xffffff, 0.95), piso: M(0xcbb89d, 0.8), zoc: M(0x3c3630, 0.8), meson: M(0xe9e5df, 0.25), acero: M(0xc9ccce, 0.42, 0.25), parrilla: M(0x3b3e41, 0.5, 0.3), negro: M(0x161616, 0.25, 0.2), oscuro: M(0x2a2622, 0.6),
       vidrio: M(0x9fb8bd, 0.08, 0, { transparent: true, opacity: 0.28, side: T.DoubleSide }), marco: M(0x1c1b1a, 0.4, 0.5), ventana: M(0xcfe8f5, 0.1, 0, { emissive: 0x9fd0ee, emissiveIntensity: 0.55 }),
       puertaMuro: M(0xa9764a, 0.6), cajon: M(0xe8dfd2, 0.7), led: new T.MeshBasicMaterial({ color: 0xffdf9e }), ledOff: M(0xd9d5cc, 0.6), tubo: M(0x55585b, 0.35, 0.3) });
   }
@@ -123,7 +123,7 @@
     }
   }
   function extra(gr, x, F, cache, luces) {
-    if (x.k === 'led') { const l = pon(gr, x.w, x.h, x.d, x.x, x.y, x.z, F.led), v = x.h > x.w; l.castShadow = false; l.userData.led = true; if (!v || x.luz) luces.push(v ? { g: gr, x: x.x + x.luz, y: x.y + x.h * 0.6, z: x.z, r: 900 } : { g: gr, x: x.x + x.w / 2, y: x.y - 120, z: x.z + 40, r: 900 }); return l; }
+    if (x.k === 'led') { const l = pon(gr, x.w, x.h, x.d, x.x, x.y, x.z, F.led), v = x.h > x.w; l.castShadow = false; l.userData.led = true; if (!v || x.luz) luces.push(v ? { g: gr, x: x.x + x.luz, y: x.y + x.h * 0.6, z: x.lz || x.z, r: 900 } : { g: gr, x: x.x + x.w / 2, y: x.y - 120, z: x.z + 40, r: 900 }); return l; }
     const mat = x.color ? matsDe(x.color, cache) : F[x.mat] || F.meson;
     const m = pon(gr, x.w, x.h, x.d, x.x, x.y, x.z || 0, mat);
     if (x.k === 'tv') { m.material = F.negro; if (x.luz) luces.push({ g: gr, x: x.x + x.w / 2, y: x.y, z: 60, r: x.w }); }
@@ -195,7 +195,7 @@
   function construir(esc, img, pedir) {
     LIN = LIN || new T.LineBasicMaterial({ color: 0x1a1512, transparent: true, opacity: 0.45 }); azar = 7;
     const cache = { img, pedir }, F = fijos(cache), sc = new T.Scene(), movs = [], luces = [], grupos = [];
-    sc.background = new T.Color(0xeeeae3); sc.fog = new T.Fog(0xeeeae3, 9, 26);
+    sc.background = new T.Color(0xffffff);   // fondo todo blanco: el piso solo recibe la sombra
     const H = esc.techo || 2400, caja3 = new T.Box3();
     for (const p of esc.marcos) {
       const derecho = Math.abs(p.nx - -p.dy) < 0.5 && Math.abs(p.ny - p.dx) < 0.5;   // sentido de la pared: si va al revés se parte del otro extremo
@@ -211,7 +211,7 @@
       sc.add(gr); gr.updateMatrixWorld(true); grupos.push({ gr, p, flip, frente: new T.Vector3(p.nx, 0, p.ny), en: new T.Vector3(p.ax * S, 0, p.ay * S) }); caja3.expandByObject(gr);
     }
     const c = caja3.getCenter(new T.Vector3()), t = caja3.getSize(new T.Vector3());
-    const piso = new T.Mesh(new T.PlaneGeometry(60, 60), F.piso); piso.rotation.x = -Math.PI / 2; piso.position.set(c.x, 0, c.z); piso.receiveShadow = true; sc.add(piso);
+    const piso = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ color: 0x000000, opacity: 0.16 })); piso.rotation.x = -Math.PI / 2; piso.position.set(c.x, 0, c.z); piso.receiveShadow = true; sc.add(piso);
     const hemi = new T.HemisphereLight(0xffffff, 0xd6c7b2, 1.15), sol = new T.DirectionalLight(0xfff4e2, 1.9), amb = new T.AmbientLight(0xffffff, 0.35);
     sol.castShadow = true; sol.shadow.mapSize.set(1536, 1536); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.02; const r = Math.max(t.x, t.z, 3);
     Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 6 }); sc.add(hemi, sol, sol.target, amb);
@@ -224,8 +224,7 @@
     grupos.forEach(q => { q.cotas = cotas(q.gr, q.p, q.flip, q === conM[0], q === conM[conM.length - 1] || q.p.isla); if (q.cotas) q.cotas.updateMatrixWorld(true); });   // después de medir la caja: no alejan la cámara
     const est = { noche: false, luces: true, medidas: false };
     const luz = () => {
-      const n = est.noche; hemi.intensity = n ? 0.42 : 1.15; sol.intensity = n ? 0.35 : 1.9; amb.intensity = n ? 0.22 : 0.35; sc.fog.color.set(n ? 0x2a2723 : 0xeeeae3);
-      sc.background = new T.Color(n ? 0x2a2723 : 0xeeeae3); puntos.forEach(q => { q.intensity = est.luces ? (n ? 0.9 : 0.35) : 0; });
+      const n = est.noche; hemi.intensity = n ? 0.42 : 1.15; sol.intensity = n ? 0.35 : 1.9; amb.intensity = n ? 0.22 : 0.35; puntos.forEach(q => { q.intensity = est.luces ? (n ? 0.9 : 0.35) : 0; });
       sc.traverse(o => { if (o.userData.led) o.material = est.luces ? F.led : F.ledOff; }); F.ventana.emissiveIntensity = n ? 0.05 : 0.55;
     };
     luz();
@@ -242,7 +241,6 @@
     return k;
   }
   function ubicar(k) { const s = Math.sin(k.ph) * k.dist; k.cam.position.set(k.tgt.x + s * Math.sin(k.th), k.tgt.y + Math.cos(k.ph) * k.dist, k.tgt.z + s * Math.cos(k.th)); k.cam.lookAt(k.tgt); }
-  const niebla = (E, k) => { E.sc.fog.near = k.dist + 4; E.sc.fog.far = k.dist + 20; };
   function verParedes(E, cam) { for (const g of E.grupos) { const v = cam.position.clone().sub(g.en); g.gr.visible = g.p.isla || v.dot(g.frente) > -0.05; } }   // una pared vista por detrás no tapa el espacio
   const nuevoRender = (w, h, pr) => { const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'default' }); r.setPixelRatio(pr); r.setSize(w, h, false); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; return r; };
 
@@ -263,7 +261,7 @@
       pend = false; if (!vivo || !listo) return; let sigue = false;
       for (const m of E.movs) { const d = m.t - m.a; if (Math.abs(d) > 0.002) { m.a += d * 0.2; sigue = true; } else m.a = m.t; poner(m); }
       if (opt.girando && opt.girando()) { K.th += 0.004; sigue = true; }
-      ubicar(K); niebla(E, K); verParedes(E, K.cam); R.render(E.sc, K.cam); if (sigue) pedir();
+      ubicar(K); verParedes(E, K.cam); R.render(E.sc, K.cam); if (sigue) pedir();
     }
     listo = true;
     const ro = window.ResizeObserver ? new ResizeObserver(medir) : null; if (ro) ro.observe(el); medir();
@@ -308,7 +306,7 @@
     await cargar(); const img = await cargarSprite();
     const w = o.w || 1400, h = o.h || 900, E = construir(esc, img, () => {}), R = nuevoRender(w, h, 1), K = camara(E, w / h);
     E.movs.forEach(m => { m.a = m.t = o.abierto && !m.solo && (m.tipo !== 'cajon' || !m.dentro) ? 1 : 0; if (o.abierto && m.tipo === 'cajon') m.a = m.dentro ? 0.35 : 0.55; poner(m); });
-    E.est.noche = !!o.noche; E.est.luces = true; E.luz(); ubicar(K); niebla(E, K); verParedes(E, K.cam);
+    E.est.noche = !!o.noche; E.est.luces = true; E.luz(); ubicar(K); verParedes(E, K.cam);
     await new Promise(ok => setTimeout(ok, o.espera != null ? o.espera : 900));   // deja llegar las fotos del catálogo si hay internet
     R.render(E.sc, K.cam); const d = R.domElement.toDataURL('image/jpeg', 0.88);
     R.dispose(); R.forceContextLoss && R.forceContextLoss(); return { data: d, w, h };

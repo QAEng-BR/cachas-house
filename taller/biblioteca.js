@@ -42,6 +42,7 @@
     tv: { alto: 400, fondo: 400, flotante: 350, tablaExtra: 200 },   // (82 / 83) flotante a 35–40 cm; tabla detrás del TV 20 cm más grande por lado
     campana: { anchos: [600, 700, 800], altos: [80, 90, 100] },   // campana empotrada: el mueble no lleva piso, lleva un entrepaño
     cajonMinUtil: 80, cajoneraMax: 900, cajonesMax: 4, entrepanoMinLibre: 300,   // closet: cajón de 8 cm útiles mínimo; grupo de hasta 90 cm y 4 cajones; 30 cm libres entre entrepaños
+    led: { ranura: [12, 8], tono: 'cálida 3000 K' },   // (103–108) cinta en perfil empotrado: ranura de 12 mm de ancho × 8 de profundo; bajo la alacena, a la mitad del fondo
     precio: { imprevistos: 0.05, herramientas: 0.02, ganancia: [0.25, 0.30], anticipo: 0.60, validezDias: 30 },   // (91–94) nunca por metro lineal (92)
   };
   const G = R.grosor;
@@ -86,13 +87,21 @@
   const DEF_CAJ = { cajonera: R.closet.cajones, 'cajonera-ent': R.closet.cajones };
   const ARRIBA = { largo: R.closet.colgarLargo + 60, doble: 2 * R.closet.colgarCorto + 160, cajonera: R.closet.colgarCorto + 60, mixto: R.closet.colgarCorto + 100,
     'corto-abajo': R.closet.colgarCorto + 100 + R.entrepanoMinLibre, pantalonero: 1020 + R.entrepanoMinLibre, entrepanos: R.entrepanoMinLibre, 'cajonera-ent': R.entrepanoMinLibre, zapatero: Infinity };
+  const ALTO_CAJON = 180;
+  /* altura del grupo de cajones: el borde de arriba no pasa de 90 cm (ni quita lo que se cuelga encima). Con pocos cajones empieza
+     arriba y queda libre abajo; con muchos (menos de 30 cm libres debajo) empieza en el piso. cajY del usuario lo sube o lo baja */
+  function lugarCajones(dist, hi, nCaj, hf, cajY) {
+    const yMax = Math.max(0, Math.min(R.cajoneraMax, hi - (ARRIBA[dist] || 300) - 20) - nCaj * hf);
+    return { yMax, y0: cajY != null ? Math.max(0, Math.min(yMax, cajY)) : yMax >= R.entrepanoMinLibre ? yMax : 0 };
+  }
   function planCloset(dist, hi, opt = {}) {
     const out = [], tubo = hi - 60, cc = R.closet.colgarCorto;
     const ent = y => out.push({ k: 'entrepano', y: Math.round(y) });
-    const HF = 180, maxCaj = Math.max(0, Math.min(R.cajonesMax, Math.floor((hi - (ARRIBA[dist] || 300) - 20) / HF), Math.floor(R.cajoneraMax / (R.cajonMinUtil + 40))));
+    const HF = ALTO_CAJON, maxCaj = Math.max(0, Math.min(R.cajonesMax, Math.floor((hi - (ARRIBA[dist] || 300) - 20) / HF), Math.floor(R.cajoneraMax / (R.cajonMinUtil + 40))));
     const nCaj = Math.max(0, Math.min(maxCaj, opt.cajones != null ? opt.cajones : (DEF_CAJ[dist] || 0)));
-    const hf = nCaj ? Math.min(HF, Math.floor(R.cajoneraMax / nCaj)) : 0, base = nCaj ? nCaj * hf + 20 : 0;
-    for (let i = 0; i < nCaj; i++) out.push({ k: 'cajon', y: i * hf, h: hf });
+    const hf = nCaj ? Math.min(HF, Math.floor(R.cajoneraMax / nCaj)) : 0, { y0, yMax } = nCaj ? lugarCajones(dist, hi, nCaj, hf, opt.cajY) : { y0: 0, yMax: 0 }, base = nCaj ? y0 + nCaj * hf + 20 : 0;
+    if (y0 >= G) ent(y0 - G);   // tablero que sostiene los cajones cuando no van en el piso
+    for (let i = 0; i < nCaj; i++) out.push({ k: 'cajon', y: y0 + i * hf, h: hf });
     if (nCaj) ent(base);
     let zona = null, defN = 0;
     if (dist === 'zapatero') {
@@ -111,7 +120,7 @@
     const maxEnt = zona ? Math.max(0, Math.floor((zona[1] - zona[0]) / R.entrepanoMinLibre) - 1) : 0;
     const nEnt = Math.max(0, Math.min(maxEnt, opt.entrepanos != null ? opt.entrepanos : defN));
     for (let k = 1; k <= nEnt; k++) ent(zona[0] + (zona[1] - zona[0]) * k / (nEnt + 1));
-    return { it: out, nCaj, nEnt, maxCaj, maxEnt, hf };
+    return { it: out, nCaj, nEnt, maxCaj, maxEnt, hf, y0, yMax };
   }
   const interior = (dist, hi, opt) => planCloset(dist, hi, opt).it;
   const ORDEN_DIST = ['largo', 'cajonera', 'entrepanos', 'doble', 'mixto', 'zapatero', 'cajonera-ent'];
@@ -130,7 +139,7 @@
       for (let k = 0; k < n; k++) {
         const w = k === n - 1 ? W - base * (n - 1) : base;
         const dist = (cfg.dist && cfg.dist[i]) || (tramos.length === 1 && n === 1 ? 'cajonera' : ORDEN_DIST[i % ORDEN_DIST.length]);
-        cuerpos.push({ i, x: a + R.relleno + base * k, w, dist, nd: puertasPor(w), opt: { cajones: cfg.cj && cfg.cj[i] != null ? cfg.cj[i] : null, entrepanos: cfg.en && cfg.en[i] != null ? cfg.en[i] : null } });
+        cuerpos.push({ i, x: a + R.relleno + base * k, w, dist, nd: puertasPor(w), opt: { cajones: cfg.cj && cfg.cj[i] != null ? cfg.cj[i] : null, entrepanos: cfg.en && cfg.en[i] != null ? cfg.en[i] : null, cajY: cfg.cy && cfg.cy[i] != null ? cfg.cy[i] : null } });
         i++;
       }
     }

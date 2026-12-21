@@ -82,4 +82,33 @@ describe('Cotizar · tarjetas', () => {
     await page.click('[data-paso=frente]'); assert.equal(await page.$$eval('.cz-cuerpo .cz-led', l => l.length), r.cuerpos.length);
     assert.deepEqual(errores, []); await ctx.close();
   });
+  it('colores: se marcan varios módulos (casilla, «Marcar todos» o tocando el dibujo) y cambian a la vez en 2D, 3D y despiece', async () => {
+    const { page, ctx, errores } = await en('eco'); await page.click('[data-paso=frente]');
+    const col = i => page.evaluate(i => { const e = CHCotizar.int.cotAbierta().espacios[i]; return CHCotizar.int.partesPared(e, CHCotizar.int.paredes(e)[0]).filter(x => x.k).map(x => [x.cod, x.color]); }, i);
+    await page.click('[data-card=bajos]'); assert.equal(await page.isVisible('.cz-sec.on .cz-aplica'), false); await page.check('.cz-sec.on [data-marc] >> nth=0'); await page.check('.cz-sec.on [data-marc] >> nth=2');
+    assert.match(await texto(page, '.cz-sec.on .cz-aplica'), /2 marcados/); await page.selectOption('.cz-sec.on [data-mcolor]', 'Capri'); await espera(page, 80);
+    let c = await col(0); assert.deepEqual(c.filter(x => x[0][0] === 'B').map(x => x[1]), ['Capri', 'Taupe', 'Capri', 'Taupe']);
+    await page.click('[data-card=colores]'); await page.click('.cz-sec.on .cz-mg:has-text("Alacenas") [data-mgrupo]'); await page.selectOption('.cz-sec.on [data-mcolor]', 'Duna'); await espera(page, 80);
+    c = await col(0); assert.ok(c.filter(x => x[0][0] === 'A').every(x => x[1] === 'Duna'));
+    await page.click('#cz-svgf .cz-modg.kb .cz-cnum >> nth=1'); await espera(page, 60); assert.match(await texto(page, '.cz-sec.on .cz-aplica'), /1 marcado/, 'tocar el dibujo marca'); assert.equal(await page.isVisible('[data-sec=colores]'), true);
+    await page.selectOption('.cz-sec.on [data-mcolor]', 'Rovere'); await espera(page, 80); assert.equal((await col(0))[1][1], 'Rovere');
+    await page.check('.cz-sec.on [data-marc] >> nth=1'); await page.selectOption('.cz-sec.on [data-mcolor]', '-'); await espera(page, 80); assert.equal((await col(0))[1][1], 'Taupe', 'vuelve al color del espacio');
+    const tres = await page.evaluate(() => { const e = CHCotizar.int.cotAbierta().espacios[0]; return [CHPropuestas.escena(e).marcos[0].mods.map(m => m.color), CHPropuestas.partesDe(e).partes.map(p => p.color), CHCotizar.int.despiecePared(e, CHCotizar.int.paredes(e)[0])]; });
+    assert.ok(tres[0].includes('Capri') && tres[0].includes('Duna')); assert.ok(tres[1].includes('Capri') && tres[1].includes('Duna')); assert.match(tres[2], /Capri · bajos/);
+    /* closet y TV también, cada mueble con su casilla */
+    await page.evaluate(() => { location.hash = 'q-cotprueba/ecl'; }); await espera(page); await page.click('[data-paso=frente]'); await page.click('[data-card=colores]'); await page.click('#cz-svgf [data-cuerpo="1"] .cz-cnum'); await page.click('.cz-sec.on .cz-mg:has-text("Maleteros") [data-mgrupo]');
+    assert.match(await texto(page, '.cz-sec.on .cz-aplica'), /4 marcados/); await page.selectOption('.cz-sec.on [data-mcolor]', 'Nácar'); await espera(page, 80); assert.deepEqual((await col(1)).map(x => x[1]), ['Rovere', 'Nácar', 'Rovere', 'Nácar', 'Nácar', 'Nácar']);
+    await page.evaluate(() => { location.hash = 'q-cotprueba/etv'; }); await espera(page); await page.click('[data-paso=frente]'); await page.click('[data-card=colores]'); await page.click('#cz-svgf [data-tvfoco=tabla] rect', { position: { x: 4, y: 4 } }); await page.selectOption('.cz-sec.on [data-mcolor]', 'Capri'); await espera(page, 80);
+    assert.deepEqual((await col(2)).find(x => x[0] === 'T'), ['T', 'Capri']); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('cajones del closet: suben y bajan, el borde de arriba no pasa de 90 cm; con dos empiezan arriba y queda libre abajo', async () => {
+    const { page, ctx, errores } = await en('ecl'); await page.click('[data-paso=frente]'); await page.click('[data-card=dentro]'); await page.click('[data-cver="1"]');
+    const plan = () => page.evaluate(() => { const Q = CHCotizar.int, e = Q.cotAbierta().espacios[1], p = Q.paredes(e)[0], l = Q.closetDe(e, p, Q.zonasDe(e, p.s)), c = l.cuerpos[1], q = CHBiblio.planCloset(c.dist, l.alto - 30, c.opt); return { y0: q.y0, top: q.y0 + q.nCaj * q.hf, n: q.nCaj, yMax: q.yMax, tubo: q.it.some(x => x.k === 'tubo'), base: q.it.some(x => x.k === 'entrepano' && x.y === q.y0 - 15) }; });
+    assert.deepEqual((({ y0, n }) => [y0, n])(await plan()), [0, 4], 'cuatro van en el piso');
+    await page.click('[data-ccj="1"][data-cd="-1"]'); await page.click('[data-ccj="1"][data-cd="-1"]'); let q = await plan(); assert.equal(q.n, 2); assert.equal(q.y0, q.yMax); assert.ok(q.top <= 900 && q.top > 850, 'arriba: ' + q.top); assert.ok(q.base && q.tubo, 'con tablero debajo y sin perder el tubo');
+    assert.ok(await page.isDisabled('.cz-clc.act [data-ccy][data-cd="1"]')); const y = q.y0; await page.click('.cz-clc.act [data-ccy][data-cd="-1"]'); q = await plan(); assert.ok(q.y0 < y && q.y0 % 50 === 0);
+    for (let i = 0; i < 15 && !(await page.isDisabled('.cz-clc.act [data-ccy][data-cd="-1"]')); i++) await page.click('.cz-clc.act [data-ccy][data-cd="-1"]'); assert.equal((await plan()).y0, 0);
+    await page.click('.cz-clc.act [data-ccy][data-cd="1"]'); assert.equal((await plan()).y0, 50); await page.click('[data-ccj="1"][data-cd="1"]'); assert.equal((await plan()).n, 3, 'al cambiar la cantidad vuelve a su sitio'); assert.ok((await plan()).top <= 900);
+    assert.deepEqual(errores, []); await ctx.close();
+  });
 });

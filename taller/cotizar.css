@@ -327,8 +327,6 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .cz-dcol { display: flex; align-items: center; gap: .4rem; margin: .7rem 0 .3rem; font-size: .9rem; color: var(--dark); }
 .cz-c2 .cz-mu { vertical-align: middle; }
 .cz-esqz { fill: rgba(220,38,38,.10); stroke: #DC2626; stroke-width: 10; stroke-dasharray: 40 30; pointer-events: none; }
-.cz-mcb { border: 0; background: transparent; font-size: 1rem; padding: 0 .2rem; cursor: pointer; line-height: 1; }
-.cz-mcol { margin: -.1rem 0 .3rem 1.2rem; background: #F7F3EE; }
 
 /* ─── propuestas, presupuesto y precios ─── */
 .pz .muted { margin: .2rem 0 .5rem; }
@@ -362,7 +360,7 @@ body.c3-on { overflow: hidden; }
 .c3 { position: fixed; inset: 0; z-index: 400; display: grid; grid-template-rows: auto 1fr auto auto; background: #26221E; color: white; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .c3-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem .5rem .5rem 1rem; } .c3-top b { overflow-wrap: anywhere; }
 .c3-x { border: 0; background: transparent; color: white; font-size: 1.3rem; width: 2.75rem; height: 2.75rem; cursor: pointer; }
-.c3-lz { position: relative; min-height: 0; overflow: hidden; background: #EEEAE3; } .c3-cv { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.c3-lz { position: relative; min-height: 0; overflow: hidden; background: white; } .c3-cv { position: absolute; inset: 0; touch-action: none; cursor: grab; }
 .c3-msg { color: #26221E; text-align: center; padding: 3rem 1rem; }
 .c3-bar { display: flex; gap: .5rem; overflow-x: auto; padding: .6rem 1rem .3rem; }
 .c3-bar button { flex: none; font: inherit; font-size: .9rem; font-weight: 600; min-height: 2.75rem; padding: 0 .9rem; border-radius: 10px; border: 1.5px solid #6b6157; background: transparent; color: white; cursor: pointer; }
@@ -398,7 +396,16 @@ body.c3-on { overflow: hidden; }
 .cz-tar.todo .cz-sec > .cz-h3 { display: block; margin: .3rem 0 .5rem; }
 .cz-cver { display: flex; flex-wrap: wrap; gap: .4rem; }
 .cz-tar.todo .cz-cver, .cz-tar:not(.todo) .cz-clc:not(.act) { display: none; }
-.cz-opc { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.cz-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1rem .6rem; margin-bottom: .55rem; }
+.cz-barra .cz-chips { padding-bottom: 0; }
+.cz-opc { display: flex; gap: .4rem; }
+.cz-opc .cz-sw { min-height: 40px; padding: 0 .65rem; font-size: .85rem; } .cz-opc input { width: 19px; height: 19px; }
+@media (max-width: 899px) and (min-height: 640px) {   /* celular: el dibujo se queda a la vista mientras se llenan las tarjetas */
+  #t-cotizar .cz-barra + .cz-dib { position: sticky; top: calc(62px + env(safe-area-inset-top)); z-index: 6; background: var(--bg); padding-bottom: .4rem; }
+  #t-cotizar .cz-barra + .cz-dib .cz-lienzo:not(.cotas) .cz-svg { max-height: 33vh; }
+  #t-cotizar .cz-barra + .cz-dib:has(.cotas) { position: static; }
+  .cz-barra ~ .cz-panel { margin-top: .2rem; }
+}
 .cz-opc .cz-sw { background: white; }
 .cz-libres summary { cursor: pointer; font-weight: 600; font-size: .9rem; padding: .5rem 0; }
 
@@ -438,3 +445,15 @@ body.c3-on { overflow: hidden; }
 .rec { padding: .6rem 0; } .rec + .rec { border-top: 1px solid #EBCFA9; }
 .rec-n { display: block; width: 100%; text-align: left; padding: 0 0 .5rem; color: var(--dark); } .rec-n span { display: block; font-size: .85rem; color: var(--text); }
 .rec-b { display: flex; flex-wrap: wrap; gap: .5rem; } .rec-b .btn { flex: 1 1 auto; width: auto; margin: 0; padding: .4rem .8rem; } .rec-x { color: var(--warn); }
+.cz-cy .wz-cnt b { min-width: 5.6rem; font-size: .95rem; white-space: nowrap; }
+
+/* marcar módulos para cambiarles el color a todos de una vez */
+.cz-fila { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.25fr); gap: .2rem .4rem; padding-left: 0; }
+.cz-mk { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; } .cz-mk input, .cz-mch input { width: 22px; height: 22px; accent-color: var(--dark); }
+.cz-mg { display: grid; gap: .3rem; margin-top: .3rem; }
+.cz-mks { display: flex; flex-wrap: wrap; gap: .4rem; }
+.cz-mch { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .55rem; border: 1.5px solid var(--border); border-radius: 12px; font-weight: 700; font-size: .88rem; color: var(--dark); cursor: pointer; }
+.cz-mch.on { border-color: var(--cz-sel); background: #F3FAF5; } .cz-mch .cz-mu { width: 22px; height: 22px; border-radius: 6px; }
+.cz-aplica { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .6rem .8rem; border-radius: 14px; background: var(--dark); color: white; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.cz-aplica select { flex: 1 1 9rem; min-width: 0; font: inherit; font-size: .95rem; padding: .55rem; border: 0; border-radius: 10px; background: white; color: var(--dark); } .cz-aplica .cz-link { color: #F3D9A8; }
+.cz-cuerpo .cz-mod.male.mk { stroke: var(--cz-sel); stroke-width: 24; }
