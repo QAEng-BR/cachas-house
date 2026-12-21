@@ -78,10 +78,10 @@
       <p class="cz-hint">Por proyecto: ${B().R.porProyecto.map(h => `${h.cant} ${esc(h.nombre.toLowerCase())}`).join(' · ')}. No se cuentan minifix, tornillos ni tapatornillos.</p>`;
   }
   function vPlanos(c) {
-    const { esc, paredes, zonasDe } = I();
-    return elegidos(c).map(({ e, v }) => `<section class="op-esp"><div class="h-sec"><h2>${esc(e.nombre)}</h2><button type="button" class="cz-link" data-p3d="${esc(e.id)}">Ver en 3D</button></div>
-      ${paredes(v).filter(p => { const z = zonasDe(v, p.s); return z.bajos || z.altos || z.closet || z.mueble || (z.sueltos || []).length; }).map(p => `<figure class="op-plano"><div class="cz-lienzo cotas">${Q().plano(v, p)}</div><figcaption>Pared ${p.n}</figcaption></figure>`).join('')}
-      ${e.notas ? `<p class="cz-hint"><b>Notas de la visita:</b> ${esc(e.notas)}</p>` : ''}</section>`).join('');
+    const { esc } = I(), prog = c.estado === 'aceptada' && c.codigo;
+    return `<p class="muted">Una hoja por módulo: frente por dentro, puertas, corte lateral, 3D, piezas y herrajes. Sin precios, para el equipo del taller.</p>
+      <div class="op-acc"><button class="btn btn-sm" type="button" data-planospdf>Descargar planos (PDF)</button>${prog ? `<button class="btn btn-ghost btn-sm" type="button" data-opplanos ${ui.creando ? 'disabled' : ''}>Actualizar los del taller</button>` : ''}</div><p class="muted pl-est" role="status">${prog ? 'El equipo ve los planos que se enviaron al empezar el proyecto. Si cambiaste el diseño, actualízalos.' : 'Al pasar a proyecto en progreso los ve todo el equipo.'}</p>
+      ${CHPlanos.lista(CHPlanos.datos(c))}`;
   }
 
   /* ─── tarjetas para la lista de Proyectos ─── */
@@ -98,7 +98,7 @@
     if (ui.creando) return; ui.creando = true; I().render();
     try {
       const r = Q().calcular(c), ms = modulosDe(c), total = Math.min(500, ms.reduce((a, m) => a + m.n, 0)), dias = Math.ceil(r.porEsp.reduce((a, x) => a + (x.r.dias.carpintero || 0), 0));
-      const code = await ctx.crearProyecto({ project: ms.map(m => m.nombre).join(' + '), client: c.cliente, phone: c.telefono, total, dias, valor: Q().hayPrecios() ? r.final : 0, items: materiales(c), archivo: 'Cotización ' + c.cliente });
+      const code = await ctx.crearProyecto({ project: ms.map(m => m.nombre).join(' + '), client: c.cliente, phone: c.telefono, total, dias, valor: Q().hayPrecios() ? r.final : 0, items: materiales(c), archivo: 'Cotización ' + c.cliente, planos: CHPlanos.datos(c) });
       c.estado = 'aceptada'; c.codigo = code; c.aceptada = Date.now(); I().guardar(c); ui.confirmar = null; ui.creando = false;
       ctx.toast('Proyecto en progreso ✓'); location.hash = 'p-' + code;
     } catch (e) {
@@ -113,6 +113,7 @@
     else if (d.opasar !== undefined) { ui.confirmar = c.id; I().render(); }
     else if (d.opno !== undefined) { ui.confirmar = null; I().render(); }
     else if (d.opsi !== undefined) pasar(c);
+    else if (d.opplanos !== undefined) conLink(() => ctx.db.ref('taller/planos/' + c.codigo).set({ datos: JSON.stringify(CHPlanos.datos(c)), at: Date.now(), por: String(ctx.quien() || '').slice(0, 60) }), 'El taller ya ve los planos nuevos');
     else if (d.opver3d !== undefined) conLink(() => CHCompartir.crear(c), 'Link del 3D listo');
     else if (d.opquitar !== undefined) conLink(() => CHCompartir.quitar(c), 'El link ya no abre');
     else if (d.opcopiar !== undefined) navigator.clipboard.writeText(CHCompartir.link(c)).then(() => ctx.toast('Link copiado'), () => prompt('Copia el link:', CHCompartir.link(c)));

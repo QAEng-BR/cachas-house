@@ -127,10 +127,10 @@
         for (const m of lay.bajos) {
           if (m.tipo === '_nevera') { for (const x of [m.x, m.x + m.w - G]) mods.push({ x, w: G, y: 0, h: H, f: 600, color: col[m.key] || base, solido: true, it: [] }); continue; }
           const torre = /^torre/.test(m.tipo), h = torre ? H - lay.Z : RB.bajo.alto;
-          mods.push({ x: m.x, w: m.w, y: lay.Z, h, f: RB.bajo.fondo, color: col[m.key] || base, zoc: true, techo: torre, it: B().moduloCocina(m.tipo, 'bajo', m.w, h).it });
+          mods.push({ k: m.key, x: m.x, w: m.w, y: lay.Z, h, f: RB.bajo.fondo, color: col[m.key] || base, zoc: true, techo: torre, it: B().moduloCocina(m.tipo, 'bajo', m.w, h).it });
           if (!torre) extras.push({ x: m.x, w: m.w, y: lay.top0, h: lay.meson - lay.top0 + 10, d: 610, mat: 'meson' });
         }
-        for (const m of lay.altos) { if (m.tipo === 'ninguna') continue; const h = m.h || lay.alac1 - lay.alac0, en = m.fijo === 'nevera' ? G + 1 : 0, w = m.w - 2 * en, d = B().moduloCocina(m.tipo, 'alto', w, h, { campana: lay.campana }); mods.push({ x: m.x + en, w, y: m.y0 || lay.alac0, h, f: d.f || RB.alacena.fondo, color: col[m.key] || arriba, piso: m.tipo !== 'campana', it: d.it }); }
+        for (const m of lay.altos) { if (m.tipo === 'ninguna') continue; const h = m.h || lay.alac1 - lay.alac0, en = m.fijo === 'nevera' ? G + 1 : 0, w = m.w - 2 * en, d = B().moduloCocina(m.tipo, 'alto', w, h, { campana: lay.campana }); mods.push({ k: m.key, x: m.x + en, w, y: m.y0 || lay.alac0, h, f: d.f || RB.alacena.fondo, color: col[m.key] || arriba, piso: m.tipo !== 'campana', it: d.it }); }
         for (const r of lay.rellenos) if (r.zona !== 'alto' || z.altos) mods.push({ x: r.x, w: r.w, y: r.zona === 'alto' ? lay.alac0 : lay.Z, h: r.zona === 'alto' ? lay.alac1 - lay.alac0 : RB.bajo.alto, f: r.zona === 'alto' ? RB.alacena.fondo : RB.bajo.fondo, color: r.zona === 'alto' ? arriba : base, solido: true, it: [] });
       }
       if (z.closet) {
@@ -139,22 +139,22 @@
         for (const c of lay.cuerpos) {
           const cC = Q.colorDe(e, p, 'c' + c.i, base), cM = Q.colorDe(e, p, 'm' + c.i, arriba);
           const it = B().interior(c.dist, lay.alto - 2 * G, c.opt).map(d => ({ ...d, y: d.y + G, ...(d.k === 'cajon' ? { dentro: true } : {}) }));
-          mods.push({ x: c.x, w: c.w, y: lay.Z, h: lay.alto, f: lay.fondo, color: cC, zoc: true, it: it.concat(conP ? hojas(c.nd, c.w, lay.alto) : []) });
-          if (lay.maletero) mods.push({ x: c.x, w: c.w, y: lay.top, h: lay.maletero, f: lay.fondo, color: cM, it: tp === 'walkin' ? [] : hojas(c.nd, c.w, lay.maletero) });
+          mods.push({ k: 'c' + c.i, x: c.x, w: c.w, y: lay.Z, h: lay.alto, f: lay.fondo, color: cC, zoc: true, it: it.concat(conP ? hojas(c.nd, c.w, lay.alto) : []) });
+          if (lay.maletero) mods.push({ k: 'm' + c.i, x: c.x, w: c.w, y: lay.top, h: lay.maletero, f: lay.fondo, color: cM, it: tp === 'walkin' ? [] : hojas(c.nd, c.w, lay.maletero) });
         }
         if (tp === 'corredizas' && lay.cuerpos.length) { const a = lay.cuerpos[0].x, u = lay.cuerpos[lay.cuerpos.length - 1], W = u.x + u.w - a, k = B().corredizas(W, lay.alto); correderas = { x: a, w: W, y: lay.Z, h: lay.alto, n: k.n, hw: k.hw, z: lay.fondo, color: Q.colorDe(e, p, 'pc', base) }; }
-        Q.bajosVentana(e, p, z).forEach((v, i) => mods.push({ x: v.x, w: v.w, y: Z, h: v.h, f: lay.fondo, color: Q.colorDe(e, p, 'bv' + i, base), zoc: true, it: B().moduloBajoVentana(v.tipo, v.w, v.h, lay.fondo).it }));
+        Q.bajosVentana(e, p, z).forEach((v, i) => mods.push({ k: 'bv' + i, x: v.x, w: v.w, y: Z, h: v.h, f: lay.fondo, color: Q.colorDe(e, p, 'bv' + i, base), zoc: true, it: B().moduloBajoVentana(v.tipo, v.w, v.h, lay.fondo).it }));
       }
       if (e.tipo === 'tv' && z.mueble) {
         const lay = Q.tvDe(e, p, z), y0 = lay.flotante ? lay.piso : Z; let zt = 0;
-        for (const m of lay.mods) mods.push({ x: m.x, w: m.w, y: y0, h: lay.alto, f: lay.fondo, color: Q.colorDe(e, p, 'm' + m.i, base), zoc: !lay.flotante, it: B().moduloTV(m.tipo, m.w, lay.alto, lay.fondo).it });
-        for (const v of lay.verts) mods.push({ x: v.x, w: v.w, y: v.piso, h: v.h, f: v.f, color: Q.colorDe(e, p, 'v' + v.lado, arriba), zoc: v.apoyo === 'piso', it: B().moduloVertical(v.tipo, v.w, v.h, v.f, v.apoyo).it });
+        for (const m of lay.mods) mods.push({ k: 'm' + m.i, x: m.x, w: m.w, y: y0, h: lay.alto, f: lay.fondo, color: Q.colorDe(e, p, 'm' + m.i, base), zoc: !lay.flotante, it: B().moduloTV(m.tipo, m.w, lay.alto, lay.fondo).it });
+        for (const v of lay.verts) mods.push({ k: 'v' + v.lado, x: v.x, w: v.w, y: v.piso, h: v.h, f: v.f, color: Q.colorDe(e, p, 'v' + v.lado, arriba), zoc: v.apoyo === 'piso', it: B().moduloVertical(v.tipo, v.w, v.h, v.f, v.apoyo).it });
         if (lay.rec) { const r = lay.rec; if (r.fondo) extras.push({ x: r.x, w: r.w, y: r.y, h: r.h, d: 6, mat: 'oscuro' }); for (let k = 0; k < r.n; k++) extras.push({ x: r.x0 + k * (r.la + r.sep), w: r.la, y: r.y, h: r.h, z: 6, d: 15, color: Q.colorDe(e, p, 'rec', arriba) }); zt = 21; }
         if (lay.tabla) { extras.push({ ...lay.tabla, z: zt, d: 18, color: Q.colorDe(e, p, 'tabla', arriba) }); zt += 18; }
         extras.push({ k: 'tv', ...lay.tv, z: zt + 6, d: 40, mat: 'negro', luz: true });
       }
-      for (const m of z.sueltos || []) { const d = B().moduloSuelto(m), S = B().SUELTOS[m.cat], pisa = m.piso === Z && /^(bajo|torre|closet|vertical)$/.test(m.cat);
-        mods.push({ x: m.x, w: m.w, y: m.piso, h: m.h, f: S.fijoF ? S.f : m.f || S.f, color: m.color || (/^(alto|maletero)$/.test(m.cat) ? arriba : base), zoc: pisa, it: d.it.map(i => (m.cat === 'closet' && i.k === 'cajon' ? { ...i, dentro: true } : i)) }); }
+      for (const [si, m] of (z.sueltos || []).entries()) { const d = B().moduloSuelto(m), S = B().SUELTOS[m.cat], pisa = m.piso === Z && /^(bajo|torre|closet|vertical)$/.test(m.cat);
+        mods.push({ k: 's' + (si + 1), x: m.x, w: m.w, y: m.piso, h: m.h, f: S.fijoF ? S.f : m.f || S.f, color: m.color || (/^(alto|maletero)$/.test(m.cat) ? arriba : base), zoc: pisa, it: d.it.map(i => (m.cat === 'closet' && i.k === 'cajon' ? { ...i, dentro: true } : i)) }); }
       ledDe(e, p, z).forEach(l => extras.push({ k: 'led', ...l, d: 12 }));
       return { ax: p.a.x, ay: p.a.y, dx: p.dx, dy: p.dy, nx: p.nx, ny: p.ny, l: p.s.l, isla: !!p.t.isla, mods, extras, correderas, bloques: e.bloques.filter(b => b.p === p.s.id).map(b => ({ t: b.t, d: b.d, w: b.w, piso: b.piso, alto: b.alto, my: meson })) };
     });
@@ -233,12 +233,16 @@
 
   /* ─── visor 3D ─── */
   let visor = null;
-  async function abrir3D(c, e, suelta) {   // suelta = lo que se está dibujando, sin mirar la propuesta elegida
-    const { esc } = I(), v = suelta ? { k: '', e } : elegida(e), d = document.createElement('div');
+  function abrir3D(c, e, suelta) {   // suelta = lo que se está dibujando, sin mirar la propuesta elegida
+    const v = suelta ? { k: '', e } : elegida(e);
+    return visor3D({ titulo: `${e.nombre}${v.k ? ` · propuesta ${v.k}` : ''}`, escena: escena(v.e), paredes: I().paredes(v.e).length, archivo: `${c.cliente} - ${e.nombre} 3D` });
+  }
+  async function visor3D(o) {
+    const { esc } = CH, d = document.createElement('div');
     cerrar3D();
-    d.className = 'c3'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', '3D de ' + e.nombre);
-    const n = I().paredes(v.e).length;
-    d.innerHTML = `<div class="c3-top"><b>${esc(e.nombre)}${v.k ? ` · propuesta ${v.k}` : ''}</b><button type="button" class="c3-x" data-c3="x" aria-label="Cerrar 3D">✕</button></div><div class="c3-lz"><p class="c3-msg" role="status">Armando el 3D…</p></div>
+    d.className = 'c3'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', '3D de ' + o.titulo);
+    const n = o.paredes > 1 ? o.paredes : 0;
+    d.innerHTML = `<div class="c3-top"><b>${esc(o.titulo)}</b><button type="button" class="c3-x" data-c3="x" aria-label="Cerrar 3D">✕</button></div><div class="c3-lz"><p class="c3-msg" role="status">Armando el 3D…</p></div>
       <div class="c3-bar"><button type="button" data-c3="abrir" aria-pressed="false">Abrir puertas</button><button type="button" data-c3="luces" aria-pressed="true">Luces</button><button type="button" data-c3="noche" aria-pressed="false">Noche</button><button type="button" data-c3="medidas" aria-pressed="false">Medidas</button>${Array.from({ length: n }, (_, i) => `<button type="button" data-c3f="${i}">P${i + 1}</button>`).join('')}<button type="button" data-c3="foto">Guardar foto</button></div>
       <p class="c3-hint">Toca una puerta o un cajón para abrirlo. Arrastra para girar, dos dedos para acercar.</p>`;
     document.body.appendChild(d); document.body.classList.add('c3-on');
@@ -255,10 +259,10 @@
       else if (b.dataset.c3 === 'luces') { t.luces(!est.luces); marca('luces', !est.luces); }
       else if (b.dataset.c3 === 'noche') { t.noche(!est.noche); marca('noche', !est.noche); b.textContent = est.noche ? 'Noche' : 'Día'; }
       else if (b.dataset.c3 === 'medidas') { t.medidas(!est.medidas); marca('medidas', !est.medidas); }
-      else if (b.dataset.c3 === 'foto') { const a = document.createElement('a'); a.href = t.foto(); a.download = `${c.cliente} - ${e.nombre} 3D.jpg`; a.click(); }
+      else if (b.dataset.c3 === 'foto') { const a = document.createElement('a'); a.href = t.foto(); a.download = `${o.archivo}.jpg`; a.click(); }
     });
     bt('x').focus();
-    try { const ctl = await CHTres.montar(d.querySelector('.c3-lz'), escena(v.e), { alTocar: () => et() }); if (visor !== yo) { ctl.cerrar(); return; } yo.ctl = ctl; }
+    try { const ctl = await CHTres.montar(d.querySelector('.c3-lz'), o.escena, { alTocar: () => et() }); if (visor !== yo) { ctl.cerrar(); return; } yo.ctl = ctl; }
     catch (x) { console.warn('3D', x.message); const m = d.querySelector('.c3-lz'); m.innerHTML = '<p class="c3-msg" role="alert">No se pudo abrir el 3D en este equipo. Prueba en otro navegador.</p>'; }
   }
   function cerrar3D() {
@@ -347,12 +351,5 @@
   window.addEventListener('hashchange', () => { ui.lista = null; });
   document.addEventListener('click', clic); document.addEventListener('change', cambio); document.addEventListener('submit', enviar);
 
-  /* frente con todas las medidas, para el taller */
-  function plano(e, p) {
-    const Q = I(), v = copia(e), id = 'pl' + (++nMini) + '-'; v.cerrado = false;
-    const g = { ...Q.ui }; Object.assign(Q.ui, { sel: null, cuerpo: null, mod: null, suelto: null, cotas: true });
-    let s; try { s = Q.svgFrente(v, p, Q.zonasDe(v, p.s)); } finally { ['sel', 'cuerpo', 'mod', 'suelto', 'cotas'].forEach(k => { Q.ui[k] = g[k]; }); }
-    return aislar(s, id).replace('id="cz-svgf" ', '');
-  }
-  window.CHPropuestas = { iniciar, vista, vPresu, plano, empresa: emp, hacerPdf, hayPrecios, trabajando: () => ui.trabajando, vistaPrecios, abrir3D, variantes, partesDe, calcular, escena, elegida, textoAuto, mini, visor: () => visor && visor.ctl };
+  window.CHPropuestas = { iniciar, vista, vPresu, visor3D, empresa: emp, hacerPdf, hayPrecios, trabajando: () => ui.trabajando, vistaPrecios, abrir3D, variantes, partesDe, calcular, escena, elegida, textoAuto, mini, visor: () => visor && visor.ctl };
 })();

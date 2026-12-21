@@ -85,12 +85,14 @@ Todo en milímetros.
 - **Ventanas**: donde está la ventana no van muebles. En cocinas casi siempre va entre los bajos y las alacenas (si encima caben 30 cm, alacena corta). En closets puede ir un mueble pequeño debajo de la ventana.
 - **Esquinas**: en las esquinas de las paredes no puede ir nada (ni nevera, ni lavaplatos, ni estufa, ni horno); solo va el herraje mágico (magic corner).
 - **Walking closet**: sin puertas.
-- **Nichos abiertos y vitrinas**: llevan luz LED en los dos laterales (perfil y ranura por confirmar con la sección O del cuestionario). No llevan puerta de madera.
+- **Nichos abiertos y vitrinas**: llevan luz LED en los dos laterales (cinta en perfil, ranura de 12 × 8 mm). No llevan puerta de madera.
 - **Lateral visto**: los 2 cm extra van de fondo y de alto.
 - **Cajones dentro del closet**: frente con canto grueso por los 4 lados, como las puertas.
 
 - **Presupuesto en la app** (dic 2026): se usa la lista de Costos.xlsx y la fórmula de Nicolás (imprevistos 5 %, herramientas 2 %, ganancia 25 % del precio de venta); el Excel tenía 7 %, 5 % y 20 %. Se cambia en cada cotización.
-- **Luz de ambiente**: como las luces van siempre incluidas (68), la app pone LED bajo las alacenas y, en closets, una cinta vertical en cada lateral de cada cuerpo (2 × alto); se puede quitar por espacio.
+- **Luces, sección O (102–117)**: van bajo las alacenas, dentro de los closets, detrás del panel del TV o del recubrimiento y en vitrinas y nichos (102). Cinta LED dentro de perfil de aluminio (103), empotrado (104) en ranura de 12 mm de ancho (105) × 8 mm de profundo (106). Bajo la alacena, a la mitad del fondo (107). Luz cálida 3000 K (108). Closet, cocina y TV se encienden con interruptor táctil en el mueble (109, 110); dimmer solo si lo piden (111). El voltaje depende del producto (112). Transformador dentro de un mueble bajo (113) y cables por una ranura detrás del fondo (114). Se cobran por metro de cinta (115), las instala el taller (116) y se compran a un proveedor especializado (117).
+- **Cajones del closet**: el grupo se sube o se baja; el borde de arriba no pasa de 90 cm. Con pocos cajones empieza arriba y queda libre abajo, con un tablero que los sostiene.
+- **Luz de ambiente**: como las luces van siempre incluidas (68), la app pone LED bajo las alacenas y, en closets, una cinta vertical en cada lateral de cada cuerpo (2 × alto) y, en el mueble de TV, una por cada lado detrás del panel; se puede quitar por espacio.
 
 ## Pendiente de confirmar con Nicolás
 

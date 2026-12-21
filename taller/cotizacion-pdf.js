@@ -14,11 +14,16 @@
     return esc.marcos.map((p, i) => ({ n: i + 1, l: p.l, h: esc.techo, mods: p.mods, extras: p.extras.filter(x => x.mat !== 'oscuro' && x.k !== 'led'), bloques: p.bloques.filter(b => /^(nevera|ventana|puerta|columna)$/.test(b.t)), correderas: p.correderas })).filter(p => p.mods.length);
   }
 
-  async function generar(D) {
+  /* documento con la letra de la empresa (lo usan la cotización y los planos del taller) */
+  async function documento(o = {}) {
     await Promise.all([script('vendor/jspdf.umd.min.js'), script('vendor/poppins.js')]);
-    const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true, ...o });
     for (const [k, est] of [['r', 'normal'], ['b', 'bold'], ['i', 'italic']]) { d.addFileToVFS(`Poppins-${k}.ttf`, window.CHPoppins[k]); d.addFont(`Poppins-${k}.ttf`, 'Poppins', est); }
-    const limpio = t => String(t == null ? '' : t).normalize('NFC').replace(/[^\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018-\u201D\u2022\u2026\u20AC\n]/g, '');   // letras que trae la fuente recortada
+    return d;
+  }
+  const limpio = t => String(t == null ? '' : t).normalize('NFC').replace(/[^\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018-\u201D\u2022\u2026\u20AC\n]/g, '');   // letras que trae la fuente recortada
+  async function generar(D) {
+    const d = await documento();
     const F = (est, t, col) => { d.setFont('Poppins', est); d.setFontSize(t); d.setTextColor(...(col || TINTA)); };
     const lineas = (t, w) => d.splitTextToSize(limpio(t), w), txt = (t, x, y, o) => d.text(typeof t === 'string' ? limpio(t) : t, x, y, o);
     const e = D.empresa, logo = await imagen(CH.MARCA.logo), logo2 = logo || await imagen('logo-light.png'), sprite = await imagen('img/colores.jpg');
@@ -109,5 +114,5 @@
     for (let i = 1; i <= n; i++) { d.setPage(i); F('normal', 7.5, GRIS); txt(`${e.nombre} · Cotización para ${D.cliente}`, M, H - 8); txt(`${i} de ${n}`, X2, H - 8, { align: 'right' }); if (i === n && e.lema) { F('italic', 8.5, CAFE); txt(e.lema, W / 2, H - 13.5, { align: 'center' }); } }
     return d.output('blob');
   }
-  window.CHPdf = { planos, generar };
+  window.CHPdf = { planos, generar, documento, limpio };
 })();

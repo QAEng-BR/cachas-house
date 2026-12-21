@@ -148,7 +148,7 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.evaluate(c => { CHCotizar.int.guardar(c); location.hash = 'q-cotprueba/propuestas'; }, cotLista()); await page.waitForTimeout(250); await revisar(page, 'propuestas');
       await page.evaluate(() => { location.hash = 'cotizar-precios'; }); await page.waitForTimeout(150); await page.fill('[data-pprecio=mel-color]', '100.000'); await page.click('#pz-fprecios [type=submit]'); await page.waitForTimeout(150); await revisar(page, 'lista de precios');
       await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await page.waitForTimeout(250); await revisar(page, 'cotización en Proyectos'); await page.click('[data-opver=costos]'); await page.click('[data-pdet=eco]'); await page.click('[data-ptex=eco]'); await revisar(page, 'costos');
-      await page.click('[data-opver=despiece]'); await revisar(page, 'despiece'); await page.click('[data-opver=planos]'); await revisar(page, 'planos'); await page.click('[data-opver=resumen]');
+      await page.click('[data-opver=despiece]'); await revisar(page, 'despiece'); await page.click('[data-opver=planos]'); await revisar(page, 'planos'); await page.click('[data-plano="0"]'); await page.waitForTimeout(350); await revisar(page, 'plano de un módulo'); await page.click('#s-plano [data-close]'); await page.waitForTimeout(350); await page.click('[data-opver=resumen]');
       await page.click('[data-p3d=etv]'); await page.waitForFunction(() => CHPropuestas.visor(), null, { timeout: 30000 }); await revisar(page, 'visor 3D'); await page.click('[data-c3=x]');
       assert.deepEqual(errores, []);
       await ctx.close();

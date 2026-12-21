@@ -457,3 +457,21 @@ body.c3-on { overflow: hidden; }
 .cz-aplica { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; padding: .6rem .8rem; border-radius: 14px; background: var(--dark); color: white; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .cz-aplica select { flex: 1 1 9rem; min-width: 0; font: inherit; font-size: .95rem; padding: .55rem; border: 0; border-radius: 10px; background: white; color: var(--dark); } .cz-aplica .cz-link { color: #F3D9A8; }
 .cz-cuerpo .cz-mod.male.mk { stroke: var(--cz-sel); stroke-width: 24; }
+
+/* planos por módulo */
+.pl-esp { margin-bottom: 1.2rem; } .pl-esp h3 { font-size: 1rem; margin: .9rem 0 .5rem; color: var(--dark); }
+.pl-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .5rem; }
+.pl-it { display: flex; align-items: center; gap: .7rem; text-align: left; background: white; border: 1.5px solid var(--border); border-radius: 12px; padding: .55rem .7rem; min-height: 56px; color: var(--dark); }
+.pl-it b, .pl-c { flex: none; min-width: 2.7rem; text-align: center; background: #F6DFC6; color: #8A3C0A; border-radius: 9px; padding: .3rem .35rem; font-size: 1rem; }
+.pl-it span { font-size: .88rem; font-weight: 600; line-height: 1.25; min-width: 0; } .pl-it small { display: block; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl-pared { margin: .9rem 0 0; overflow-x: auto; background: white; border: 1px solid var(--border); border-radius: 14px; padding: .5rem; } .pl-pared figcaption { font-size: .82rem; font-weight: 600; color: var(--muted); position: sticky; left: 0; }
+.pl-det summary { cursor: pointer; font-weight: 700; padding: .5rem 0; color: var(--accentdk); }
+.pl-svg { display: block; max-width: none; font-family: var(--sans); }
+.pl-tabla { fill: #ECDECB; stroke: #5A4632; } .pl-frente { fill: #FAF4EB; stroke: #785A3C; } .pl-caja, .pl-fondo { fill: white; stroke: #3C3630; } .pl-fondo6 { fill: #D6C4AC; stroke: #5A4632; } .pl-vidrio { fill: #E4F0F5; stroke: #5A8296; } .pl-equipo { fill: #F0F0F0; stroke: #828282; }
+.pl-metal { fill: #CDD2D6; stroke: #6E7378; } .pl-luz { fill: #FFD65A; } .pl-negro { fill: #3C3C3C; } .pl-cota { stroke: #1F4E79; } .pl-guia { stroke: #96AFC8; } .pl-guion { stroke: #A08C78; stroke-dasharray: 14 10; }
+.pl-t { text-anchor: middle; dominant-baseline: central; font-weight: 600; fill: #787068; paint-order: stroke; stroke: white; stroke-width: .28em; stroke-linejoin: round; } .pl-t.cota { fill: #1F4E79; font-weight: 700; } .pl-t.cod { fill: #8A3C0A; font-weight: 800; }
+.pl-h { display: flex; gap: .8rem; align-items: flex-start; } .pl-h h2 { margin: 0; font-size: 1.1rem; } .pl-h p { margin: .1rem 0 0; font-size: .88rem; color: var(--text); } .pl-h .pl-med { font-weight: 700; color: var(--dark); } .pl-c { font-size: 1.4rem; }
+.pl-vistas { display: flex; flex-wrap: wrap; gap: 1rem; margin: .8rem 0; } .pl-vistas figure { margin: 0; max-width: 100%; overflow-x: auto; } .pl-vistas figcaption, .pl-tt { font-size: .9rem; font-weight: 700; color: var(--dark); margin: 0 0 .3rem; } .pl-tt { margin-top: 1rem; }
+.pl-hj { font-size: .88rem; } .pl-notas { font-size: .88rem; padding-left: 1.1rem; }
+.pl-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 1rem 0 .6rem; } .pl-nav .btn { width: auto; margin: 0; min-width: 6rem; } .pl-nav span { font-size: .85rem; font-weight: 600; color: var(--muted); }
+@media (min-width: 900px) { .pl-sheet { max-width: 1000px !important; } }

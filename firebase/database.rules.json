@@ -423,6 +423,24 @@
             }
           }
         }
+      },
+      "planos": {
+        "$code": {
+          ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
+          ".validate": "newData.hasChildren(['datos', 'at', 'por'])",
+          "datos": {
+            ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 600000"
+          },
+          "at": {
+            ".validate": "newData.isNumber()"
+          },
+          "por": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     },
     "taller-costos": {

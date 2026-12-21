@@ -588,6 +588,9 @@
       <div id="d-mat"></div>
       <input type="file" id="d-mat-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 
+      <div class="h-sec hidden" id="d-planos-h"><h2>Planos por módulo</h2><span id="d-planos-hint"></span></div>
+      <div id="d-planos"></div>
+
       <div class="h-sec"><h2>Módulos</h2><span id="d-av-hint"></span></div>
       <div class="avance" id="d-avance"></div>
 
@@ -738,6 +741,12 @@
 </div>
 
 <!-- ═══ HOJA: vista previa de la lista de materiales (Excel de cortes) ═══ -->
+<div class="sheet pl-sheet" id="s-plano" role="dialog" aria-modal="true" aria-label="Plano del módulo">
+  <div class="grab"></div>
+  <div id="pl-cuerpo"></div>
+  <button class="btn btn-ghost" type="button" data-close>Cerrar</button>
+</div>
+
 <div class="sheet" id="s-matprev" role="dialog" aria-modal="true" aria-labelledby="mp-title">
   <div class="grab"></div>
   <h3 id="mp-title">Lista de materiales</h3>
@@ -922,6 +931,7 @@
 <script src="tres.js"></script>
 <script src="cotizacion-pdf.js"></script>
 <script src="presets.js"></script>
+<script src="planos.js"></script>
 <script src="compartir.js"></script>
 <script src="propuestas.js"></script>
 <script src="operacion.js"></script>

@@ -459,6 +459,7 @@
 
     renderAvisoCliente();
     renderMateriales();
+    renderPlanos();
     const cm = cmtsOf(current);
     marcarVisto(current);
     const jefeTel = waDigits(config.reviewerPhone), jefeNom = String(config.reviewerName || 'al jefe');
@@ -724,7 +725,7 @@
     const dinero = nAb || nGa ? `\n\nTambién se borran ${plural(nAb, 'abono', 'abonos')} y ${plural(nGa, 'gasto', 'gastos')} de Costos.` : '';
     if (!confirm(`¿Eliminar "${p.project || code}" (${code})?\n\nSe borran sus módulos, tiempos y comentarios.${dinero}\n\nNo se puede deshacer.`)) return;
     const up = {};
-    ['taller/avance/', 'taller/comentarios/', 'taller-costos/', 'taller/modulos/term_', 'taller/modulos/ok_', 'taller/materiales/'].forEach(r => { up[r + code] = null; });
+    ['taller/avance/', 'taller/comentarios/', 'taller-costos/', 'taller/modulos/term_', 'taller/modulos/ok_', 'taller/materiales/', 'taller/planos/'].forEach(r => { up[r + code] = null; });
     if ((privados[code] || {}).phone) up['cachas-private/' + code + '/phone'] = null;
     if (me.role === 'admin') up['cachas-projects/' + code] = null;
     $('np-del').disabled = true;
@@ -747,6 +748,7 @@
     up[base + 'total'] = d.total; up[base + 'hechos'] = 0; if (d.dias >= 1 && d.dias <= 365) up[base + 'diasNico'] = d.dias; up[base + 'updatedAt'] = TS; up[base + 'updatedBy'] = quien();
     if (d.valor > 0) { up['taller-costos/' + code + '/valor'] = Math.round(d.valor); up['taller-costos/' + code + '/updatedAt'] = TS; up['taller-costos/' + code + '/updatedBy'] = quien(); }
     if (d.items && d.items.length) { const m = listaMat(d.items, {}, d.archivo); up['taller/materiales/' + code + '/info'] = m.info; up['taller/materiales/' + code + '/items'] = m.items; }
+    if (d.planos) up['taller/planos/' + code] = { datos: JSON.stringify(d.planos), at: TS, por: quien().slice(0, 60) };
     await db.ref().update(up);
     return code;
   }
@@ -1727,6 +1729,22 @@
     return `<div class="mat ${est}" data-mid="${esc(x.id)}"><div class="mat-top">${esMadMat(x) ? `<span class="sw" style="background:${swatch(x.color || '')}"></span>` : '<span class="sw" style="background:#D9D2C5">🔩</span>'}
       <div class="mat-info">${info}</div><div class="mat-cant">${cant}</div></div>${acc}</div>`;
   }
+  /* planos por módulo (taller/planos/{código}): se leen al abrir el proyecto; los manda la cotización (operacion.js) */
+  let planos = { code: null, d: null };
+  function renderPlanos() {
+    const code = current;
+    if (planos.code !== code) {
+      planos = { code, d: null }; $('d-planos').innerHTML = ''; $('d-planos-h').classList.add('hidden');
+      const ref = db.ref('taller/planos/' + code), h = ref.on('value', s => {
+        if (planos.code !== code) { ref.off('value', h); return; }
+        const v = s.val(); let d = null; try { d = v ? JSON.parse(v.datos) : null; } catch (e) { console.warn('planos', e.message); }
+        planos.d = d; $('d-planos-h').classList.toggle('hidden', !d); $('d-planos-hint').textContent = d ? plural(CHPlanos.todas(d).length, 'módulo', 'módulos') : '';
+        $('d-planos').innerHTML = d ? `<details class="pl-det"><summary>Ver los módulos</summary>${CHPlanos.lista(d)}</details><button class="btn btn-ghost btn-sm" type="button" data-planospdf>Descargar planos (PDF)</button><p class="muted pl-est" role="status"></p>` : '';
+      }, e => console.warn('planos', e && e.code)); offs.push(() => ref.off('value', h));
+    } else if (planos.d) CHPlanos.lista(planos.d);   // vuelve a ser la lista activa
+  }
+  CHPlanos.iniciar({ toast, abrir: html => { $('pl-cuerpo').innerHTML = html; if (!$('s-plano').classList.contains('open')) openSheet('s-plano'); $('s-plano').scrollTop = 0; } });
+
   function renderMateriales() {
     const code = current, cont = $('d-mat'); if (!cont) return;
     const m = materiales[code], items = matItems(code), p = projects[code] || {};
