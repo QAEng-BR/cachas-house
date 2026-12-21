@@ -639,7 +639,7 @@
     if (ult > desde(code)) { visto[code] = ult; guardarVisto(); renderBadge(); }
   }
   function renderBadge() {
-    const n = delTaller().reduce((s, [c]) => s + nuevos(c), 0);
+    const n = delTaller().reduce((s, [c]) => s + nuevos(c), 0) + (isJefe() && window.CHRecordatorios ? CHRecordatorios.cuantos() : 0);
     const b = document.querySelector('[data-tab="proyectos"]');
     let dot = b.querySelector('.tab-badge');
     if (!dot) { dot = document.createElement('span'); dot.className = 'tab-badge'; b.appendChild(dot); }
@@ -663,6 +663,7 @@
   const waJefe = (c, tel) => 'https://wa.me/' + tel + '?text=' + encodeURIComponent('💬 Nuevo comentario en *' + projName(c.code) + '*\nDe: ' + quien() + '\n\n' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
   const waEquipo = c => 'https://wa.me/?text=' + encodeURIComponent('💬 ' + projName(c.code) + '\n' + String(quien()).split(' ')[0] + ': ' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
   function renderAvisosCard() {
+    const recs = isJefe() && window.CHRecordatorios ? CHRecordatorios.html() : ''; if ($('p-recs').innerHTML !== recs) $('p-recs').innerHTML = recs;
     const el = $('p-avisos'); if (!el) return;
     const puede = 'Notification' in window && 'serviceWorker' in navigator && Notification.permission === 'default';
     el.innerHTML = puede ? '<button class="avisos" type="button" id="avisos-on">🔔 Activar avisos de comentarios en este celular</button>' : '';

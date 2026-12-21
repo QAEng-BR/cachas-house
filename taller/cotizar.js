@@ -77,8 +77,8 @@
     try { localStorage.setItem(LS, JSON.stringify(cots)); }
     catch (e) { ctx.toast('No queda espacio en este equipo para guardar.'); }
   }
-  function guardar(c) {
-    c.actualizado = Date.now(); c.por = ctx.quien(); c.pend = true;
+  function guardar(c, { quieta } = {}) {   // quieta = no cuenta como cambio para los recordatorios
+    c.actualizado = Date.now(); if (!quieta) c.movido = c.actualizado; else if (!c.movido) c.movido = (c.rec || {}).base || c.creado || c.actualizado; c.por = ctx.quien(); c.pend = true;
     cots[c.id] = c; escribirLS(); subirPronto(); pintarEstado(); if (ctx.alCambiar) ctx.alCambiar();
   }
   let tSubir = null, subiendo = false;
@@ -187,7 +187,7 @@
   /* ─── API para app.js ─── */
   function iniciar(c) {
     ctx = c; leer(); online = true; reglasOk = true;
-    if (window.CHPropuestas) CHPropuestas.iniciar(c); if (window.CHOperacion) CHOperacion.iniciar(c); if (window.CHCompartir) CHCompartir.iniciar(c);
+    if (window.CHPropuestas) CHPropuestas.iniciar(c); if (window.CHOperacion) CHOperacion.iniciar(c); if (window.CHCompartir) CHCompartir.iniciar(c); if (window.CHRecordatorios) CHRecordatorios.iniciar(c);
     const r = ctx.db.ref('taller-cotizaciones');
     const h = r.on('value', s => { reglasOk = true; mezclar(s.val() || {}); pintarEstado(); },
       err => { reglasOk = false; console.warn('taller-cotizaciones', err && err.code); pintarEstado(); });
@@ -254,10 +254,11 @@
       <div id="cz-lista">${listaHtml()}</div>`;
   }
   const confirmarBorrar = c => `<div class="cz-delc" role="alert"><span>¿Borrar la cotización de <b>${esc(c.cliente)}</b>? Se borra en todos los equipos.</span><div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" data-delno>No</button><button class="btn btn-danger btn-sm" type="button" data-delsi="${esc(c.id)}">Sí, borrar</button></div></div>`;
-  function borrarCot(id) {
+  function borrarCot(id, quedarse) {
     const c = cots[id]; if (!c) return;
     if (c.ver && window.CHCompartir) CHCompartir.quitar(c).catch(e => console.warn('taller-ver', e.code || e.message));   // el link del cliente deja de abrir
     c.borrada = true; guardar(c); ui.confirm = null; ctx.toast('Cotización borrada');
+    if (quedarse) return;
     if (location.hash !== '#cotizar') location.hash = 'cotizar'; else render();
   }
   const ESTADO = { pendiente: 'Cotización creada', aceptada: 'Proyecto en progreso' };
@@ -1715,5 +1716,5 @@
 
   window.CHCotizar = { iniciar, mostrar, titulo, listo: () => !!ctx, MUESTRAS, _num: num, _libres: libresEn,
     int: { TIPOS, BLQ, plantilla, ALTOS, paredes, zonasDe, zonasEsq, cocinaDe, closetDe, tvDe, bajosVentana, colorEsp, color2Esp, despieceDe, svgFrente, waLink, despiecePared, muestra, esc, fmt, num, guardar, choquesEsp, ui, root, render,
-      cot: id => cots[id], todas: () => Object.values(cots).filter(c => !c.borrada), hace, cotAbierta: () => rutaQ().c } };
+      cot: id => cots[id], borrar: id => borrarCot(id, true), todas: () => Object.values(cots).filter(c => !c.borrada), hace, cotAbierta: () => rutaQ().c } };
 })();

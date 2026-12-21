@@ -66,3 +66,28 @@ describe('Cotización y Proyectos', () => {
     assert.deepEqual(errores, []); await ctx.close();
   });
 });
+
+describe('Recordatorios de cotizaciones quietas', () => {
+  const D = 864e5;
+  it('avisa a los 5, 10, 15, 30 y 60 días (y cada 30 después), una vez por plazo, y un cambio reinicia la cuenta', async () => {
+    const { page, ctx, errores } = await listo({ hash: 'proyectos' });
+    const r = await page.evaluate(D => {
+      const c = { id: 'x', estado: 'pendiente', movido: 1000 }, sale = []; for (let d = 0; d <= 125; d++) { const q = CHRecordatorios.para(c, 1000 + d * D + 5); if (q) { sale.push(d); c.rec = { base: 1000, n: q.n }; } }
+      const tarde = CHRecordatorios.para({ ...c, rec: null }, 1000 + 17 * D).n, otra = CHRecordatorios.para({ ...c, movido: 1000 + 100 * D }, 1000 + 105 * D).n, prog = CHRecordatorios.para({ ...c, rec: null, estado: 'aceptada' }, 1000 + 90 * D);
+      return { sale, tarde, otra, prog }; }, D);
+    assert.deepEqual(r, { sale: [5, 10, 15, 30, 60, 90, 120], tarde: 15, otra: 5, prog: null }); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('en Proyectos: seguir esperando, escribirle o borrar; el aviso se guarda para todos los equipos', async () => {
+    const vieja = { ...cotLista(), estado: 'pendiente', movido: Date.now() - 11 * D, actualizado: Date.now() - 11 * D };
+    const { page, ctx, errores } = await listo({ cot: vieja, hash: 'proyectos' });
+    assert.match(await texto(page, '.recs'), /Una cotización sin cambios.*Carolina Pérez.*11 días sin cambios · cotización creada/); assert.equal(await texto(page, '[data-tab=proyectos] .tab-badge'), '1');
+    assert.match(decodeURIComponent(await page.getAttribute('[data-rwa]', 'href')), /wa\.me\/573001234567\?text=Hola Carolina.*¿Pudiste revisar tu diseño/);
+    await page.click('[data-resperar]'); await espera(page, 800); assert.equal(await page.$('.recs'), null);
+    const c = JSON.parse((await db(page, 'taller-cotizaciones')).cotprueba.datos); assert.equal(c.rec.n, 10); assert.equal(c.movido, vieja.movido, 'esperar no es un cambio');
+    assert.deepEqual(await page.evaluate(([c, D]) => [CHRecordatorios.para(c, c.movido + 14 * D), CHRecordatorios.para(c, c.movido + 15 * D).n], [c, D]), [null, 15]);
+    assert.deepEqual(errores, []); await ctx.close();
+    const b = await listo({ cot: vieja, hash: 'proyectos' }); await b.page.click('[data-rborrar]'); await b.page.click('[data-rno]'); await b.page.click('[data-rborrar]'); await b.page.click('[data-rsi]'); await espera(b.page, 800);
+    assert.equal(await b.page.evaluate(() => location.hash), '#proyectos'); assert.equal(await b.page.$('.recs, .op-card'), null); assert.equal(await db(b.page, 'taller-cotizaciones/cotprueba'), null);
+    assert.deepEqual(b.errores, []); await b.ctx.close();
+  });
+});

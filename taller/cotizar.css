@@ -431,3 +431,10 @@ body.c3-on { overflow: hidden; }
 .op-link { background: white; border: 1px solid var(--border); border-radius: 14px; padding: .8rem .9rem; margin: .8rem 0; }
 .op-link p { margin: 0 0 .5rem; font-size: .92rem; overflow-wrap: anywhere; } .op-link b { display: block; color: var(--dark); } .op-link .op-acc { margin-top: 0; }
 .op-link a:not(.btn) { color: var(--accentdk); font-weight: 600; } .op-link .pz-links { gap: 0 1.2rem; } .op .btn-sm { font-size: .88rem; }
+
+/* recordatorios de cotizaciones quietas */
+.recs { background: #FDF5EB; border: 1px solid #EBCFA9; border-radius: 16px; padding: .9rem; margin-top: .8rem; }
+.recs h2 { font-size: 1rem; margin: 0 0 .3rem; color: var(--dark); }
+.rec { padding: .6rem 0; } .rec + .rec { border-top: 1px solid #EBCFA9; }
+.rec-n { display: block; width: 100%; text-align: left; padding: 0 0 .5rem; color: var(--dark); } .rec-n span { display: block; font-size: .85rem; color: var(--text); }
+.rec-b { display: flex; flex-wrap: wrap; gap: .5rem; } .rec-b .btn { flex: 1 1 auto; width: auto; margin: 0; padding: .4rem .8rem; } .rec-x { color: var(--warn); }
