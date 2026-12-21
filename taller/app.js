@@ -54,6 +54,9 @@
   let tab = 'proyectos', current = null, editEq = false;   // editEq: editando el estimado del equipo
   let pFilter = 'activos', hFilter = 'todos', cFilter = 'activos', cView = 'proyectos', gCat = '';
 
+  /* partes encendidas en config.js (MODULOS) que además puede ver quien entró */
+  const hay = m => CH.MODULOS[m] !== false && ((m !== 'costos' && m !== 'cotizar') || isJefe());
+  const inicio = () => ['proyectos', 'cotizar', 'inventario', 'costos'].find(hay) || 'proyectos';
   const isJefe = () => !!me && (me.role === 'admin' || me.role === 'supervisor');   // ★ jefe en el panel admin
   const firstName = () => String(me.name || 'equipo').split(' ')[0];
   const quien = () => String(me.name || '').slice(0, 60);
@@ -196,7 +199,7 @@
   });
   $('btn-logout').addEventListener('click', () => {
     const n = window.CHCotizar && isJefe() ? CHCotizar.int.todas().filter(c => c.pend).length : 0;
-    if (confirm('¿Salir de Cachas Taller?' + (n ? `\n\n${plural(n, 'cotización sigue', 'cotizaciones siguen')} sin subir: ${n === 1 ? 'queda guardada' : 'quedan guardadas'} en este equipo hasta que un jefe vuelva a entrar con internet.` : ''))) auth.signOut();
+    if (confirm('¿Salir de ' + CH.MARCA.app + '?' + (n ? `\n\n${plural(n, 'cotización sigue', 'cotizaciones siguen')} sin subir: ${n === 1 ? 'queda guardada' : 'quedan guardadas'} en este equipo hasta que un jefe vuelva a entrar con internet.` : ''))) auth.signOut();
   });
   /* al salir no quedan en el equipo ni clientes, ni teléfonos, ni precios (lo que falta por subir sí se conserva) */
   function olvidarEquipo() {
@@ -240,9 +243,11 @@
     }
     document.querySelectorAll('.mgr').forEach(el => el.classList.toggle('hidden', !isJefe()));
     $('p-add').classList.toggle('hidden', !isJefe());
-    $('tab-costos').classList.toggle('hidden', !isJefe());
-    $('tab-cotizar').classList.toggle('hidden', !isJefe());
-    document.querySelector('.tabbar').classList.toggle('four', isJefe());
+    const partes = ['proyectos', 'inventario', 'costos', 'cotizar'].filter(hay);
+    document.querySelectorAll('.tabbar [data-tab]').forEach(b => b.classList.toggle('hidden', !partes.includes(b.dataset.tab)));
+    document.querySelector('.tabbar').style.gridTemplateColumns = `repeat(${partes.length || 1}, 1fr)`; document.querySelector('.tabbar').classList.toggle('four', partes.length === 4);
+    document.querySelector('.tabbar').classList.toggle('hidden', partes.length < 2);
+    $('c-nuevo').classList.toggle('hidden', hay('proyectos')); $('c-precios').classList.toggle('hidden', !hay('cotizar')); $('m-proj-f').hidden = !hay('proyectos');
     $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
     cargarVisto(); avisadoHasta = Date.now();
     listen(db.ref('cachas-projects'), v => { projects = v || {}; loaded.projects = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
@@ -259,8 +264,8 @@
     listen(db.ref('taller/materiales'), v => { materiales = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
-    if (isJefe() && window.CHCotizar) CHCotizar.iniciar({ db, toast, norm, quien, alSalir: f => offs.push(f), colores: coloresCatalogo,
-      retitular: () => { if (!$('t-cotizar').classList.contains('hidden')) $('top-title').textContent = CHCotizar.titulo(); }, alCambiar: renderProjects, crearProyecto });
+    if (hay('cotizar') && window.CHCotizar) CHCotizar.iniciar({ db, toast, norm, quien, alSalir: f => offs.push(f), colores: coloresCatalogo,
+      retitular: () => { if (!$('t-cotizar').classList.contains('hidden')) $('top-title').textContent = CHCotizar.titulo(); }, alCambiar: renderProjects, crearProyecto, hay });
     route();
   });
 
@@ -285,15 +290,16 @@
     if (!me) return;
     closeSheets();
     const h = decodeURIComponent(location.hash.slice(1));
-    current = h.startsWith('p-') ? h.slice(2) : null;
+    current = h.startsWith('p-') && hay('proyectos') ? h.slice(2) : null;
     if (avisoEtapa && avisoEtapa.code !== current) avisoEtapa = null;
     editEq = false;
     if (current !== route.ultimo) { matEdit = null; matVista = 'recepcion'; matFiltro = 'todo'; matTab = 'pieza'; matBusca = ''; route.ultimo = current; }
     const verHist = h === 'historial', verOtros = h === 'otros';   // historial y otros elementos viven dentro de Inventario
-    const verOper = /^c-/.test(h) && isJefe();   // una cotización ya creada, dentro de Proyectos
+    const verOper = /^c-/.test(h) && hay('cotizar');   // una cotización ya creada, dentro de Proyectos
     const verCot = h === 'cotizar-nueva' || h === 'cotizar-precios' || /^q-/.test(h);           // cotizaciones: nueva, una cotización o uno de sus espacios
     tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : verCot ? 'cotizar' : (TITLES[h] ? h : 'proyectos');
-    if ((tab === 'costos' || tab === 'cotizar') && !isJefe()) tab = 'proyectos';
+    if (!hay(tab)) { tab = inicio(); current = null; }
+    if (verOper && !hay('proyectos')) tab = 'cotizar';
     if (tab !== 'cotizar') document.body.classList.remove('cz-ancho');
     $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current || verOper);
     $('t-proyecto').classList.toggle('hidden', !current);
@@ -304,12 +310,14 @@
     $('i-otros').classList.toggle('hidden', !verOtros);
     $('i-hist').classList.toggle('hidden', !verHist);
     $('i-view').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (verHist ? 'historial' : verOtros ? 'otros' : 'inventario')));
-    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (h === 'cotizar-precios' && isJefe() ? 'costos' : tab)));
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (h === 'cotizar-precios' && hay('costos') ? 'costos' : tab)));
     $('top-title').textContent = current ? projName(current) : verOper && window.CHCotizar ? CHCotizar.mostrar(h) : tab === 'cotizar' && window.CHCotizar ? CHCotizar.mostrar(verCot ? h : 'cotizar') : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
     if (current) renderDetail(); else if (tab === 'proyectos' && !verOper) renderProjects();
     window.scrollTo(0, 0);
   }
+
+  document.querySelectorAll('[data-logo]').forEach(i => { i.src = CH.MARCA.logo; i.alt = CH.MARCA.nombre; });
 
   /* hojas */
   let costCode = null;
@@ -363,7 +371,7 @@
       .filter(([, p]) => pFilter === 'activos' ? stageOf(p) < 6 : stageOf(p) >= 6)
       .filter(([c, p]) => !q || norm([c, p.project, p.client].join(' ')).includes(q))
       .sort((a, b) => String(b[1].updatedAt || '').localeCompare(String(a[1].updatedAt || '')));
-    const el = $('p-list'), cots = pFilter === 'activos' && isJefe() && window.CHOperacion && window.CHCotizar && CHCotizar.listo() ? CHOperacion.tarjetas(q) : [];
+    const el = $('p-list'), cots = pFilter === 'activos' && hay('cotizar') && window.CHOperacion && window.CHCotizar && CHCotizar.listo() ? CHOperacion.tarjetas(q) : [];
     const antes = cots.length ? `<div class="h-sec"><h2>Cotizaciones creadas</h2><span>${plural(cots.length, 'espera respuesta', 'esperan respuesta')}</span></div>${cots.join('')}<div class="h-sec"><h2>Proyectos en progreso</h2><span>${list.length}</span></div>` : '';
     if (!list.length) {
       el.innerHTML = antes + `<div class="empty"><b>🪵</b>${q ? 'Ningún proyecto coincide.' : pFilter === 'activos'
@@ -404,7 +412,7 @@
     $('d-entregar').textContent = ent ? 'Entregado ✓ · tocar para reabrir' : '✓ Marcar como entregado';
     $('d-entregar').classList.toggle('reabrir', ent);
     $('d-entregar').classList.toggle('hidden', !isJefe());
-    const cot = isJefe() && window.CHCotizar && CHCotizar.listo() ? CHCotizar.int.todas().find(c => c.codigo === current) : null;
+    const cot = hay('cotizar') && window.CHCotizar && CHCotizar.listo() ? CHCotizar.int.todas().find(c => c.codigo === current) : null;
     $('d-coti').classList.toggle('hidden', !cot); if (cot) $('d-coti').dataset.coti = cot.id;
 
     /* avance de módulos */
@@ -593,8 +601,8 @@
   function mensajeEtapa(code, status) {
     const p = projects[code] || {}, nombre = String(p.client || '').trim().split(' ')[0];
     return (nombre ? 'Hola ' + nombre + ' 👋' : 'Hola 👋') + '\n\nActualización de tu proyecto *' + (p.project || code) + '*\n\n*Etapa actual:* ' + STAGES[status] +
-      (status >= STAGES.length - 1 ? '\n\n¡Tu proyecto está entregado! Gracias por confiar en Cachas House.' : '') +
-      '\n\nSigue tu proyecto aquí (código ' + code + '):\n' + CH.SITE_URL + '/seguimiento.html?code=' + code + '\n\n_Cachas House - Carpintería arquitectónica_';
+      (status >= STAGES.length - 1 ? '\n\n¡Tu proyecto está entregado! Gracias por confiar en ' + CH.MARCA.nombre + '.' : '') +
+      '\n\nSigue tu proyecto aquí (código ' + code + '):\n' + CH.SITE_URL + '/seguimiento.html?code=' + code + '\n\n_' + CH.MARCA.nombre + ' - ' + CH.MARCA.oficio + '_';
   }
   function renderAvisoCliente() {
     const el = $('d-aviso-cliente');
@@ -653,7 +661,7 @@
     if (ult > desde(code)) { visto[code] = ult; guardarVisto(); renderBadge(); }
   }
   function renderBadge() {
-    const n = delTaller().reduce((s, [c]) => s + nuevos(c), 0) + (isJefe() && window.CHRecordatorios ? CHRecordatorios.cuantos() : 0);
+    const n = delTaller().reduce((s, [c]) => s + nuevos(c), 0) + (hay('cotizar') && window.CHRecordatorios ? CHRecordatorios.cuantos() : 0);
     const b = document.querySelector('[data-tab="proyectos"]');
     let dot = b.querySelector('.tab-badge');
     if (!dot) { dot = document.createElement('span'); dot.className = 'tab-badge'; b.appendChild(dot); }
@@ -677,7 +685,7 @@
   const waJefe = (c, tel) => 'https://wa.me/' + tel + '?text=' + encodeURIComponent('💬 Nuevo comentario en *' + projName(c.code) + '*\nDe: ' + quien() + '\n\n' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
   const waEquipo = c => 'https://wa.me/?text=' + encodeURIComponent('💬 ' + projName(c.code) + '\n' + String(quien()).split(' ')[0] + ': ' + c.text + '\n\nVer en la app: ' + CH.SITE_URL + '/taller/#p-' + c.code);
   function renderAvisosCard() {
-    const recs = isJefe() && window.CHRecordatorios ? CHRecordatorios.html() : ''; if ($('p-recs').innerHTML !== recs) $('p-recs').innerHTML = recs;
+    const recs = hay('cotizar') && window.CHRecordatorios ? CHRecordatorios.html() : ''; if ($('p-recs').innerHTML !== recs) $('p-recs').innerHTML = recs;
     const el = $('p-avisos'); if (!el) return;
     const puede = 'Notification' in window && 'serviceWorker' in navigator && Notification.permission === 'default';
     el.innerHTML = puede ? '<button class="avisos" type="button" id="avisos-on">🔔 Activar avisos de comentarios en este celular</button>' : '';
@@ -745,6 +753,7 @@
   $('p-add').addEventListener('click', () => openProj(null));
   $('p-edit').addEventListener('click', () => openProj(current));
   $('d-coti').addEventListener('click', () => { location.hash = 'c-' + $('d-coti').dataset.coti; });
+  $('c-nuevo').addEventListener('click', () => openProj(null));   // Costos solo, sin la parte de Proyectos
   $('c-precios').addEventListener('click', () => { location.hash = 'cotizar-precios'; });
   $('np-form').addEventListener('submit', async e => {
     e.preventDefault();
@@ -772,7 +781,7 @@
       await db.ref().update(up);
       const nuevo = !editCode;
       closeSheets(); toast(nuevo ? 'Proyecto creado' : 'Proyecto actualizado');
-      if (nuevo) location.hash = 'p-' + code;
+      if (nuevo && hay('proyectos')) location.hash = 'p-' + code;
     } catch (err) {
       $('np-err').textContent = err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para guardar. Revisa que las reglas de Firebase estén publicadas y que tu usuario esté como ★ jefe.' : 'No se pudo guardar. Revisa tu conexión.';
     } finally { $('np-save').disabled = false; }
@@ -1684,6 +1693,7 @@
   const medMat = x => esMadMat(x) ? x.largo + ' × ' + x.ancho : (x.medida || '');
   /* tabla de sobrantes del mismo color que alcanza para una pieza que falta (la más cercana) */
   function sobranteParaMat(x) {
+    if (!hay('inventario')) return null;
     if (!esMadMat(x) || !faltaMat(x) || !x.color) return null;
     const c = norm(x.color);
     return tablas().filter(it => (it.cantidad || 0) > 0 && norm(it.color) === c && (!x.grosor || !it.grosor || it.grosor === x.grosor))
@@ -2062,7 +2072,7 @@
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) return;
       const v = (await r.json()).version;
-      if (!versionCargada) { versionCargada = v; $('app-ver').textContent = 'Cachas Taller · versión ' + v; return; }
+      if (!versionCargada) { versionCargada = v; $('app-ver').textContent = CH.MARCA.app + ' · versión ' + v; return; }
       if (v && v !== versionCargada) $('update').hidden = false;
     } catch (e) { /* sin internet: se revisa en la próxima */ }
   }

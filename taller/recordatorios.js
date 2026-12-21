@@ -19,7 +19,7 @@
   function visto(c) { const r = para(c); if (r) { c.rec = { base: base(c), n: r.n }; I().guardar(c, { quieta: true }); } }
   function mensaje(c) {
     const l = window.CHCompartir ? CHCompartir.link(c) : '', n = String(c.cliente || '').trim().split(/\s+/)[0];
-    return `Hola ${n}, te escribimos de Cachas House. ¿Pudiste revisar tu diseño?${l ? ' Aquí lo tienes en 3D: ' + l : ''}\n\nSi quieres cambiar algo o empezar, cuéntanos.`;
+    return `Hola ${n}, te escribimos de ${CH.MARCA.nombre}. ¿Pudiste revisar tu diseño?${l ? ' Aquí lo tienes en 3D: ' + l : ''}\n\nSi quieres cambiar algo o empezar, cuéntanos.`;
   }
   function html() {
     const L = activos(); if (!L.length) return '';
@@ -29,14 +29,15 @@
         ${borrar === c.id ? `<div class="cz-delc" role="alert"><span>Se borra en todos los equipos y no se puede deshacer.</span><div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" data-rno>No</button><button class="btn btn-danger btn-sm" type="button" data-rsi>Sí, borrar</button></div></div>`
         : `<div class="rec-b"><button type="button" class="btn btn-ghost btn-sm" data-resperar>Seguir esperando</button>${wa ? `<a class="btn btn-ghost btn-sm" data-rwa href="${esc(wa + '?text=' + encodeURIComponent(mensaje(c)))}" target="_blank" rel="noopener">Escribirle</a>` : ''}<button type="button" class="btn btn-ghost btn-sm rec-x" data-rborrar>Borrar</button></div>`}</div>`; }).join('')}</section>`;
   }
+  const repintar = () => { ctx.alCambiar(); if (!ctx.hay('proyectos')) I().render(); };
   document.addEventListener('click', ev => {
     const b = ev.target.closest && ev.target.closest('.rec button, .rec a'); if (!b) return;
     const c = I().cot(b.closest('.rec').dataset.rec); if (!c) return; const d = b.dataset;
     if (d.rver !== undefined) { location.hash = (c.estado === 'pendiente' ? 'c-' : 'q-') + c.id; return; }
-    if (d.rwa !== undefined) { setTimeout(() => visto(c), 50); return; }   // deja abrir WhatsApp y no vuelve a preguntar hasta el siguiente plazo
-    if (d.resperar !== undefined) { visto(c); ctx.toast('Te recordamos en el siguiente plazo'); return; }
-    if (d.rborrar !== undefined) borrar = c.id; else if (d.rno !== undefined) borrar = null; else if (d.rsi !== undefined) { borrar = null; I().borrar(c.id); return; }
-    ctx.alCambiar();
+    if (d.rwa !== undefined) { setTimeout(() => { visto(c); repintar(); }, 50); return; }   // deja abrir WhatsApp y no vuelve a preguntar hasta el siguiente plazo
+    if (d.resperar !== undefined) { visto(c); repintar(); ctx.toast('Te recordamos en el siguiente plazo'); return; }
+    if (d.rborrar !== undefined) borrar = c.id; else if (d.rno !== undefined) borrar = null; else if (d.rsi !== undefined) { borrar = null; I().borrar(c.id); }
+    repintar();
   });
   window.CHRecordatorios = { iniciar: c => { ctx = c; borrar = null; }, para, lista, html, cuantos: () => activos().length, PLAZOS };
 })();

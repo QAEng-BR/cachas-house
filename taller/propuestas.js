@@ -10,10 +10,10 @@
   let ctx = null, precios = {}, empresa = {}, pend = false, actualizado = 0, permiso = true;
   const ui = { detalle: {}, textos: {}, trabajando: false };
   /* datos públicos (los mismos del sitio); el resto (dirección, correo…) lo escribe el jefe en Precios */
-  const EMP = { nombre: 'Cachas House', telefono: '+57 301 2476888', email: '', web: 'www.cachashouse.com', direccion: '',
+  const EMP = { nombre: CH.MARCA.nombre, telefono: CH.MARCA.telefono, email: '', web: CH.MARCA.web, direccion: '',
     observaciones: 'Todos los materiales son resistentes a la humedad (RH), durables y de fácil mantenimiento.\nBisagras y cajones con cierre lento.\nEl precio no incluye mesón en piedra ni salpicadero: se cotizan aparte.\nGarantía y mantenimiento de 1 año. T&C',
     nota: 'Las imágenes son una aproximación gráfica del diseño. Cuando confirmes el proyecto ajustamos contigo los detalles finales y, con tu aprobación, pasamos a corte y fabricación.',
-    lema: 'it´s not a place, it´s a life.' };
+    lema: CH.MARCA.lema };
   const emp = () => { const o = { ...EMP }; Object.entries(empresa).forEach(([k, v]) => { if (v != null) o[k] = v; }); return o; };
 
   /* ─── precios: equipo + Firebase ─── */
@@ -188,7 +188,7 @@
     if (!es.length || es.some(e => !e.medido || choquesEsp(e).length)) return `${atras}<div class="empty">Primero termina de medir todos los espacios.</div>`;
     if (ui.lista === c.id) return `<div class="pz">${atras}<div class="pz-fin" role="status"><b>¡Listo, ${esc(String(c.cliente).split(' ')[0])}!</b><p>Tu diseño quedó guardado. Más tarde te enviamos el presupuesto.</p>
       <div class="pz-acc">${es.map(e => `<button class="btn btn-ghost btn-sm" type="button" data-p3d="${esc(e.id)}">${esc(e.nombre)} en 3D</button>`).join('')}</div></div>
-      <p class="muted pz-est" id="pz-est" role="status">${esc(ui.msg || '')}</p><button class="btn" type="button" data-ir="cotizar">Volver a las cotizaciones</button><div class="pz-links"><button class="cz-link" type="button" data-pseguir>Seguir cambiando el diseño</button><button class="cz-link" type="button" data-ir="c-${esc(c.id)}">Abrir en Proyectos (con costos)</button></div></div>`;
+      <p class="muted pz-est" id="pz-est" role="status">${esc(ui.msg || '')}</p><button class="btn" type="button" data-ir="cotizar">Volver a las cotizaciones</button><div class="pz-links"><button class="cz-link" type="button" data-pseguir>Seguir cambiando el diseño</button><button class="cz-link" type="button" data-ir="c-${esc(c.id)}">${ctx.hay('proyectos') ? 'Abrir en Proyectos' : 'Abrir presupuesto'} (con costos)</button></div></div>`;
     /* esta pantalla la ve el cliente en la visita: aquí nunca van precios, costos ni despiece (están en Proyectos) */
     return `<div class="pz">${atras}
       ${es.map(e => vEsp(c, e)).join('')}
@@ -308,7 +308,7 @@
     ui.lista = c.id; ui.msg = ''; I().render(); window.scrollTo(0, 0);
     try { await conTiempo(CHCompartir.crear(c), 8000); } catch (e) { console.warn('link 3D', e.code || e.message); }   // sin internet se crea después, desde Proyectos
     if (hayPrecios()) await hacerPdf(c);
-    else { ui.msg = 'Quedó en Proyectos. El PDF se descarga desde allá.'; const x = $('pz-est'); if (x) x.textContent = ui.msg; }
+    else { ui.msg = `Quedó en ${ctx.hay('proyectos') ? 'Proyectos' : 'Cotizaciones'}. El PDF se descarga desde allá.`; const x = $('pz-est'); if (x) x.textContent = ui.msg; }
   }
 
   /* ─── eventos (solo dentro de .pz) ─── */

@@ -249,7 +249,7 @@
   }
   function vLista() {
     return `<button class="btn" type="button" id="cz-nueva">+ Nueva cotización</button>
-      ${sync()}
+      ${sync()}${ctx.hay('proyectos') || !window.CHRecordatorios ? '' : CHRecordatorios.html()}
       <input class="search" id="cz-busca" type="search" placeholder="Buscar cliente o lugar" value="${esc(ui.busca)}">
       <div id="cz-lista">${listaHtml()}</div>`;
   }
@@ -389,6 +389,7 @@
         <button class="btn btn-dark" type="button" ${listos ? `data-ir="q-${esc(c.id)}/propuestas"` : 'disabled'} id="cz-prop">Ver propuestas y 3D</button>
         <p class="muted">${listos ? 'Todo medido: escoge una propuesta por espacio y mírala en 3D.' : 'Primero mide todos los espacios.'}</p>
       </div>
+      ${c.finalizada && !ctx.hay('proyectos') ? `<button class="btn btn-ghost" type="button" data-ir="c-${esc(c.id)}">Presupuesto, despiece y planos</button>` : ''}
       <button class="btn btn-danger" type="button" id="cz-borrar">${ui.confirm === 'cot' ? 'Toca otra vez para borrar la cotización' : 'Borrar cotización'}</button>`;
   }
 

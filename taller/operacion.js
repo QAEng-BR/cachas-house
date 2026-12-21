@@ -33,12 +33,12 @@
   /* ─── vista ─── */
   function vista(c) {
     const { esc } = I(), ver = ui.ver[c.id] || 'resumen', prog = c.estado === 'aceptada', listo = (c.espacios || []).length && c.espacios.every(e => e.medido);
-    const cab = `<div class="cz-ehead"><button class="cz-back" type="button" data-ir="proyectos">← Proyectos</button><p class="cz-sync"></p></div>
+    const cab = `<div class="cz-ehead"><button class="cz-back" type="button" data-ir="${ctx.hay('proyectos') ? 'proyectos' : 'cotizar'}">← ${ctx.hay('proyectos') ? 'Proyectos' : 'Cotizaciones'}</button><p class="cz-sync"></p></div>
       <div class="phead op-head"><h1>${esc(c.cliente)}</h1><p>${esc(c.ubicacion || '')}</p>
         <div class="steps op-pasos"><i class="on"></i><i class="${prog ? 'on' : ''}"></i></div><div class="stage-now">${prog ? 'Proyecto en progreso' : 'Cotización creada'}${c.finalizada ? ` <small>· ${esc(new Date(prog && c.aceptada ? c.aceptada : c.finalizada).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }))}</small>` : ''}</div></div>`;
     if (!listo) return `<div class="pz op">${cab}<div class="empty">Faltan espacios por medir.</div><button class="btn" type="button" data-ir="q-${esc(c.id)}">Abrir la cotización</button></div>`;
     const r = Q().calcular(c), ok = Q().hayPrecios();
-    const accion = prog ? `<button class="btn" type="button" data-ir="p-${esc(c.codigo)}">Abrir el proyecto en el taller</button>`
+    const accion = !ctx.hay('proyectos') ? '' : prog ? `<button class="btn" type="button" data-ir="p-${esc(c.codigo)}">Abrir el proyecto en el taller</button>`
       : ui.confirmar === c.id ? `<div class="cz-delc op-conf" role="alert"><span>Se crea el proyecto con ${pl(modulosDe(c).reduce((a, m) => a + m.n, 0), 'módulo', 'módulos')}, la lista de materiales${ok ? ` y el valor de ${CHPresu.cop(r.final)}` : ''}. El cliente podrá seguirlo con su código.</span><div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" data-opno>Todavía no</button><button class="btn btn-sm" type="button" data-opsi ${ui.creando ? 'disabled' : ''}>Crear proyecto</button></div></div>`
       : `<button class="btn" type="button" data-opasar>El cliente aceptó: pasar a proyecto en progreso</button>`;
     return `<div class="pz op">${cab}${accion}

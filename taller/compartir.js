@@ -14,7 +14,7 @@
   const corto = o => JSON.parse(JSON.stringify(o, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
   async function crear(c) {
     const Q = window.CHPropuestas, t = (c.ver && c.ver.t) || clave(), vence = Date.now() + DIAS * 864e5;
-    const datos = JSON.stringify({ v: 1, hola: String(c.cliente || '').trim().split(/\s+/)[0].slice(0, 30), wa: String(Q.empresa().telefono || '').replace(/\D/g, '').slice(0, 15),
+    const datos = JSON.stringify({ v: 1, marca: CH.MARCA.nombre, hola: String(c.cliente || '').trim().split(/\s+/)[0].slice(0, 30), wa: String(Q.empresa().telefono || '').replace(/\D/g, '').slice(0, 15),
       espacios: (c.espacios || []).map(e => ({ n: String(e.nombre).slice(0, 60), e: corto(Q.escena(Q.elegida(e).e)) })) });
     await ctx.db.ref('taller-ver/' + t).set({ datos, creado: Date.now(), vence });
     c.ver = { t, vence }; window.CHCotizar.int.guardar(c); return link(c);
@@ -23,6 +23,6 @@
     if (!c.ver) return; const t = c.ver.t; await ctx.db.ref('taller-ver/' + t).remove();
     c.ver = null; window.CHCotizar.int.guardar(c);
   }
-  const mensaje = c => `Hola ${String(c.cliente || '').trim().split(/\s+/)[0]}, te escribimos de Cachas House. Aquí puedes ver tu diseño en 3D: ${link(c)}\n\nGíralo con el dedo y toca las puertas para abrirlas.`;
+  const mensaje = c => `Hola ${String(c.cliente || '').trim().split(/\s+/)[0]}, te escribimos de ${CH.MARCA.nombre}. Aquí puedes ver tu diseño en 3D: ${link(c)}\n\nGíralo con el dedo y toca las puertas para abrirlas.`;
   window.CHCompartir = { iniciar: c => { ctx = c; }, crear, quitar, link, mensaje, DIAS };
 })();

@@ -31,7 +31,7 @@
     try { datos = await leer(location.hash.slice(1)); } catch (e) { console.warn('ver', e.message); msg('No se pudo cargar. Revisa tu conexión y vuelve a abrir el link.'); return; }
     if (!datos) { $('hola').textContent = 'Tu diseño en 3D'; msg('Este link ya no está disponible. Escríbenos y te enviamos uno nuevo.'); return; }
     $('hola').textContent = datos.hola ? `${datos.hola}, así quedaría tu espacio` : 'Así quedaría tu espacio';
-    if (/^\d{10,15}$/.test(datos.wa || '')) { $('wa').href = 'https://wa.me/' + datos.wa + '?text=' + encodeURIComponent('Hola, ya vi mi diseño en 3D.'); $('wa').hidden = false; }
+    if (/^\d{10,15}$/.test(datos.wa || '')) { $('wa').href = 'https://wa.me/' + datos.wa + '?text=' + encodeURIComponent('Hola, ya vi mi diseño en 3D.'); $('wa').textContent = 'Escribirle a ' + String(datos.marca || 'Cachas House').slice(0, 40); $('wa').hidden = false; }
     $('espacios').replaceChildren(...datos.espacios.map((e, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = String(e.n || 'Espacio ' + (i + 1)); b.addEventListener('click', () => mostrar(i)); return b; }));
     $('espacios').hidden = datos.espacios.length < 2; mostrar(0);
   }

@@ -21,7 +21,7 @@
     const limpio = t => String(t == null ? '' : t).normalize('NFC').replace(/[^\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018-\u201D\u2022\u2026\u20AC\n]/g, '');   // letras que trae la fuente recortada
     const F = (est, t, col) => { d.setFont('Poppins', est); d.setFontSize(t); d.setTextColor(...(col || TINTA)); };
     const lineas = (t, w) => d.splitTextToSize(limpio(t), w), txt = (t, x, y, o) => d.text(typeof t === 'string' ? limpio(t) : t, x, y, o);
-    const e = D.empresa, logo = await imagen('../images/logo/logo-light.png'), logo2 = logo || await imagen('logo-light.png'), sprite = await imagen('img/colores.jpg');
+    const e = D.empresa, logo = await imagen(CH.MARCA.logo), logo2 = logo || await imagen('logo-light.png'), sprite = await imagen('img/colores.jpg');
     const hoy = new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
     d.setProperties({ title: limpio(`Cotización ${D.cliente}`), author: limpio(e.nombre), subject: limpio(D.items.map(i => i.nombre).join(', ')) });
     const papel = () => { d.setFillColor(...CREMA); d.rect(0, 0, W, H, 'F'); };

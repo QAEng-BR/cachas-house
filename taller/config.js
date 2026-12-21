@@ -22,6 +22,14 @@
 
   window.CH = {
     firebaseConfig,
+    /* Partes de la app. Cada una sirve sola: con false desaparece su pestaña y las demás siguen funcionando.
+         proyectos  → etapas, módulos, tiempos, comentarios y materiales por recibir
+         inventario → sobrantes de melamina y otros elementos
+         costos     → valor, abonos y gastos por proyecto
+         cotizar    → cotizador: medidas, 3D, presupuesto, despiece y link del cliente */
+    MODULOS: { proyectos: true, inventario: true, costos: true, cotizar: true },
+    /* Datos de la empresa que salen en mensajes, PDF y link del cliente (dirección, correo y observaciones se cambian en la app: Costos → Lista de precios). */
+    MARCA: { nombre: 'Cachas House', oficio: 'Carpintería arquitectónica', telefono: '+57 301 2476888', web: 'www.cachashouse.com', lema: 'it´s not a place, it´s a life.', logo: '../images/logo/logo-light.png', app: 'Cachas Taller' },
     TEAM_EMAIL_DOMAIN: 'constructores.cachashouse.com',   // usuario → usuario@constructores.cachashouse.com
     db: firebase.database(),
     auth: typeof firebase.auth === 'function' ? firebase.auth() : null,

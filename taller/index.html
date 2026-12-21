@@ -526,7 +526,7 @@
 <!-- ═══ LOGIN ═══ -->
 <section class="login hidden" id="v-login">
   <div class="login-box">
-    <img src="../images/logo/logo-light.png" alt="cachas house">
+    <img data-logo src="../images/logo/logo-light.png" alt="Cachas House">
     <h1>Cachas <em>Taller</em></h1>
     <p>Proyectos, inventario y costos del taller, desde tu celular.</p>
     <form id="login-form" autocomplete="on">
@@ -545,7 +545,7 @@
 <!-- ═══ APP ═══ -->
 <div id="v-app" class="hidden">
   <header class="top">
-    <img src="../images/logo/logo-light.png" alt="cachas house">
+    <img data-logo src="../images/logo/logo-light.png" alt="Cachas House">
     <div class="top-title"><b id="top-title">Proyectos</b><small id="top-sub"></small></div>
     <span class="offline" id="offline" hidden>Sin conexión</span>
     <button class="top-btn" id="btn-logout" type="button" aria-label="Salir" title="Salir">⏻</button>
@@ -675,6 +675,7 @@
         <div id="c-sum"></div>
         <p class="reparto-note" id="c-reparto"></p>
         <div id="c-list"><div class="loading">Cargando…</div></div>
+        <button class="btn hidden" type="button" id="c-nuevo">+ Nuevo proyecto</button>
         <button class="btn btn-ghost" type="button" id="c-precios">Lista de precios para cotizar</button>
       </div>
       <div id="c-gastos" class="hidden">
