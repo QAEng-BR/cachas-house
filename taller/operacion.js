@@ -43,9 +43,23 @@
       : `<button class="btn" type="button" data-opasar>El cliente aceptó: pasar a proyecto en progreso</button>`;
     return `<div class="pz op">${cab}${accion}
       <div class="op-acc"><button class="btn btn-ghost btn-sm" type="button" id="pz-pdf" ${ok && !Q().trabajando() ? '' : 'disabled'}>Descargar PDF</button><button class="btn btn-ghost btn-sm" type="button" data-ir="q-${esc(c.id)}">Cambiar el diseño</button></div>
+      ${vLink(c)}
       <p class="muted pz-est" id="pz-est" role="status">${ok ? '' : 'Carga la lista de precios para tener el total y el PDF.'}</p>
       <div class="seg op-tabs" role="group" aria-label="Ver">${PARTES.map(([k, n]) => `<button type="button" data-opver="${k}" class="${k === ver ? 'on' : ''}" aria-pressed="${k === ver}">${n}</button>`).join('')}</div>
       ${ver === 'resumen' ? vResumen(c, r, ok) : ver === 'costos' ? Q().vPresu(c, r, ok) : ver === 'despiece' ? vDespiece(c) : vPlanos(c)}</div>`;
+  }
+  /* link del 3D para el cliente */
+  function vLink(c) {
+    const { esc, waLink } = I(), l = CHCompartir.link(c), wa = waLink(c.telefono);
+    if (!l) return `<div class="op-link"><p><b>3D para el cliente</b> Crea un link: el cliente lo abre en su celular y gira su diseño. No ocupa espacio en este equipo.</p><button class="btn btn-ghost btn-sm" type="button" data-opver3d ${ui.creando ? 'disabled' : ''}>Crear link del 3D</button></div>`;
+    return `<div class="op-link"><p><b>3D para el cliente</b> <a href="${esc(l)}" target="_blank" rel="noopener">${esc(l.replace(/^https?:\/\//, '').replace(/#(.{6}).*/, '#$1…'))}</a><br><small>Se abre hasta el ${esc(new Date(c.ver.vence).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' }))}. No muestra precios.</small></p>
+      <div class="op-acc">${wa ? `<a class="btn btn-wa btn-sm" href="${esc(wa + '?text=' + encodeURIComponent(CHCompartir.mensaje(c)))}" target="_blank" rel="noopener">Enviar por WhatsApp</a>` : ''}<button class="btn btn-ghost btn-sm" type="button" data-opcopiar>Copiar link</button></div>
+      <div class="pz-links"><button class="cz-link" type="button" data-opver3d>Actualizar con el último diseño</button><button class="cz-link warn" type="button" data-opquitar>Quitar el link</button></div></div>`;
+  }
+  async function conLink(fn, bien) {
+    ui.creando = true; I().render();
+    try { await fn(); ctx.toast(bien); } catch (e) { console.warn('taller-ver', e.code || e.message); ctx.toast(/permission/i.test(e.code || e.message || '') ? 'Falta publicar las reglas nuevas de Firebase para compartir el 3D.' : 'No se pudo. Revisa tu conexión.'); }
+    ui.creando = false; I().render();
   }
   function vResumen(c, r, ok) {
     const { esc } = I(), ms = modulosDe(c), mat = materiales(c), cop = CHPresu.cop, cant = n => String(Math.round(n * 100) / 100).replace('.', ',');
@@ -99,6 +113,9 @@
     else if (d.opasar !== undefined) { ui.confirmar = c.id; I().render(); }
     else if (d.opno !== undefined) { ui.confirmar = null; I().render(); }
     else if (d.opsi !== undefined) pasar(c);
+    else if (d.opver3d !== undefined) conLink(() => CHCompartir.crear(c), 'Link del 3D listo');
+    else if (d.opquitar !== undefined) conLink(() => CHCompartir.quitar(c), 'El link ya no abre');
+    else if (d.opcopiar !== undefined) navigator.clipboard.writeText(CHCompartir.link(c)).then(() => ctx.toast('Link copiado'), () => prompt('Copia el link:', CHCompartir.link(c)));
   });
   /* si se borra el proyecto, su cotización vuelve a «Cotización creada» */
   const sinProyecto = code => I().todas().filter(c => c.codigo === code).forEach(c => { c.estado = 'pendiente'; c.codigo = null; I().guardar(c); });

@@ -1,0 +1,26 @@
+/* Página del cliente para ver su diseño en 3D (link que crea el taller). */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background: #26221e; color: #fff; font: 400 16px/1.45 Poppins, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display: flex; align-items: center; gap: .9rem; padding: .7rem 1rem; }
+header img { width: 84px; height: auto; flex: none; }
+h1 { font-size: 1.02rem; font-weight: 600; margin: 0; line-height: 1.25; }
+[hidden] { display: none !important; }
+#espacios { display: flex; gap: .4rem; overflow-x: auto; padding: 0 1rem .6rem; }
+button, #wa { font: inherit; font-size: .92rem; font-weight: 600; color: #fff; background: none; border: 1.5px solid rgba(255,255,255,.35); border-radius: 12px; padding: .55rem .9rem; min-height: 44px; cursor: pointer; white-space: nowrap; }
+button[aria-pressed=true] { background: #f3d9a8; border-color: #f3d9a8; color: #26221e; }
+button:focus-visible, #wa:focus-visible { outline: 3px solid #ebb478; outline-offset: 2px; }
+#lienzo { flex: 1 1 auto; min-height: 240px; position: relative; background: #eeeae3; color: #3d3935; overflow: hidden; }
+#lienzo canvas { display: block; position: absolute; inset: 0; touch-action: none; }
+#msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; margin: 0; padding: 1.5rem; }
+#barra { display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem 1rem .3rem; }
+footer { padding: .3rem 1rem 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
+#ayuda { margin: 0; font-size: .82rem; opacity: .8; flex: 1 1 16rem; }
+#wa { background: #1f7a4d; border-color: #1f7a4d; text-decoration: none; display: inline-flex; align-items: center; }
+#espacios, header, #barra, footer { flex: none; }
+@media (max-height: 480px) and (orientation: landscape) {   /* celular acostado: los controles en una sola fila */
+  body { display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr); height: 100dvh; min-height: 0; }
+  header { padding: .3rem 1rem; } h1, #ayuda { display: none; } #espacios { padding: .3rem 1rem; align-self: center; }
+  #lienzo { grid-column: 1 / -1; grid-row: 2; min-height: 0; } #barra { padding: .3rem 1rem; flex-wrap: nowrap; } footer { padding: .3rem 1rem; justify-content: flex-end; }
+  button, #wa { min-height: 40px; padding: .35rem .7rem; font-size: .85rem; }
+}

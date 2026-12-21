@@ -2,16 +2,16 @@
    La escena la arma cotizar.js (escena3D): marcos = paredes con sus módulos en milímetros
      { techo, marcos: [{ ax, ay, dx, dy, nx, ny, l, mods: [{ x, w, y, h, f, color, zoc, it: [...] }], extras: [...], bloques: [...] }] }
    Los it son los de la biblioteca: puerta, vidrio, cajon, ent, tubo, horno, micro, campanaEmp, led, canasta, oculto…
-   Tocar una puerta o un cajón los abre y los cierra; luces LED encendidas o apagadas, de día o de noche.
+   Lo usan el taller y la página del cliente (ver/index.html). Tocar una puerta o un cajón los abre y los cierra; luces LED encendidas o apagadas, de día o de noche.
    API: CHTres.montar(div, escena) → control · CHTres.foto(escena, { abierto, noche, w, h }) → imagen JPEG (para el PDF). */
 (function () {
   const G = 15, S = 0.001;                         // grosor visible de tablero; todo se dibuja en metros
-  const SPRITE = 'img/colores.jpg';
+  const BASE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SPRITE = BASE + 'img/colores.jpg';   // también se usa desde ver/ (link del cliente)
   let T = null, cargando = null;
   function script(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); }); }
   function cargar() {
     if (window.THREE) { T = window.THREE; return Promise.resolve(); }
-    cargando = cargando || script('vendor/three.min.js').then(() => { T = window.THREE; }, e => { cargando = null; throw e; });
+    cargando = cargando || script(BASE + 'vendor/three.min.js').then(() => { T = window.THREE; }, e => { cargando = null; throw e; });
     return cargando;
   }
   const hayWebGL = () => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } };
@@ -19,7 +19,7 @@
   /* ─── materiales ─── */
   let sprite = null;
   const cargarSprite = () => sprite || (sprite = new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = SPRITE; }));
-  const LISTA = () => window.CHCotizar.MUESTRAS;
+  const LISTA = () => window.CHCatalogo.MUESTRAS;
   function matsDe(color, cache) {
     const key = color || '__sin';
     if (cache[key]) return cache[key];
@@ -237,7 +237,8 @@
     const cam = new T.PerspectiveCamera(34, asp, 0.05, 80), giro = E.grupos.length > 1 && !E.grupos.some(g => g.p.isla) ? 0.12 : 0.5, k = { cam, dist: 3, th: Math.atan2(E.fr.x, E.fr.z) + giro, ph: 1.38, tgt: new T.Vector3(E.c.x, E.t.y * 0.46, E.c.z) };
     /* se acerca hasta que el espacio llena la imagen */
     const lo = E.c.clone().sub(E.t.clone().multiplyScalar(0.5)), hi = E.c.clone().add(E.t.clone().multiplyScalar(0.5)), v = new T.Vector3();
-    for (let d = 2; d < 20; d += 0.1) { k.dist = d; ubicar(k); cam.updateMatrixWorld(); let ok = true; for (let i = 0; i < 8 && ok; i++) { v.set(i & 1 ? lo.x : hi.x, i & 2 ? lo.y : hi.y, i & 4 ? lo.z : hi.z).applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.3) ok = false; else { v.applyMatrix4(cam.projectionMatrix); if (Math.abs(v.x) > 0.94 || Math.abs(v.y) > 0.94) ok = false; } } if (ok) break; }
+    k.llenar = () => { for (let d = 2; d < 20; d += 0.1) { k.dist = d; ubicar(k); cam.updateMatrixWorld(); let ok = true; for (let i = 0; i < 8 && ok; i++) { v.set(i & 1 ? lo.x : hi.x, i & 2 ? lo.y : hi.y, i & 4 ? lo.z : hi.z).applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.3) ok = false; else { v.applyMatrix4(cam.projectionMatrix); if (Math.abs(v.x) > 0.94 || Math.abs(v.y) > 0.94) ok = false; } } if (ok) break; } return k.dist; };
+    k.llenar();
     return k;
   }
   function ubicar(k) { const s = Math.sin(k.ph) * k.dist; k.cam.position.set(k.tgt.x + s * Math.sin(k.th), k.tgt.y + Math.cos(k.ph) * k.dist, k.tgt.z + s * Math.cos(k.th)); k.cam.lookAt(k.tgt); }
@@ -255,7 +256,9 @@
     const E = construir(esc, img, pedir), R = nuevoRender(10, 10, Math.min(2, window.devicePixelRatio || 1)), cv = R.domElement;
     cv.className = 'c3-cv'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Vista 3D del espacio'); el.innerHTML = ''; el.appendChild(cv);
     const K = camara(E, (el.clientWidth || 320) / (el.clientHeight || 300));
-    const medir = () => { const w = el.clientWidth || 320, h = el.clientHeight || 300; R.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px'; K.cam.aspect = w / h; K.cam.updateProjectionMatrix(); pedir(); };
+    const medir = () => { const w = el.clientWidth || 320, h = el.clientHeight || 300, antes = K.cam.aspect; R.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px'; K.cam.aspect = w / h; K.cam.updateProjectionMatrix(); if (Math.abs(antes / K.cam.aspect - 1) > 0.05) reencuadrar(antes); pedir(); };
+    /* al girar el celular se conserva el acercamiento que había escogido la persona */
+    const reencuadrar = antes => { const d = K.dist, a = K.cam.aspect, fit = x => { K.cam.aspect = x; K.cam.updateProjectionMatrix(); return K.llenar(); }, f0 = fit(antes), f1 = fit(a); K.dist = Math.min(20, Math.max(0.8, d * f1 / f0)); };
     function cuadro() {
       pend = false; if (!vivo || !listo) return; let sigue = false;
       for (const m of E.movs) { const d = m.t - m.a; if (Math.abs(d) > 0.002) { m.a += d * 0.2; sigue = true; } else m.a = m.t; poner(m); }

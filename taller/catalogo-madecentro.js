@@ -42,7 +42,12 @@
     'Blanco': ['tablero-aglomerado-melamina-blanco-rh-primavera', 'maderas-tableros-primadera-aglo-rh-blanco-s-2-15x2-44x0-015-agpmrbs215-madecentro_3.jpg', 'maderas-tableros-primadera-aglo-rh-blanco-s-2-15x2-44x0-015-agpmrbs215-madecentro_1.jpg'],
   };
   const foto = f => (f ? CDN + f + (f.includes('?') ? '&' : '?') + 'width=900' : '');
+  /* recortes en img/colores.jpg: 6 × 6, en este orden */
+  const MUESTRAS = ['Ámbar', 'Artiko', 'Avellana', 'Bardolino', 'Bellota', 'Blanco nevado', 'Burdeos', 'Capri', 'Cartagena', 'Ceniza', 'Duna', 'Fresno Europeo',
+    'Gales', 'Galápagos', 'Inox', 'Macadamia', 'Mamba', 'Milán', 'Nácar', 'Niebla', 'Nogal Europeo', 'Onix', 'Plomo', 'Positano', 'Roble negro', 'Rovere',
+    'Taupe', 'Tívoli', 'Toquilla', 'Cannolo', 'Cotta', 'Gold', 'Náutico', 'Ristretto', 'Blanco'];
   window.CHCatalogo = {
+    MUESTRAS,
     de(nombre) {
       const m = M[nombre]; if (!m) return null;
       return { url: 'https://madecentro.com/products/' + m[0], textura: foto(m[1]), ambiente: foto(m[2]) };

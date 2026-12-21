@@ -42,12 +42,13 @@
 
     /* 2 · un espacio: texto, renders, acabados y dibujo con medidas */
     const foto = (im, x, yy, w) => { const h = w * im.h / im.w; d.addImage(im.data, 'JPEG', x, yy, w, h, undefined, 'FAST'); F('normal', 7.5, GRIS); txt(im.pie, x, yy + h + 4); return h; };
-    const muestra = (c, x, yy) => { const i = window.CHCotizar.MUESTRAS.indexOf(c); if (i >= 0 && sprite) { const k = document.createElement('canvas'); k.width = k.height = 120; k.getContext('2d').drawImage(sprite, (i % 6) * 64 + 1, Math.floor(i / 6) * 64 + 1, 62, 62, 0, 0, 120, 120); d.addImage(k.toDataURL('image/jpeg', 0.9), 'JPEG', x, yy, 11, 11); } d.setDrawColor(...LINEA); d.setLineWidth(0.2); d.rect(x, yy, 11, 11, 'S'); };
+    const muestra = (c, x, yy) => { const i = window.CHCatalogo.MUESTRAS.indexOf(c); if (i >= 0 && sprite) { const k = document.createElement('canvas'); k.width = k.height = 120; k.getContext('2d').drawImage(sprite, (i % 6) * 64 + 1, Math.floor(i / 6) * 64 + 1, 62, 62, 0, 0, 120, 120); d.addImage(k.toDataURL('image/jpeg', 0.9), 'JPEG', x, yy, 11, 11); } d.setDrawColor(...LINEA); d.setLineWidth(0.2); d.rect(x, yy, 11, 11, 'S'); };
     for (const it of D.items) {
       F('normal', 9.5); const desc = lineas(it.desc, AN), alto1 = it.imgs[0] ? AN * it.imgs[0].h / it.imgs[0].w + 8 : 0;
       if (it !== D.items[0]) y += 3; cabe(10 + desc.length * 4.8 + alto1);
       F('bold', 16); txt(it.nombre, M, y + 5); y += 11.5; F('normal', 9.5, GRIS); txt(desc, M, y); y += desc.length * 4.8 + 1;
       if (it.imgs[0]) y += foto(it.imgs[0], M, y, AN) + 9;
+      if (D.ver && it.imgs[0]) { F('bold', 8.5, CAFE); d.textWithLink('Verlo en 3D en tu celular', X2 - d.getTextWidth('Verlo en 3D en tu celular'), y - 5, { url: D.ver }); }
       /* segunda imagen a la izquierda; acabados y qué lleva a la derecha */
       const im = it.imgs[1], wi = im ? 104 : 0, xr = im ? M + wi + 7 : M, wr = X2 - xr, vin = String(it.vinetas || '').split('\n').map(v => v.trim()).filter(Boolean);
       F('normal', 8.5); const lv = vin.map(v => lineas(v, wr - 4)), hv = lv.reduce((a, l) => a + l.length * 4.1 + 1.3, 0) + 6, hc = it.colores.length * 13 + (it.colores.length ? 7 : 0), ln = it.nota ? lineas(it.nota, wr) : [];

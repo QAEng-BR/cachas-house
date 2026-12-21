@@ -533,6 +533,25 @@
       "$other": {
         ".validate": false
       }
+    },
+    "taller-ver": {
+      "$clave": {
+        ".read": "data.child('vence').val() > now",
+        ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true)",
+        ".validate": "$clave.length >= 20 && $clave.length <= 40 && newData.hasChildren(['datos', 'creado', 'vence'])",
+        "datos": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 120000"
+        },
+        "creado": {
+          ".validate": "newData.isNumber()"
+        },
+        "vence": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 34560000000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

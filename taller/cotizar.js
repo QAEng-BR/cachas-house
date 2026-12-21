@@ -62,9 +62,7 @@
   const enEsquina = (e, b) => { if (!NO_ESQ.test(b.t)) return false; const p = paredes(e).find(x => x.s.id === b.p); return !!p && zonasEsq(e, p).some(([a, c]) => Math.min(c, b.d + b.w) - Math.max(a, b.d) > 1); };
   const AVISO_ESQ = 'En la esquina solo va el esquinero mágico: ahí no se puede poner nevera, lavaplatos, estufa ni horno';   // elementos en el piso: no se pueden superponer entre sí
   /* muestras de color: recortes del catálogo de Madecentro en img/colores.jpg (6 × 6, en este orden) */
-  const MUESTRAS = ['Ámbar', 'Artiko', 'Avellana', 'Bardolino', 'Bellota', 'Blanco nevado', 'Burdeos', 'Capri', 'Cartagena', 'Ceniza', 'Duna', 'Fresno Europeo',
-    'Gales', 'Galápagos', 'Inox', 'Macadamia', 'Mamba', 'Milán', 'Nácar', 'Niebla', 'Nogal Europeo', 'Onix', 'Plomo', 'Positano', 'Roble negro', 'Rovere',
-    'Taupe', 'Tívoli', 'Toquilla', 'Cannolo', 'Cotta', 'Gold', 'Náutico', 'Ristretto', 'Blanco'];
+  const MUESTRAS = window.CHCatalogo.MUESTRAS;
   const muestra = nombre => { const i = MUESTRAS.indexOf(nombre); return i < 0 ? '<span class="cz-mu vacia"></span>' : `<span class="cz-mu" style="background-position:${(i % 6) * 20}% ${Math.floor(i / 6) * 20}%"></span>`; };   // flechas para mover elementos fijos (mm)
 
   let ctx = null, cots = {}, online = true, reglasOk = true;
@@ -189,7 +187,7 @@
   /* ─── API para app.js ─── */
   function iniciar(c) {
     ctx = c; leer(); online = true; reglasOk = true;
-    if (window.CHPropuestas) CHPropuestas.iniciar(c); if (window.CHOperacion) CHOperacion.iniciar(c);
+    if (window.CHPropuestas) CHPropuestas.iniciar(c); if (window.CHOperacion) CHOperacion.iniciar(c); if (window.CHCompartir) CHCompartir.iniciar(c);
     const r = ctx.db.ref('taller-cotizaciones');
     const h = r.on('value', s => { reglasOk = true; mezclar(s.val() || {}); pintarEstado(); },
       err => { reglasOk = false; console.warn('taller-cotizaciones', err && err.code); pintarEstado(); });
@@ -258,6 +256,7 @@
   const confirmarBorrar = c => `<div class="cz-delc" role="alert"><span>¿Borrar la cotización de <b>${esc(c.cliente)}</b>? Se borra en todos los equipos.</span><div class="row-btns"><button class="btn btn-ghost btn-sm" type="button" data-delno>No</button><button class="btn btn-danger btn-sm" type="button" data-delsi="${esc(c.id)}">Sí, borrar</button></div></div>`;
   function borrarCot(id) {
     const c = cots[id]; if (!c) return;
+    if (c.ver && window.CHCompartir) CHCompartir.quitar(c).catch(e => console.warn('taller-ver', e.code || e.message));   // el link del cliente deja de abrir
     c.borrada = true; guardar(c); ui.confirm = null; ctx.toast('Cotización borrada');
     if (location.hash !== '#cotizar') location.hash = 'cotizar'; else render();
   }
@@ -1715,6 +1714,6 @@
   });
 
   window.CHCotizar = { iniciar, mostrar, titulo, listo: () => !!ctx, MUESTRAS, _num: num, _libres: libresEn,
-    int: { TIPOS, BLQ, plantilla, ALTOS, paredes, zonasDe, zonasEsq, cocinaDe, closetDe, tvDe, bajosVentana, colorEsp, color2Esp, despieceDe, svgFrente, despiecePared, muestra, esc, fmt, num, guardar, choquesEsp, ui, root, render,
+    int: { TIPOS, BLQ, plantilla, ALTOS, paredes, zonasDe, zonasEsq, cocinaDe, closetDe, tvDe, bajosVentana, colorEsp, color2Esp, despieceDe, svgFrente, waLink, despiecePared, muestra, esc, fmt, num, guardar, choquesEsp, ui, root, render,
       cot: id => cots[id], todas: () => Object.values(cots).filter(c => !c.borrada), hace, cotAbierta: () => rutaQ().c } };
 })();

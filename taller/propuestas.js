@@ -292,7 +292,7 @@
         items.push({ nombre: e.nombre, ...textoDe(c, e, r.info[e.id]), precio: x.precio, final: x.final, imgs, planos: CHPdf.planos(sc), colores: [...r.info[e.id].cu.colores].filter(Boolean) });
       }
       est('Armando el PDF…');
-      const blob = await CHPdf.generar({ cliente: c.cliente, ubicacion: c.ubicacion, telefono: c.telefono, items, precio: r.precio, total: r.final, anticipo: r.anticipo, cfg, empresa: emp() });
+      const blob = await CHPdf.generar({ cliente: c.cliente, ubicacion: c.ubicacion, telefono: c.telefono, items, precio: r.precio, total: r.final, anticipo: r.anticipo, cfg, empresa: emp(), ver: CHCompartir.link(c) });
       const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = `Cotizacion ${c.cliente}`.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
       msg = 'PDF descargado.' + (sin3D ? ' Este equipo no pudo hacer los renders: lleva solo el dibujo.' : '');
     } catch (e) { console.error('PDF', e); ok = false; msg = 'No se pudo generar el PDF. Intenta otra vez desde Proyectos.'; }
@@ -300,11 +300,13 @@
   }
   /* «Cotización finalizada»: queda en Proyectos como «cotización creada» (con costos, despiece y planos, solo jefes) y baja el PDF.
      Volver a finalizar actualiza la misma. No muestra ningún valor: el cliente puede estar viendo la pantalla. */
+  const conTiempo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('sin respuesta')), ms))]);
   async function finalizar(c) {
     if (ui.trabajando) return;
     if (c.estado !== 'aceptada') c.estado = 'pendiente';
     c.finalizada = Date.now(); I().guardar(c);
     ui.lista = c.id; ui.msg = ''; I().render(); window.scrollTo(0, 0);
+    try { await conTiempo(CHCompartir.crear(c), 8000); } catch (e) { console.warn('link 3D', e.code || e.message); }   // sin internet se crea después, desde Proyectos
     if (hayPrecios()) await hacerPdf(c);
     else { ui.msg = 'Quedó en Proyectos. El PDF se descarga desde allá.'; const x = $('pz-est'); if (x) x.textContent = ui.msg; }
   }
@@ -360,5 +362,5 @@
     let s; try { s = Q.svgFrente(v, p, Q.zonasDe(v, p.s)); } finally { ['sel', 'cuerpo', 'mod', 'suelto', 'cotas'].forEach(k => { Q.ui[k] = g[k]; }); }
     return aislar(s, id).replace('id="cz-svgf" ', '');
   }
-  window.CHPropuestas = { iniciar, vista, vPresu, plano, hacerPdf, hayPrecios, trabajando: () => ui.trabajando, vistaPrecios, abrir3D, variantes, partesDe, calcular, escena, elegida, textoAuto, mini, visor: () => visor && visor.ctl };
+  window.CHPropuestas = { iniciar, vista, vPresu, plano, empresa: emp, hacerPdf, hayPrecios, trabajando: () => ui.trabajando, vistaPrecios, abrir3D, variantes, partesDe, calcular, escena, elegida, textoAuto, mini, visor: () => visor && visor.ctl };
 })();
