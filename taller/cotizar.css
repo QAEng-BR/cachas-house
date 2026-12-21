@@ -369,10 +369,11 @@ body.c3-on { overflow: hidden; }
 .c3-bar button[aria-pressed="true"] { background: #F2D9A6; border-color: #F2D9A6; color: #26221E; }
 .c3 button:focus-visible { outline: 3px solid #F2D9A6; outline-offset: 2px; }
 .c3-hint { margin: 0; padding: .1rem 1rem .7rem; font-size: .8rem; color: #D8CFC4; }
-.cz-pres { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .7rem; }
-.cz-pre { display: grid; gap: .1rem; align-content: start; text-align: left; font: inherit; color: var(--dark); background: white; border: 2px solid var(--border); border-radius: 12px; padding: 0 0 .6rem; overflow: hidden; cursor: pointer; }
-.cz-pre img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; background: #EEEAE3; display: block; margin-bottom: .35rem; } .cz-pre b, .cz-pre small { padding: 0 .65rem; } .cz-pre small { color: #6b6560; line-height: 1.3; }
-.cz-pre.on { border-color: var(--cz-sel); }
+.cz-pres { display: grid; gap: .6rem; background: white; border: 1.5px solid var(--border); border-radius: 14px; padding: .8rem; margin: .4rem 0 1rem; max-width: 34rem; }
+.cz-pres label { display: grid; gap: .3rem; font-weight: 600; font-size: .9rem; }
+.cz-pres select { width: 100%; font: inherit; font-weight: 400; padding: .6rem; border: 2px solid var(--border); border-radius: 10px; background: white; color: var(--dark); }
+.cz-pres img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; background: #EEEAE3; display: block; }
+.cz-cons summary { cursor: pointer; font-size: .85rem; font-weight: 600; padding: .4rem 0; color: #6b6560; }
 .cz-v3d { margin: .3rem 0 .9rem; }
 .cz-ledb { fill: #FFD84D; pointer-events: none; }
 .pz-led { flex: 1 1 14rem; margin: 0; }

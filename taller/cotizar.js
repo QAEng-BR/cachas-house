@@ -68,7 +68,7 @@
   const muestra = nombre => { const i = MUESTRAS.indexOf(nombre); return i < 0 ? '<span class="cz-mu vacia"></span>' : `<span class="cz-mu" style="background-position:${(i % 6) * 20}% ${Math.floor(i / 6) * 20}%"></span>`; };   // flechas para mover elementos fijos (mm)
 
   let ctx = null, cots = {}, online = true, reglasOk = true;
-  const ui = { ruta: '', sel: null, cuerpo: null, mod: null, suelto: null, suAgregar: false, despSu: false, verColor: false, despiece: false, modo: 'tocar', colocar: null, paso: {}, pared: {}, confirm: null, wz: null, busca: '', editar: false, otroTipo: false };
+  const ui = { ruta: '', sel: null, cuerpo: null, mod: null, suelto: null, suAgregar: false, despSu: false, verColor: false, despiece: false, modo: 'tocar', colocar: null, paso: {}, pared: {}, pre: {}, confirm: null, wz: null, busca: '', editar: false, otroTipo: false };
   const $ = id => document.getElementById(id);
   const root = () => $('t-cotizar');
   const nid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -411,6 +411,15 @@
       ${e.forma ? `<label class="cz-notas">Notas de la visita<textarea id="cz-notas" rows="2" maxlength="1000" placeholder="Ej.: la pared de la estufa no está a plomo">${esc(e.notas || '')}</textarea></label>
       <button class="btn ${e.medido ? 'btn-ghost' : ''}" type="button" id="cz-medido">${e.medido ? '✓ Espacio medido · marcar como pendiente' : 'Listo · espacio medido ✓'}</button>` : ''}`;
   }
+  /* diseños listos: se escogen en una lista y se ve la foto antes de usarlos */
+  function selPreset(e) {
+    const L = CHPresets.lista(e.tipo); if (!L.length) return '';
+    const id = ui.pre[e.id] !== undefined ? ui.pre[e.id] : e.preset || '', q = L.find(x => x.id === id);
+    return `<div class="cz-pres"><label>Diseño listo<select id="cz-pre"><option value="">Escoge uno para empezar</option>${L.map(x => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${x.n}: ${x.d.charAt(0).toLowerCase() + x.d.slice(1)}</option>`).join('')}</select></label>
+      ${q ? `<img src="img/presets/${q.id}.jpg" alt="Diseño ${q.n}" width="480" height="320">
+      ${ui.confirm === 'pre:' + q.id ? '<p class="cz-aviso">Se reemplazan los muebles de este espacio. Toca otra vez para seguir.</p>' : ''}
+      <button type="button" class="btn" data-preset="${q.id}">${e.preset === q.id ? 'Volver a este diseño' : 'Usar este diseño'}</button>` : ''}</div>`;
+  }
   function vForma(c, e) {
     const T = TIPOS[e.tipo];
     return `<div class="cz-fdat">
@@ -418,10 +427,8 @@
         <label>Color ${muestra(e.color || c.color)}<select id="qf-color"><option value="">Igual a la cotización${c.color ? ' (' + esc(c.color) + ')' : ''}</option>${ctx.colores().map(x => `<option ${x.nombre === e.color ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
         ${selColor2(e, 'id="qf-color2"')}
       </div>
-      ${CHPresets.lista(e.tipo).length ? `<h3 class="cz-h3">Empieza con un diseño listo</h3>
-      <div class="cz-pres">${CHPresets.lista(e.tipo).map(q => `<button type="button" class="cz-pre ${e.preset === q.id ? 'on' : ''}" data-preset="${q.id}"><img src="img/presets/${q.id}.jpg" alt="" width="480" height="320" loading="lazy"><b>${q.n}</b><small>${q.d}</small></button>`).join('')}</div>
-      ${ui.confirm && ui.confirm.startsWith('pre:') ? `<p class="cz-aviso">Se reemplazan los muebles de este espacio. Toca otra vez <b>${CHPresets.de(ui.confirm.slice(4)).n}</b> para seguir.</p>` : ''}
-      <h3 class="cz-h3">O escoge la forma y ármalo</h3>` : '<h3 class="cz-h3">¿Qué forma tiene?</h3>'}
+      ${selPreset(e)}
+      <h3 class="cz-h3">${CHPresets.lista(e.tipo).length ? 'O escoge la forma y ármalo' : '¿Qué forma tiene?'}</h3>
       <div class="cz-formas">${T.formas.map(f => `<button type="button" class="cz-forma ${e.forma === f ? 'on' : ''}" data-forma="${f}">
         <svg viewBox="0 0 40 36" aria-hidden="true"><path d="${FORMAS[f][1]}"/></svg><span>${FORMAS[f][0]}</span></button>`).join('')}</div>
       ${ui.confirm && ui.confirm.startsWith('forma:') ? `<p class="cz-aviso">Ya hay paredes dibujadas. Toca otra vez <b>${FORMAS[ui.confirm.slice(6)][0]}</b> para reemplazarlas.</p>` : ''}
@@ -1035,7 +1042,7 @@
       ${cs.map((c, k) => { const pl = planes[k], cnt = (attr, n, max, t) => `<span class="cz-ccnt"><small>${t}</small><span class="wz-cnt"><button type="button" data-${attr}="${c.i}" data-cd="-1" aria-label="Menos ${t.toLowerCase()} en C${c.i + 1}" ${n ? '' : 'disabled'}>−</button><b>${n}</b><button type="button" data-${attr}="${c.i}" data-cd="1" aria-label="Más ${t.toLowerCase()} en C${c.i + 1}" ${n < max ? '' : 'disabled'}>+</button></span></span>`;
         return `<div class="cz-clc ${ui.cuerpo === c.i ? 'on' : ''}" data-foco="c${c.i}"><label class="cz-clr ${ui.cuerpo === c.i ? 'on' : ''}"><span>C${c.i + 1} · ${fmt(c.w)} mm${corr || walk ? '' : ` · ${c.nd} ${c.nd > 1 ? 'puertas' : 'puerta'}`}</span><select data-cdist="${c.i}" aria-label="Distribución del cuerpo ${c.i + 1}">${opts(c.dist)}</select></label>
           ${pl.maxCaj || pl.maxEnt || pl.nCaj || pl.nEnt ? `<div class="cz-cccnt">${pl.maxCaj || pl.nCaj ? cnt('ccj', pl.nCaj, pl.maxCaj, 'Cajones') : ''}${pl.maxEnt || pl.nEnt ? cnt('cen', pl.nEnt, pl.maxEnt, 'Entrepaños') : ''}</div>` : ''}</div>`; }).join('')}
-      <p class="cz-hint">Cajones: máximo ${RB.cajonesMax} en un grupo de hasta ${RB.cajoneraMax / 10} cm, cada uno con mínimo ${RB.cajonMinUtil / 10} cm útiles. Entrepaños: mínimo ${RB.entrepanoMinLibre / 10} cm libres entre ellos.</p>
+      <details class="cz-cons"><summary>Consideraciones</summary><p class="cz-hint">Cajones: máximo ${RB.cajonesMax} en un grupo de hasta ${RB.cajoneraMax / 10} cm, cada uno con mínimo ${RB.cajonMinUtil / 10} cm útiles. Entrepaños: mínimo ${RB.entrepanoMinLibre / 10} cm libres entre ellos.</p></details>
       <label class="cz-clr"><span>Puertas</span><select data-clt aria-label="Tipo de puertas"><option value="batientes">Batientes (con bisagra)</option><option value="corredizas" ${corr ? 'selected' : ''}>Corredizas (riel abajo)</option><option value="walkin" ${walk ? 'selected' : ''}>Walking closet (sin puertas)</option></select></label>
       ${ventanasCl(e, p).map((b, k) => `<label class="cz-clr"><span>Debajo de la ventana${ventanasCl(e, p).length > 1 ? ' ' + (k + 1) : ''} <small>${fmt(b.w)} × ${fmt(b.piso - RB.bajo.zocalo - 30)} mm</small></span><select data-clbv="${esc(b.id)}" aria-label="Mueble debajo de la ventana"><option value="">Nada</option>${Object.entries(BV).map(([kk, n]) => `<option value="${kk}" ${(cl.bv || {})[b.id] === kk ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}
       ${selColor2(e)}<label class="cz-sw"><input type="checkbox" data-clp ${e.cerrado ? 'checked' : ''}><span>${walk ? 'Ver con el color de la madera' : 'Ver con puertas'}</span></label>
@@ -1399,7 +1406,7 @@
     if (d.preset) {
       const hay = r.e.bloques.length || Object.keys(r.e.paredes).length;
       if (hay && ui.confirm !== 'pre:' + d.preset) { ui.confirm = 'pre:' + d.preset; render(); return; }
-      ui.confirm = null; let no = [];
+      ui.confirm = null; delete ui.pre[r.e.id]; let no = [];
       cambiar(e => { no = CHPresets.aplicar(e, d.preset, plantilla); });
       const e = actual().e, P = paredes(e); ui.modo = 'tocar'; ui.pared[e.id] = P[0].s.id;
       if (P.length === 1 && e.tipo !== 'cocina') { ui.paso[e.id] = 'frente'; ui.sel = null; render(); const i = $('qf-l'); if (i) i.focus(); }
@@ -1519,6 +1526,7 @@
     if (t.closest('#cz-blf')) { guardarBloque(t.closest('#cz-blf')); redibujar(); return; }
     if (!r.e) return;
     if (t.id === 'qf-nombre') { const v = t.value.trim(); if (v) { cambiar(e => { e.nombre = v.slice(0, 60); }); ctx.retitular(); } return; }
+    if (t.id === 'cz-pre') { ui.pre[r.e.id] = t.value; ui.confirm = null; render(); return; }
     if (t.id === 'qf-color') { cambiar(e => { e.color = t.value; }); return; }
     if (t.id === 'qf-color2' || t.dataset.color2 !== undefined) { cambiar(e => { e.color2 = t.value; }); render(); return; }
     if (t.id === 'qf-l' || t.id === 'qf-techo') {

@@ -88,7 +88,7 @@ describe('Cotizaciones · planta y frente', () => {
     await entrar(page, 'nicolas'); await nueva(page);
     const id = await idActual(page);
     await page.click('.cz-espr:has-text("Cocina")'); await espera(page);
-    assert.match(await texto(page, '#t-cotizar'), /Empieza con un diseño listo.*O escoge la forma y ármalo/);
+    assert.match(await texto(page, '#t-cotizar'), /Diseño listo.*O escoge la forma y ármalo/);
     await page.click('[data-forma=l]'); await espera(page);
     // primera pared seleccionada, se escribe y Enter pasa a la siguiente
     assert.match(await texto(page, '.cz-ptit'), /Pared 1/);

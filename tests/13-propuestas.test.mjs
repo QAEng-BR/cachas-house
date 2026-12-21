@@ -47,8 +47,9 @@ describe('Diseño listo en la pantalla', () => {
   it('escoger un diseño arma el espacio, al escribir las medidas se acomoda solo y se ve igual en 3D', async () => {
     const c = cotLista(); c.espacios = [{ id: 'eco', nombre: 'Cocina', tipo: 'cocina', color: '', color2: 'Nogal Europeo', tramos: [], bloques: [], paredes: {}, notas: '' }];
     const { page, ctx, errores } = await listo({ hash: 'q-cotprueba/eco', cot: c });
-    assert.equal(await page.$$eval('.cz-pre', e => e.length), 6);
-    assert.ok(await page.$$eval('.cz-pre img', async l => (await Promise.all(l.map(i => { i.loading = 'eager'; return i.decode().then(() => i.naturalWidth === 480, () => false); }))).every(Boolean)), 'todas las fotos existen');
+    assert.equal(await page.$$eval('#cz-pre option', e => e.length), 7, 'seis diseños de cocina en la lista');
+    assert.deepEqual(await page.evaluate(async () => (await Promise.all(CHPresets.LISTA.map(p => { const i = new Image(); i.src = `img/presets/${p.id}.jpg`; return i.decode().then(() => null, () => p.id); }))).filter(Boolean)), [], 'todos tienen foto');
+    await page.selectOption('#cz-pre', 'c-l'); assert.ok(await page.isVisible('.cz-pres img'), 'se ve la foto antes de usarlo');
     await page.click('[data-preset=c-l]'); await espera(page, 150);
     assert.match(await texto(page, '.cz-ptit'), /Pared 1/);
     await page.fill('#cz-l', '4000'); await page.press('#cz-l', 'Enter'); await page.fill('#cz-l', '3000'); await page.press('#cz-l', 'Enter'); await espera(page, 150);
