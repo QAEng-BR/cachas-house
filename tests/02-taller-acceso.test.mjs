@@ -1,5 +1,5 @@
 /* App del taller: entrada, permisos por rol y cierre de sesión. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, PIN } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';

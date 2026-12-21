@@ -1,6 +1,6 @@
 /* Materiales del proyecto: subir el Excel de cortes, recepción (llegaron N de M, agrupado), faltantes que se cubren
    con sobrantes, inventario del proyecto y pasar madera a sobrantes (con historial de dónde a dónde y quién). */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';

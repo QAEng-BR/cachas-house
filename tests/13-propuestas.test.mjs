@@ -1,5 +1,5 @@
 /* Diseños listos, propuestas (3 variantes), 3D, presupuesto, lista de precios y PDF de una cotización. Todos los precios son inventados. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, texto, espera, db, pesos } from './support/helpers.mjs';

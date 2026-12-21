@@ -1,5 +1,5 @@
 /* Cada parte de la app funciona sola (config.js → MODULOS): cotizador, inventario, costos o proyectos. La marca sale de config.js (MARCA). */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';

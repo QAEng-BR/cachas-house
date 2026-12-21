@@ -1,7 +1,7 @@
 /* Cotizaciones · toma de medidas (solo jefes): 5 preguntas, espacios (cocina, closets de varios cuartos, TV),
    forma → planta (paredes con medida, elementos fijos, espacio libre) → frente, y funcionamiento sin internet
    (se guarda en el equipo y se sube a Firebase al volver la señal). */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir as abrirApp, entrar, texto, espera, db, dbSet } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';

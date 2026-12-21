@@ -1,6 +1,6 @@
 /* Cotización → Proyecto: al finalizar queda en Proyectos como «cotización creada» con costos, despiece y planos (solo jefes);
    cuando el cliente acepta pasa a «proyecto en progreso» con módulos, materiales, valor y WhatsApp. En la pantalla del cliente nunca hay valores. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
@@ -49,7 +49,7 @@ describe('Cotización y Proyectos', () => {
     const { page, ctx, errores } = await listo({ cot: { ...cotLista(), estado: 'pendiente', finalizada: 5 }, hash: 'c-cotprueba' });
     const esp = await page.evaluate(() => { const c = CHCotizar.int.cotAbierta(); return { v: CHPropuestas.calcular(c).final, m: CHOperacion.modulosDe(c).reduce((a, x) => a + x.n, 0), mat: CHOperacion.materiales(c).length }; });
     await page.click('[data-opasar]'); await page.click('[data-opno]'); await page.click('[data-opasar]'); await page.click('[data-opsi]'); await espera(page, 900);
-    const code = await page.evaluate(() => location.hash.slice(3)); assert.match(code, /^[A-Z]{3}-\d{3}$/);
+    const code = await page.evaluate(() => location.hash.slice(3)); assert.match(code, /^[A-Z]{3}-[A-Z2-9]{5}$/);
     const p = await db(page, 'cachas-projects/' + code); assert.deepEqual(Object.keys(p).sort(), ['client', 'deliveryDate', 'delayReason', 'project', 'status', 'updatedAt'].sort(), 'lo público no lleva valor ni teléfono'); assert.equal(p.status, 0);
     assert.equal((await db(page, 'taller-costos/' + code)).valor, esp.v); assert.equal((await db(page, 'taller/avance/' + code)).total, esp.m); assert.equal((await db(page, 'cachas-private/' + code)).phone, '300 123 4567');
     const mat = await db(page, 'taller/materiales/' + code); assert.equal(Object.keys(mat.items).length, esp.mat); assert.ok(mat.info.piezas > 20);

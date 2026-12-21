@@ -90,7 +90,7 @@ Todo en milímetros.
 - **Cajones dentro del closet**: frente con canto grueso por los 4 lados, como las puertas.
 
 - **Presupuesto en la app** (dic 2026): se usa la lista de Costos.xlsx y la fórmula de Nicolás (imprevistos 5 %, herramientas 2 %, ganancia 25 % del precio de venta); el Excel tenía 7 %, 5 % y 20 %. Se cambia en cada cotización.
-- **Luz de ambiente**: como las luces van siempre incluidas (68), la app pone LED bajo las alacenas y arriba dentro de cada cuerpo de closet; se puede quitar por espacio.
+- **Luz de ambiente**: como las luces van siempre incluidas (68), la app pone LED bajo las alacenas y, en closets, una cinta vertical en cada lateral de cada cuerpo (2 × alto); se puede quitar por espacio.
 
 ## Pendiente de confirmar con Nicolás
 

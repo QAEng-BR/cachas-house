@@ -1,5 +1,5 @@
 /* Cotizar por tarjetas: se llena por partes con Atrás / Siguiente, se puede volver a cualquiera y tocar el dibujo lleva a la tarjeta del mueble. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';

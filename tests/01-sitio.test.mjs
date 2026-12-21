@@ -1,5 +1,5 @@
 /* Páginas públicas del sitio: cargan sin errores, sin desbordarse en celular y con su navegación. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, CEL, PC, texto, espera } from './support/helpers.mjs';
 import { equipo, conProyectos } from './support/seed.mjs';

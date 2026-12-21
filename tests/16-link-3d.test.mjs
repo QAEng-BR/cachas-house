@@ -1,5 +1,5 @@
 /* Link del 3D para el cliente: se crea desde Proyectos (o al finalizar), se lee solo con la clave, no lleva precios ni datos personales, vence y se puede quitar. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, db, CEL } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
@@ -57,5 +57,15 @@ describe('Link del 3D para el cliente', () => {
     const caja = await page.$eval('#lienzo canvas', c => { const r = c.getBoundingClientRect(); return [r.width, r.height]; }); assert.ok(caja[0] === 390 && caja[1] > 300);
     assert.equal(pedidos.filter(u => /firebaseio/.test(u)).length, 1); assert.deepEqual(errores, []); await ctx.close();
     for (const [resp, clave] of [[{ status: 401, json: { error: 'Permission denied' } }, 'b'.repeat(22)], [{ json: null }, 'corta']]) { const x = await cliente(resp, clave); await espera(x.page, 300); assert.match(await texto(x.page, '#msg'), /ya no está disponible/); assert.deepEqual(x.errores, []); await x.ctx.close(); }
+  });
+  it('la página del cliente cabe en celulares, tabletas y computador, parada y acostada', async () => {
+    const o = await enProyectos(); await o.page.click('[data-opver3d]'); await espera(o.page, 400); const v = Object.values(await db(o.page, 'taller-ver'))[0]; await o.ctx.close();
+    const { page, ctx, errores } = await cliente({ json: v }); await page.waitForFunction(() => window.__ver, null, { timeout: 30000 }); const mal = [];
+    for (const [width, height] of [[320, 568], [375, 667], [390, 844], [844, 390], [667, 375], [768, 1024], [1180, 820], [1440, 900]]) {
+      await page.setViewportSize({ width, height }); await espera(page, 250);
+      const r = await page.evaluate(() => { const c = document.querySelector('#lienzo canvas').getBoundingClientRect(), w = document.querySelector('#wa').getBoundingClientRect(); return { sobra: document.documentElement.scrollWidth - innerWidth, alto: c.height, wa: w.width > 100 && w.right <= innerWidth + 1, ancho: c.width === innerWidth }; });
+      if (r.sobra > 0 || r.alto < 200 || !r.wa || !r.ancho) mal.push([width, height, r]);
+    }
+    assert.deepEqual(mal, []); assert.deepEqual(errores, []); await ctx.close();
   });
 });

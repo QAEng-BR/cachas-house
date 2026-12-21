@@ -1,0 +1,37 @@
+# Corre todas las pruebas gratis en GitHub cada vez que se sube un cambio (repositorio público = minutos sin costo).
+# Para activarlo: en GitHub → Add file → Create new file → .github/workflows/pruebas.yml y pegar este contenido.
+# (No va activado en el repo porque subirlo por git pide un token con permiso "workflow".)
+name: Pruebas
+on:
+  push:
+  pull_request:
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: tests } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tests/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: informe-chrome, path: tests/informe, retention-days: 7 }
+  safari:   # motor del iPhone y el iPad; informa pero no bloquea
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    defaults: { run: { working-directory: tests } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tests/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run safari
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: informe-safari, path: tests/informe, retention-days: 7 }

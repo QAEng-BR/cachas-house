@@ -1,5 +1,5 @@
 /* Proyectos del taller: lista, crear y editar, módulos, entregar y tiempos (Nico vs equipo vs real). */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
@@ -28,7 +28,7 @@ describe('Taller · proyectos', () => {
     await page.fill('#np-client', 'Laura Díaz'); await page.fill('#np-phone', '+57 315 444 5555');
     await page.click('#np-save'); await espera(page, 400);
     const code = (await page.evaluate(() => location.hash)).replace('#p-', '');
-    assert.match(code, /^[A-Z]{3}-\d{3}$/);
+    assert.match(code, /^[A-Z]{3}-[A-Z2-9]{5}$/);
     assert.equal(await texto(page, '#d-name'), 'Closet niños · Manga');
     assert.match(await texto(page, '.av-top'), /0 de 5 hechos/);
     assert.deepEqual(await db(page, 'taller/avance/' + code + '/total'), 5);

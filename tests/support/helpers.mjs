@@ -1,5 +1,6 @@
 /* Utilidades comunes de las pruebas. */
-import { chromium } from 'playwright';
+import * as pw from '@playwright/test';
+import { navegador } from './prueba.mjs';
 import { iniciarServidor } from './server.mjs';
 
 export const PIN = '123456';
@@ -9,7 +10,7 @@ export const PC = { width: 1280, height: 860 };
 /* Abre el navegador y el servidor una vez por archivo de pruebas. */
 export async function entorno() {
   const srv = await iniciarServidor();
-  const browser = await chromium.launch();
+  const browser = await pw[navegador()].launch();
   return { srv, browser, cerrar: async () => { await browser.close(); await srv.cerrar(); } };
 }
 

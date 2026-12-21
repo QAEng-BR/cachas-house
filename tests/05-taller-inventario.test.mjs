@@ -1,5 +1,5 @@
 /* Inventario de melamina RH (agrupado por color) e historial de movimientos. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';

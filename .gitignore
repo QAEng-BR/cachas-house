@@ -6,3 +6,5 @@ Costos.xlsx
 _build_*.py
 Claude outputs/
 test-results/
+tests/informe/
+tests/resultados/

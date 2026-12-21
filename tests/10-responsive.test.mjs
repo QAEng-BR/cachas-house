@@ -2,10 +2,10 @@
    Falla si algo se sale por los lados (scroll horizontal o elementos cortados).
    Nota: se usa el motor de Chrome con el tamaño, densidad y "user agent" de cada equipo; Safari real (WebKit) no está disponible aquí.
    Con SHOTS=carpeta guarda capturas de cada pantalla para revisarlas a ojo. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after, paralelo } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import playwright from 'playwright';
+import * as playwright from '@playwright/test';
 import { entorno, abrir, entrar, espera } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
 import { cotLista } from './support/cotizacion.mjs';
@@ -69,6 +69,7 @@ const conTodo = () => {
 };
 
 describe('Responsive en iPhone, iPad y Android', () => {
+  paralelo();
   for (const d of EQUIPOS) {
     it(d.nombre + ` · ${d.viewport.width}×${d.viewport.height}`, async () => {
       const { nombre, viewport, ...ctxOpts } = d;

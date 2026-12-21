@@ -1,5 +1,5 @@
 /* App instalable: manifiesto, íconos, service worker (abre sin internet), aviso de versión nueva y de sin señal. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, texto, espera } from './support/helpers.mjs';

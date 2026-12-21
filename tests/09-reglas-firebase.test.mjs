@@ -1,5 +1,5 @@
 /* Reglas de Firebase: las pruebas usan las reglas reales y la app no debe necesitar cambios en Firebase. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';

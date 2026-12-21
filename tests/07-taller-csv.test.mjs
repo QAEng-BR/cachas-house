@@ -1,5 +1,5 @@
 /* CSV de un proyecto (solo jefes): se descarga con los datos y cuentas correctas, listo para Excel en español. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, espera, PC } from './support/helpers.mjs';

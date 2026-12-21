@@ -1,6 +1,6 @@
 /* Finanzas (pestaña Costos, solo jefes): abonos del cliente con el reparto 60/20/20, gastos por tipo,
    presupuesto, ganancia, caja, totales y vista de gastos. Se revisa que los valores se muevan y se vean bien. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, db, pesos } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';

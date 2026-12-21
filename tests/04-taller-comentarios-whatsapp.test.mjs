@@ -1,5 +1,5 @@
 /* Comentarios, avisos al equipo y mensajes de WhatsApp (al jefe, al grupo y al cliente por cambio de etapa). */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir, entrar, texto, espera, db, dbPush } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';

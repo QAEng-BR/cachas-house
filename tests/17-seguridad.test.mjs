@@ -1,5 +1,5 @@
 /* Seguridad: textos maliciosos en cualquier dato no se vuelven HTML, al salir no quedan datos en el equipo, códigos difíciles de adivinar y política de contenido. */
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';
