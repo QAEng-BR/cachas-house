@@ -638,14 +638,14 @@
     const p = P.find(x => x.s.id === pid), z = zonasDe(e, p.s);
     const sel = ui.sel && ui.sel.k === 'blq' ? e.bloques.find(b => b.id === ui.sel.id && b.p === pid) : null;
     return `<div class="cz-chips">${P.map(x => `<button type="button" class="chip ${x.s.id === pid ? 'on' : ''}" data-pared="${esc(x.s.id)}">P${x.n} · ${x.s.ok ? fmt(x.s.l) : '¿?'}</button>`).join('')}</div>
-      <div class="cz-dib"><div class="cz-lienzo">${svgFrente(e, p, z)}</div>${verOpc(e, z)}</div>
+      <div class="cz-dib"><div class="cz-lienzo ${ui.cotas ? 'cotas' : ''}">${svgFrente(e, p, z)}</div>${verOpc(e, z)}</div>
       <div class="cz-panel">${errHtml(e, p, z)}${sel ? panelBloque(sel, p, true) : tarjetas(e, seccionesFrente(e, p, z))}</div>`;
   }
   /* interruptores de lo que se ve en el dibujo */
   function verOpc(e, z) {
     const at = z.closet ? 'data-clp' : e.tipo === 'cocina' ? 'data-kp' : e.tipo === 'tv' ? 'data-tvp' : '';
     const walk = z.closet && (z.cl || {}).tipoP === 'walkin';
-    return `<div class="cz-opc">${at ? `<label class="cz-sw"><input type="checkbox" ${at} ${e.cerrado ? 'checked' : ''}><span>${walk ? 'Color de la madera' : 'Puertas'}</span></label>` : ''}</div>`;
+    return `<div class="cz-opc">${at ? `<label class="cz-sw"><input type="checkbox" ${at} ${e.cerrado ? 'checked' : ''}><span>${walk ? 'Color de la madera' : 'Puertas'}</span></label>` : ''}<label class="cz-sw"><input type="checkbox" data-cotas ${ui.cotas ? 'checked' : ''}><span>Medidas</span></label></div>`;
   }
   function seccionesFrente(e, p, z) {
     const M = z.closet ? panelCloset(e, p, z) : e.tipo === 'cocina' && (z.bajos || z.altos) ? panelCocina(e, p, z) : e.tipo === 'tv' && z.mueble ? panelTV(e, p, z) : {};
@@ -1136,6 +1136,7 @@
         if (d.k === 'zapato') s += `<line class="cz-zap" x1="${xi}" y1="${Y(base + d.y)}" x2="${xi + wi}" y2="${Y(base + d.y + 70)}" stroke-width="${Gr}"/>`;
         if (d.k === 'pantalon') for (let x = xi + 40; x < xi + wi - 30; x += 60) s += `<line class="cz-tubo" x1="${x}" y1="${Y(base + d.y + d.h - 40)}" x2="${x}" y2="${Y(base + d.y + 100)}" stroke-width="${u * 0.3}"/>`;
       }
+      if (e.led !== false && verInt) s += ledSvg(xi, wi, Y(lay.top - Gr), lay.alto - 2 * Gr, u);   // luz en los dos laterales
       if (lay.maletero) s += `<rect class="cz-mod male${CER ? MAD2 : ''}" x="${x0}" y="${Y(lay.top + lay.maletero)}" width="${c.w}" height="${lay.maletero}"/>`;
       if (lay.maletero && CER && walk) s += `<rect class="cz-hueco" x="${xi}" y="${Y(lay.top + lay.maletero - Gr)}" width="${wi}" height="${lay.maletero - 2 * Gr}"/>`;
       const hojas = (yb, h, M) => { let t = ''; for (let k = 0; k < c.nd; k++) { const pw = c.w / c.nd; t += `<rect class="${CER ? 'cz-pta' + M : 'cz-ptal'}" x="${x0 + k * pw + RB.luz / 2}" y="${Y(yb + h - RB.luz / 2)}" width="${pw - RB.luz}" height="${h - RB.luz}"/>`; } return t; };
@@ -1151,13 +1152,15 @@
   }
   function svgFrente(e, p, z) {
     const L = p.s.l, H = e.techo || ALTOS.techo, pad = Math.max(L, H) * 0.12, u = Math.max(L + 2 * pad, H + 2 * pad) / 100;
+    const ct = ui.cotas ? CHCotas.de(CHPropuestas.escena(e).marcos[p.n - 1], H, { cerrado: e.cerrado }) : null, mg = ct ? CHCotas.margen(u) : { izq: pad, der: pad, arriba: pad, abajo: pad };
+    const VW = L + mg.izq + mg.der, VH = H + mg.arriba + mg.abajo;
     const Y = h => H - h;   // y del dibujo desde la altura sobre el piso
     const p1 = maderaPat(colorEsp(e), 'cz-madera'), p2 = maderaPat(color2Esp(e), 'cz-madera2');
     const otros = [...new Set(Object.values((z.mod || {}).col || {}).concat((z.sueltos || []).map(m => m.color)).filter(c => MUESTRAS.includes(c)))];   // módulos con color propio
     const px = otros.map(c => maderaPat(c, 'cz-mc-' + MUESTRAS.indexOf(c))).join(''), st = otros.length ? `<style>${otros.map(c => `.cz-svg .mc${MUESTRAS.indexOf(c)}{fill:url(#cz-mc-${MUESTRAS.indexOf(c)}) !important}`).join('')}</style>` : '';
     const defs = p1 || p2 || px ? `<defs>${p1}${p2}${px}${st}</defs>` : '';
     MAD = MADB = p1 ? ' mad' : ''; MAD2 = p2 ? ' mad2' : MAD; CER = !!e.cerrado;
-    let s = `<svg id="cz-svgf" class="cz-svg cz-fr" viewBox="${-pad} ${-pad} ${L + 2 * pad} ${H + 2 * pad}" style="aspect-ratio:${Math.round(L + 2 * pad)} / ${Math.round(H + 2 * pad)}" role="img" aria-label="Frente de la pared">${defs}
+    let s = `<svg id="cz-svgf" class="cz-svg cz-fr" viewBox="${-mg.izq} ${-mg.arriba} ${VW} ${VH}" style="aspect-ratio:${Math.round(VW)} / ${Math.round(VH)}" role="img" aria-label="Frente de la pared${ct ? ' con medidas' : ''}">${defs}
       <rect class="cz-muro" x="0" y="0" width="${L}" height="${H}"/>`;
     const blqs = e.bloques.filter(b => b.p === p.s.id).sort((a, b) => (/^(estufa|lavaplatos|horno)$/.test(a.t) ? 1 : 0) - (/^(estufa|lavaplatos|horno)$/.test(b.t) ? 1 : 0));   // la línea del mesón va encima
     const zona = (y0, y1, cls, txt, bloquea) => {
@@ -1193,10 +1196,11 @@
         <text x="${(x0 + x1) / 2}" y="${Y((b.piso + Math.min(top, H)) / 2)}" font-size="${u * 1.9}">${esc(B.n)}</text></g>`;
     }
     s += svgSueltos(e, p, z, Y, u);
-    s += svgDistancias(e, p, Y, u, alto0);
+    if (!ct) s += svgDistancias(e, p, Y, u, alto0);
     s += svgChoques(e, p, z, Y, u);
-    s += tits + `<line class="cz-piso" x1="${-pad * 0.6}" y1="${H}" x2="${L + pad * 0.6}" y2="${H}" stroke-width="${u * 0.8}"/>
-      <text class="cz-med" x="${L / 2}" y="${H + pad * 0.62}" font-size="${u * 2.6}">${p.s.ok ? fmt(L) : '¿' + fmt(L) + '?'} mm</text>
+    s += tits + `<line class="cz-piso" x1="${-pad * 0.6}" y1="${H}" x2="${L + pad * 0.6}" y2="${H}" stroke-width="${u * 0.8}"/>`;
+    if (ct) return s + CHCotas.svg(ct, { Y, u, H }) + '</svg>';
+    s += `<text class="cz-med" x="${L / 2}" y="${H + pad * 0.62}" font-size="${u * 2.6}">${p.s.ok ? fmt(L) : '¿' + fmt(L) + '?'} mm</text>
       <text class="cz-med" x="${-pad * 0.55}" y="${H / 2}" font-size="${u * 2.4}" transform="rotate(-90 ${-pad * 0.55} ${H / 2})">techo ${fmt(H)}</text></svg>`;
     return s;
   }
@@ -1604,6 +1608,7 @@
     if (t.closest('#cz-blf')) { guardarBloque(t.closest('#cz-blf')); redibujar(); return; }
     if (!r.e) return;
     if (t.id === 'qf-nombre') { const v = t.value.trim(); if (v) { cambiar(e => { e.nombre = v.slice(0, 60); }); ctx.retitular(); } return; }
+    if (t.dataset.cotas !== undefined) { ui.cotas = t.checked; render(); return; }
     if (t.id === 'cz-pre') { ui.pre[r.e.id] = t.value; ui.confirm = null; render(); return; }
     if (t.id === 'qf-color') { cambiar(e => { e.color = t.value; }); return; }
     if (t.dataset.color1 !== undefined) { cambiar(e => { e.color = t.value; }); render(); return; }

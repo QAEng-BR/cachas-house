@@ -4,7 +4,7 @@
    · SDK de Firebase y fuentes (URLs con versión fija): primero la copia guardada.
    · Los datos (Firebase Realtime Database / Auth) nunca pasan por aquí: siempre en vivo. */
 const CACHE = 'cachas-taller-v7';
-const SHELL = ['./', './index.html', './app.js', './xlsx.js', './xlsx-leer.js', './materiales.js', './biblioteca.js', './catalogo-madecentro.js', './cotizar.js', './cotizar.css', './presupuesto.js', './tres.js', './cotizacion-pdf.js', './presets.js', './propuestas.js', './vendor/three.min.js', './vendor/jspdf.umd.min.js', './vendor/poppins.js', './config.js', './manifest.webmanifest', './version.json',
+const SHELL = ['./', './index.html', './app.js', './xlsx.js', './xlsx-leer.js', './materiales.js', './biblioteca.js', './catalogo-madecentro.js', './cotas.js', './cotizar.js', './cotizar.css', './presupuesto.js', './tres.js', './cotizacion-pdf.js', './presets.js', './propuestas.js', './vendor/three.min.js', './vendor/jspdf.umd.min.js', './vendor/poppins.js', './config.js', './manifest.webmanifest', './version.json',
   '../images/logo/logo-light.png', './img/icon-180.png', './img/colores.jpg', './img/icon-192.png', './img/icon-512.png'];
 SHELL.push(...['c-lineal', 'c-torre', 'c-l', 'c-l-luz', 'c-u', 'c-isla', 'k-pareja', 'k-corredizas', 'k-ventana', 'k-walk-l', 'k-walk-u', 't-flotante', 't-torres', 't-listones', 't-piso'].map(i => './img/presets/' + i + '.jpg'));   // fotos de los diseños listos
 const STATIC_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];

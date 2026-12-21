@@ -62,8 +62,8 @@
   /* luz de ambiente: Nicolás la incluye siempre (68); bajo las alacenas en cocina y arriba dentro de cada cuerpo en closet. Se quita con espacio.led = false */
   function ledDe(e, p, z) {
     if (e.led === false) return [];
-    if (e.tipo === 'cocina' && z.altos) { const lay = I().cocinaDe(e, p, z); return lay.altos.filter(m => !/^(campana|sobre-nevera|ninguna)$/.test(m.tipo) && !m.y0).map(m => ({ x: m.x, w: m.w, y: lay.alac0 - 7, z: B().R.alacena.fondo - 70 })); }
-    if (e.tipo === 'closet' && z.closet) { const lay = I().closetDe(e, p, z), G = B().R.grosor; return lay.cuerpos.map(c => ({ x: c.x + G, w: c.w - 2 * G, y: lay.top - G - 7, z: lay.fondo - 40 })); }
+    if (e.tipo === 'cocina' && z.altos) { const lay = I().cocinaDe(e, p, z); return lay.altos.filter(m => !/^(campana|sobre-nevera|ninguna)$/.test(m.tipo) && !m.y0).map(m => ({ x: m.x, w: m.w, h: 6, y: lay.alac0 - 7, z: B().R.alacena.fondo - 70, m: m.w })); }
+    if (e.tipo === 'closet' && z.closet) { const lay = I().closetDe(e, p, z), G = B().R.grosor; return lay.cuerpos.flatMap(c => [c.x + G, c.x + c.w - G - 6].map((x, i) => ({ x, w: 6, y: lay.Z + G + 20, h: lay.alto - 2 * G - 40, z: lay.fondo - 60, m: lay.alto - 2 * G, luz: i ? 0 : c.w / 2 - G }))); }   // en los dos laterales, de arriba a abajo
     return [];
   }
   /* ─── despiece de todo el espacio, junto por color ─── */
@@ -91,8 +91,8 @@
         if (lay.verts.length || lay.tabla || lay.rec) { cu.colores.add(arriba); add(arriba, B().despieceTV(lay, 'arriba')); }
         nMod += lay.mods.length + lay.verts.length + (lay.rec ? 2 : 0) + (lay.tabla ? 0.5 : 0); cu.tv += lay.mods.length; cu.verts += lay.verts.length; cu.rec = cu.rec || !!lay.rec; cu.tabla = cu.tabla || !!lay.tabla; cu.flotante = cu.flotante || lay.flotante;
       }
-      const ml = ledDe(e, p, z).reduce((a, l) => a + l.w, 0) / 1000;
-      if (ml) add(base, { piezas: [], herrajes: [{ nombre: e.tipo === 'cocina' ? 'Cinta LED bajo las alacenas (m)' : 'Cinta LED dentro del closet (m)', cant: Math.round(ml * 100) / 100, unidad: 'm' }] });
+      const ml = ledDe(e, p, z).reduce((a, l) => a + l.m, 0) / 1000;
+      if (ml) add(base, { piezas: [], herrajes: [{ nombre: e.tipo === 'cocina' ? 'Cinta LED bajo las alacenas (m)' : 'Cinta LED en los laterales del closet (m)', cant: Math.round(ml * 100) / 100, unidad: 'm' }] });
       for (const m of z.sueltos || []) { const c = m.color || (/^(alto|maletero)$/.test(m.cat) ? arriba : base); cu.colores.add(c); add(c, B().moduloSuelto(m)); nMod++; cu.sueltos++; }
     }
     return { partes: [...por].map(([color, ds]) => ({ color, d: B().juntar(ds) })), nMod, cu };
@@ -121,7 +121,7 @@
     if (cu.tabla) v.push('Panel detrás del televisor'); if (cu.rec) v.push('Pared recubierta con listones');
     const cj = suma(/^Riel oculto/); if (cj) v.push(pl(cj, 'cajón', 'cajones') + ' con riel oculto de cierre lento');
     if (hay(/^Bisagra/)) v.push('Puertas con bisagras de cierre lento'); if (hay(/^Puerta de vidrio/)) v.push('Vitrinas de vidrio con marco de aluminio negro');
-    if (hay(/^Cinta LED bajo/)) v.push('Luz LED cálida bajo las alacenas'); if (hay(/^Cinta LED dentro/)) v.push('Luz LED cálida dentro del closet'); if (hay(/^Cinta LED en/)) v.push('Luz LED cálida en nichos y vitrinas'); if (hay(/^Esquinero magic/)) v.push('Herraje mágico para aprovechar la esquina'); if (hay(/^Escurridor/)) v.push('Platero con escurridor'); if (hay(/^Canasta/)) v.push('Despensero con canasta extraíble');
+    if (hay(/^Cinta LED bajo/)) v.push('Luz LED cálida bajo las alacenas'); if (hay(/^Cinta LED en los laterales del closet/)) v.push('Luz LED cálida en los laterales del closet'); if (hay(/^Cinta LED en los 2/)) v.push('Luz LED cálida en nichos y vitrinas'); if (hay(/^Esquinero magic/)) v.push('Herraje mágico para aprovechar la esquina'); if (hay(/^Escurridor/)) v.push('Platero con escurridor'); if (hay(/^Canasta/)) v.push('Despensero con canasta extraíble');
     return { desc: `Fabricación e instalación de ${que} en melamina RH${cols.length ? ' color ' + cols.join(' y ') : ''}.`, vinetas: v.join('\n'), nota: e.tipo === 'cocina' ? 'No incluye mesón, salpicadero ni electrodomésticos.' : '' };
   }
   const textoDe = (c, e, x) => ({ ...textoAuto(c, e, x), ...(((c.presu || {}).textos || {})[e.id] || {}) });
@@ -163,7 +163,7 @@
       }
       for (const m of z.sueltos || []) { const d = B().moduloSuelto(m), S = B().SUELTOS[m.cat], pisa = m.piso === Z && /^(bajo|torre|closet|vertical)$/.test(m.cat);
         mods.push({ x: m.x, w: m.w, y: m.piso, h: m.h, f: S.fijoF ? S.f : m.f || S.f, color: m.color || (/^(alto|maletero)$/.test(m.cat) ? arriba : base), zoc: pisa, it: d.it.map(i => (m.cat === 'closet' && i.k === 'cajon' ? { ...i, dentro: true } : i)) }); }
-      ledDe(e, p, z).forEach(l => extras.push({ k: 'led', ...l, h: 6, d: 12 }));
+      ledDe(e, p, z).forEach(l => extras.push({ k: 'led', ...l, d: 12 }));
       return { ax: p.a.x, ay: p.a.y, dx: p.dx, dy: p.dy, nx: p.nx, ny: p.ny, l: p.s.l, isla: !!p.t.isla, mods, extras, correderas, bloques: e.bloques.filter(b => b.p === p.s.id).map(b => ({ t: b.t, d: b.d, w: b.w, piso: b.piso, alto: b.alto, my: meson })) };
     });
     return { techo: H, marcos };
@@ -173,7 +173,7 @@
   let nMini = 0;
   function mini(e, p) {
     const Q = I(), v = copia(e), id = 'm' + (++nMini) + '-'; v.cerrado = true;
-    const guarda = { sel: Q.ui.sel, cuerpo: Q.ui.cuerpo, mod: Q.ui.mod, suelto: Q.ui.suelto }; Object.assign(Q.ui, { sel: null, cuerpo: null, mod: null, suelto: null });
+    const guarda = { sel: Q.ui.sel, cuerpo: Q.ui.cuerpo, mod: Q.ui.mod, suelto: Q.ui.suelto, cotas: Q.ui.cotas }; Object.assign(Q.ui, { sel: null, cuerpo: null, mod: null, suelto: null, cotas: false });
     if (e.tipo === 'closet') { const z = copia(Q.zonasDe(v, p.s)); if ((z.cl || {}).tipoP !== 'corredizas') { z.cl = { ...(z.cl || {}), tipoP: 'walkin' }; v.paredes[p.s.id] = z; } }   // en la miniatura se ve cómo va por dentro
     let s; try { s = Q.svgFrente(v, p, Q.zonasDe(v, p.s)); } finally { Object.assign(Q.ui, guarda); }
     return s.replace(/<style>.*?<\/style>/g, '').replace('id="cz-svgf" class="cz-svg cz-fr"', 'class="pz-mini"')
@@ -248,7 +248,7 @@
     d.className = 'c3'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', '3D de ' + e.nombre);
     const n = I().paredes(v.e).length;
     d.innerHTML = `<div class="c3-top"><b>${esc(e.nombre)}${v.k ? ` · propuesta ${v.k}` : ''}</b><button type="button" class="c3-x" data-c3="x" aria-label="Cerrar 3D">✕</button></div><div class="c3-lz"><p class="c3-msg" role="status">Armando el 3D…</p></div>
-      <div class="c3-bar"><button type="button" data-c3="abrir" aria-pressed="false">Abrir puertas</button><button type="button" data-c3="luces" aria-pressed="true">Luces</button><button type="button" data-c3="noche" aria-pressed="false">Noche</button>${Array.from({ length: n }, (_, i) => `<button type="button" data-c3f="${i}">P${i + 1}</button>`).join('')}<button type="button" data-c3="foto">Guardar foto</button></div>
+      <div class="c3-bar"><button type="button" data-c3="abrir" aria-pressed="false">Abrir puertas</button><button type="button" data-c3="luces" aria-pressed="true">Luces</button><button type="button" data-c3="noche" aria-pressed="false">Noche</button><button type="button" data-c3="medidas" aria-pressed="false">Medidas</button>${Array.from({ length: n }, (_, i) => `<button type="button" data-c3f="${i}">P${i + 1}</button>`).join('')}<button type="button" data-c3="foto">Guardar foto</button></div>
       <p class="c3-hint">Toca una puerta o un cajón para abrirlo. Arrastra para girar, dos dedos para acercar.</p>`;
     document.body.appendChild(d); document.body.classList.add('c3-on');
     const volver = document.activeElement, bt = k => d.querySelector(`[data-c3="${k}"]`), marca = (k, si) => bt(k).setAttribute('aria-pressed', String(si));
@@ -263,6 +263,7 @@
       else if (b.dataset.c3 === 'abrir') { t.abrir(!t.algunoAbierto()); et(); }
       else if (b.dataset.c3 === 'luces') { t.luces(!est.luces); marca('luces', !est.luces); }
       else if (b.dataset.c3 === 'noche') { t.noche(!est.noche); marca('noche', !est.noche); b.textContent = est.noche ? 'Noche' : 'Día'; }
+      else if (b.dataset.c3 === 'medidas') { t.medidas(!est.medidas); marca('medidas', !est.medidas); }
       else if (b.dataset.c3 === 'foto') { const a = document.createElement('a'); a.href = t.foto(); a.download = `${c.cliente} - ${e.nombre} 3D.jpg`; a.click(); }
     });
     bt('x').focus();

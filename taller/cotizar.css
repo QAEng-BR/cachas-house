@@ -401,3 +401,15 @@ body.c3-on { overflow: hidden; }
 .cz-opc { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .cz-opc .cz-sw { background: white; }
 .cz-libres summary { cursor: pointer; font-weight: 600; font-size: .9rem; padding: .5rem 0; }
+
+/* medidas como en un plano */
+.ct-l, .ct-b { stroke: #1F4E79; } .ct-x { stroke: rgba(31,78,121,.35); } .ct-d { stroke: rgba(31,78,121,.75); }
+.ct-t { fill: #1F4E79; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-width: .3em; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.ct-t.caj { fill: #7A3E0C; } .ct-t.nota { text-anchor: start; font-weight: 500; } .ct-t.claro { fill: white; stroke: rgba(20,20,20,.8); }
+.cz-lienzo.cotas { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cz-lienzo.cotas .cz-svg { width: max(100%, 860px); max-height: none; touch-action: pan-x pan-y; }
+@media (min-width: 900px) {   /* con medidas el dibujo ocupa todo el ancho y las tarjetas quedan abajo */
+  body.cz-ancho #t-cotizar .cz-dib:has(.cotas) { float: none; width: auto; }
+  body.cz-ancho #t-cotizar .cz-dib:has(.cotas) + .cz-panel { margin-left: 0; margin-top: .6rem; }
+  .cz-lienzo.cotas .cz-svg { width: 100%; max-height: 78vh; }
+}
