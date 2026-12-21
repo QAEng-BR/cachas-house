@@ -131,21 +131,23 @@ describe('Responsive en iPhone, iPad y Android', () => {
       await page.click('#wz-sig'); await page.click('#wz-sig'); await revisar(page, 'cotización');
       await page.click('.cz-espr:has-text("Cocina")'); await revisar(page, 'cotizar forma');
       await page.click('[data-forma=u]'); await revisar(page, 'cotizar planta');
-      await page.click('[data-add=nevera]'); const pared = await page.locator('.cz-hit').first().boundingBox();
+      await page.click('[data-card=elementos]'); await revisar(page, 'cotizar elementos fijos'); await page.click('[data-add=nevera]'); const pared = await page.locator('.cz-hit').first().boundingBox();
       await page.mouse.click(pared.x + pared.width / 2, pared.y + pared.height / 2); await revisar(page, 'cotizar elemento fijo');
       await page.click('[data-paso=frente]'); await revisar(page, 'cotizar frente');
-      await page.click('[data-despiece]'); await revisar(page, 'cotizar cocina despiece'); await page.click('[data-despiece]');
+      for (const k of ['bajos', 'altos', 'colores', 'sueltos', 'resumen']) { await page.click(`[data-card=${k}]`); await revisar(page, 'cotizar cocina: ' + k); }
+      await page.check('[data-cotas]'); await revisar(page, 'cotizar cocina con medidas'); await page.uncheck('[data-cotas]');
       await page.click('.cz-back'); await page.click('.cz-espr:has-text("Closet principal")'); await page.click('[data-forma=recto]');
-      await page.click('[data-despiece]'); await revisar(page, 'cotizar closet frente y despiece');
+      for (const k of ['cuerpos', 'dentro', 'colores']) { await page.click(`[data-card=${k}]`); await revisar(page, 'cotizar closet: ' + k); }
       await page.click('.cz-back'); await page.click('.cz-espr:has-text("Mueble de TV")'); await page.click('[data-forma=recto]');
-      await page.check('[data-tvrec]'); await revisar(page, 'cotizar mueble de TV');
-      await page.selectOption('[data-tvsel="vLado"]', 'ambos'); await page.click('[data-suadd]'); await revisar(page, 'cotizar TV vertical y sueltos');
+      await page.click('[data-card=rec]'); await page.check('[data-tvrec]'); await revisar(page, 'cotizar mueble de TV');
+      await page.click('[data-card=vert]'); await page.selectOption('[data-tvsel="vLado"]', 'ambos'); await revisar(page, 'cotizar TV vertical'); await page.click('[data-card=sueltos]'); await page.click('[data-suadd]'); await revisar(page, 'cotizar sueltos');
       await page.click('[data-sucat=vertical]'); await revisar(page, 'cotizar módulo suelto');
       await page.click('.tabbar [data-tab=cotizar]'); await page.click('[data-delcot]'); await revisar(page, 'cotizar borrar');
       // diseños listos, propuestas, presupuesto y precios
-      await page.evaluate(c => { CHCotizar.int.guardar(c); location.hash = 'q-cotprueba/propuestas'; }, cotLista()); await page.waitForTimeout(250); await revisar(page, 'propuestas sin precios');
+      await page.evaluate(c => { CHCotizar.int.guardar(c); location.hash = 'q-cotprueba/propuestas'; }, cotLista()); await page.waitForTimeout(250); await revisar(page, 'propuestas');
       await page.evaluate(() => { location.hash = 'cotizar-precios'; }); await page.waitForTimeout(150); await page.fill('[data-pprecio=mel-color]', '100.000'); await page.click('#pz-fprecios [type=submit]'); await page.waitForTimeout(150); await revisar(page, 'lista de precios');
-      await page.evaluate(() => { location.hash = 'q-cotprueba/propuestas'; }); await page.waitForTimeout(250); await page.click('[data-pdet=eco]'); await page.click('[data-ptex=eco]'); await revisar(page, 'propuestas y costos');
+      await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await page.waitForTimeout(250); await revisar(page, 'cotización en Proyectos'); await page.click('[data-opver=costos]'); await page.click('[data-pdet=eco]'); await page.click('[data-ptex=eco]'); await revisar(page, 'costos');
+      await page.click('[data-opver=despiece]'); await revisar(page, 'despiece'); await page.click('[data-opver=planos]'); await revisar(page, 'planos'); await page.click('[data-opver=resumen]');
       await page.click('[data-p3d=etv]'); await page.waitForFunction(() => CHPropuestas.visor(), null, { timeout: 30000 }); await revisar(page, 'visor 3D'); await page.click('[data-c3=x]');
       assert.deepEqual(errores, []);
       await ctx.close();

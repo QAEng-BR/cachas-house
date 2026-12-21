@@ -171,14 +171,14 @@
 
   /* ─── dibujo pequeño de una variante (cada uno con sus propias texturas) ─── */
   let nMini = 0;
+  const aislar = (s, id) => s.replace(/<style>.*?<\/style>/g, '').replace(/<pattern id="/g, '<pattern id="' + id)
+    .replace(/class="([^"]*?) (mad2|mad|mc(\d+))(?: ([^"]*))?"/g, (_, a, k, n, z) => `class="${a} ${z || ''}" style="fill:url(#${id}${k === 'mad' ? 'cz-madera' : k === 'mad2' ? 'cz-madera2' : 'cz-mc-' + n})"`);
   function mini(e, p) {
     const Q = I(), v = copia(e), id = 'm' + (++nMini) + '-'; v.cerrado = true;
     const guarda = { sel: Q.ui.sel, cuerpo: Q.ui.cuerpo, mod: Q.ui.mod, suelto: Q.ui.suelto, cotas: Q.ui.cotas }; Object.assign(Q.ui, { sel: null, cuerpo: null, mod: null, suelto: null, cotas: false });
     if (e.tipo === 'closet') { const z = copia(Q.zonasDe(v, p.s)); if ((z.cl || {}).tipoP !== 'corredizas') { z.cl = { ...(z.cl || {}), tipoP: 'walkin' }; v.paredes[p.s.id] = z; } }   // en la miniatura se ve cómo va por dentro
     let s; try { s = Q.svgFrente(v, p, Q.zonasDe(v, p.s)); } finally { Object.assign(Q.ui, guarda); }
-    return s.replace(/<style>.*?<\/style>/g, '').replace('id="cz-svgf" class="cz-svg cz-fr"', 'class="pz-mini"')
-      .replace(/<pattern id="/g, '<pattern id="' + id)
-      .replace(/class="([^"]*?) (mad2|mad|mc(\d+))(?: ([^"]*))?"/g, (_, a, k, n, z) => `class="${a} ${z || ''}" style="fill:url(#${id}${k === 'mad' ? 'cz-madera' : k === 'mad2' ? 'cz-madera2' : 'cz-mc-' + n})"`);
+    return aislar(s, id).replace('id="cz-svgf" class="cz-svg cz-fr"', 'class="pz-mini"');
   }
 
   /* ─── vista: variantes, 3D y presupuesto ─── */
@@ -186,20 +186,21 @@
     const { esc, choquesEsp } = I(), es = c.espacios || [];
     const atras = `<div class="cz-ehead"><button class="cz-back" type="button" data-ir="q-${esc(c.id)}">← ${esc(c.cliente)}</button><p class="cz-sync"></p></div>`;
     if (!es.length || es.some(e => !e.medido || choquesEsp(e).length)) return `${atras}<div class="empty">Primero termina de medir todos los espacios.</div>`;
-    const r = calcular(c), cop = P().cop, ok = hayPrecios();
+    if (ui.lista === c.id) return `<div class="pz">${atras}<div class="pz-fin" role="status"><b>¡Listo, ${esc(String(c.cliente).split(' ')[0])}!</b><p>Tu diseño quedó guardado. Más tarde te enviamos el presupuesto.</p>
+      <div class="pz-acc">${es.map(e => `<button class="btn btn-ghost btn-sm" type="button" data-p3d="${esc(e.id)}">${esc(e.nombre)} en 3D</button>`).join('')}</div></div>
+      <p class="muted pz-est" id="pz-est" role="status">${esc(ui.msg || '')}</p><button class="btn" type="button" data-ir="cotizar">Volver a las cotizaciones</button><div class="pz-links"><button class="cz-link" type="button" data-pseguir>Seguir cambiando el diseño</button><button class="cz-link" type="button" data-ir="c-${esc(c.id)}">Abrir en Proyectos (con costos)</button></div></div>`;
+    /* esta pantalla la ve el cliente en la visita: aquí nunca van precios, costos ni despiece (están en Proyectos) */
     return `<div class="pz">${atras}
-      ${!ok ? `<div class="pz-aviso"><b>Falta la lista de precios.</b> Cárgala una vez desde Costos.xlsx y los totales salen solos.<button class="btn btn-sm" type="button" data-ir="cotizar-precios">Cargar precios</button></div>` : ''}
-      ${es.map(e => vEsp(c, e, r, ok)).join('')}
-      ${vPresu(c, r, ok)}</div>`;
+      ${es.map(e => vEsp(c, e)).join('')}
+      <button class="btn" type="button" id="pz-fin" ${ui.trabajando ? 'disabled' : ''}>Cotización finalizada</button>
+      <p class="muted pz-est" id="pz-est" role="status">Guarda el diseño. El presupuesto se envía más tarde.</p></div>`;
   }
-  function vEsp(c, e, r, ok) {
-    const { esc, paredes, zonasDe } = I(), vs = variantes(e), sel = elegida(e).k, cop = P().cop, P1 = paredes(e);
+  function vEsp(c, e) {
+    const { esc, paredes, zonasDe } = I(), vs = variantes(e), sel = elegida(e).k, P1 = paredes(e);
     const conMuebles = P1.filter(p => { const z = zonasDe(e, p.s); return z.bajos || z.altos || z.closet || z.mueble || (z.sueltos || []).length; }), p = (conMuebles.length ? conMuebles : P1).slice().sort((a, b) => b.s.l - a.s.l)[0];
     return `<section class="pz-esp"><div class="h-sec"><h2>${esc(e.nombre)}</h2><span>${vs.length > 1 ? 'escoge una propuesta' : 'una propuesta'}</span></div>
-      <div class="pz-vars" role="radiogroup" aria-label="Propuestas de ${esc(e.nombre)}">${vs.map(v => {
-        const t = ok ? (v.k === sel ? r : calcular(c, { id: e.id, e: v.e })).porEsp.find(x => x.id === e.id).r.final : 0;
-        return `<button type="button" role="radio" aria-checked="${v.k === sel}" class="pz-var ${v.k === sel ? 'on' : ''}" data-pvar="${v.k}" data-pe="${esc(e.id)}"><span class="pz-dib">${mini(v.e, p)}</span><span class="pz-vn"><b>${v.k}</b> ${esc(v.n)}</span>${ok ? `<span class="pz-vp">${cop(t)}</span>` : ''}</button>`; }).join('')}</div>
-      <div class="pz-acc"><button class="btn btn-dark btn-sm" type="button" data-p3d="${esc(e.id)}">Ver la ${sel} en 3D</button>${sel !== 'A' ? `<button class="btn btn-ghost btn-sm" type="button" data-pusar="${esc(e.id)}">Editar la ${sel} en el frente</button>` : ''}${/^(cocina|closet)$/.test(e.tipo) ? `<label class="cz-sw pz-led"><input type="checkbox" data-pled="${esc(e.id)}" ${e.led === false ? '' : 'checked'}><span>${e.tipo === 'cocina' ? 'Luz bajo las alacenas' : 'Luz dentro del closet'}</span></label>` : ''}</div></section>`;
+      <div class="pz-vars" role="radiogroup" aria-label="Propuestas de ${esc(e.nombre)}">${vs.map(v => `<button type="button" role="radio" aria-checked="${v.k === sel}" class="pz-var ${v.k === sel ? 'on' : ''}" data-pvar="${v.k}" data-pe="${esc(e.id)}"><span class="pz-dib">${mini(v.e, p)}</span><span class="pz-vn"><b>${v.k}</b> ${esc(v.n)}</span></button>`).join('')}</div>
+      <div class="pz-acc"><button class="btn btn-dark btn-sm" type="button" data-p3d="${esc(e.id)}">Ver la ${sel} en 3D</button>${sel !== 'A' ? `<button class="btn btn-ghost btn-sm" type="button" data-pusar="${esc(e.id)}">Cambiar la ${sel} a mano</button>` : ''}${/^(cocina|closet)$/.test(e.tipo) ? `<label class="cz-sw pz-led"><input type="checkbox" data-pled="${esc(e.id)}" ${e.led === false ? '' : 'checked'}><span>${e.tipo === 'cocina' ? 'Luz bajo las alacenas' : 'Luz en los laterales'}</span></label>` : ''}</div></section>`;
   }
   const unidades = l => (l.cant === 1 || /^(m|m²|und)$/.test(l.unidad) ? l.unidad : l.unidad === 'par' ? 'pares' : l.unidad.replace(/^(\S+)/, '$1s'));
   function vPresu(c, r, ok) {
@@ -207,7 +208,7 @@
     const num = (k, t, v, u) => `<label>${t}<span class="cz-numl"><input class="cz-num" data-pcfg="${k}" inputmode="decimal" value="${v}"><span>${u}</span></span></label>`;
     const nombreE = id => es.find(e => e.id === id).nombre;
     const cant = n => String(Math.round(n * 100) / 100).replace('.', ',');
-    return `<section class="pz-presu"><div class="h-sec"><h2>Presupuesto</h2><button class="cz-link" type="button" data-ir="cotizar-precios">Lista de precios</button></div>
+    return `${!ok ? `<div class="pz-aviso"><b>Falta la lista de precios.</b> Cárgala una vez desde Costos.xlsx y los totales salen solos.<button class="btn btn-sm" type="button" data-ir="cotizar-precios">Cargar precios</button></div>` : ''}<section class="pz-presu"><div class="h-sec"><h2>Presupuesto</h2><button class="cz-link" type="button" data-ir="cotizar-precios">Lista de precios</button></div>
       ${ok && r.faltan.length ? `<div class="pz-aviso warn"><b>Sin precio:</b> ${r.faltan.map(esc).join(', ')}. Cuentan en $0 hasta que los escribas en la lista de precios.</div>` : ''}
       ${r.porEsp.map(({ id, r: x }) => {
         const e = es.find(q => q.id === id), t = textoDe(c, e, r.info[id]), ab = ui.detalle[id], tx = ui.textos[id];
@@ -221,9 +222,7 @@
           ${tx ? `<div class="pz-tex"><label>Descripción<textarea rows="2" maxlength="400" data-ptx="desc" data-pe="${esc(id)}">${esc(t.desc)}</textarea></label><label>Qué lleva (una línea por punto)<textarea rows="5" maxlength="900" data-ptx="vinetas" data-pe="${esc(id)}">${esc(t.vinetas)}</textarea></label><label>Nota<textarea rows="2" maxlength="300" data-ptx="nota" data-pe="${esc(id)}">${esc(t.nota)}</textarea></label><button type="button" class="cz-link" data-ptauto="${esc(id)}">Volver al texto automático</button></div>` : ''}</div>`; }).join('')}
       <div class="pz-cfg"><div class="cz-grid2">${num('util', 'Ganancia', cfg.util, '%')}${num('imprev', 'Imprevistos', cfg.imprev, '%')}${num('herr', 'Herramientas', cfg.herr, '%')}${num('descuento', 'Descuento al cliente', cfg.descuento, '%')}</div>
         <label class="cz-sw"><input type="checkbox" data-pacarreo ${s.acarreo === false ? '' : 'checked'}><span>Cobrar acarreo</span></label></div>
-      <div class="pz-total"><span>Total${cfg.descuento ? ` <s>${cop(r.precio)}</s>` : ''}</span><b>${ok ? cop(r.final) : '—'}</b><small>Anticipo ${cfg.anticipo} %: ${ok ? cop(r.anticipo) : '—'} · válida ${cfg.validez} días</small></div>
-      <button class="btn" type="button" id="pz-pdf" ${ok && !ui.trabajando ? '' : 'disabled'}>Generar PDF para el cliente</button>
-      <p class="muted pz-est" id="pz-est" role="status">${ok ? 'Lleva renders del 3D (cerrado de día y abierto de noche con las luces), el dibujo con medidas y el total. No muestra costos ni ganancia.' : 'Carga los precios para generar el PDF.'}</p></section>`;
+      <div class="pz-total"><span>Total${cfg.descuento ? ` <s>${cop(r.precio)}</s>` : ''}</span><b>${ok ? cop(r.final) : '—'}</b><small>Anticipo ${cfg.anticipo} %: ${ok ? cop(r.anticipo) : '—'} · válida ${cfg.validez} días</small></div></section>`;
   }
 
   /* ─── lista de precios ─── */
@@ -277,7 +276,8 @@
 
   /* ─── PDF ─── */
   async function hacerPdf(c) {
-    if (ui.trabajando) return; ui.trabajando = true;
+    if (ui.trabajando) return false; if (!hayPrecios()) return false;
+    ui.trabajando = true; let ok = true;
     const est = t => { const x = $('pz-est'); if (x) x.textContent = t; }, b = $('pz-pdf'); if (b) b.disabled = true;
     let msg = '';
     try {
@@ -294,10 +294,19 @@
       est('Armando el PDF…');
       const blob = await CHPdf.generar({ cliente: c.cliente, ubicacion: c.ubicacion, telefono: c.telefono, items, precio: r.precio, total: r.final, anticipo: r.anticipo, cfg, empresa: emp() });
       const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = `Cotizacion ${c.cliente}`.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-      if (c.estado !== 'pendiente') { c.estado = 'pendiente'; I().guardar(c); }
-      msg = 'PDF listo. La cotización quedó pendiente por aceptación.' + (sin3D ? ' Este equipo no pudo hacer los renders: lleva solo el dibujo.' : '');
-    } catch (e) { console.error('PDF', e); msg = 'No se pudo generar el PDF. Intenta otra vez.'; }
-    ui.trabajando = false; est(msg); const b2 = $('pz-pdf'); if (b2) b2.disabled = false; ctx.toast(msg);
+      msg = 'PDF descargado.' + (sin3D ? ' Este equipo no pudo hacer los renders: lleva solo el dibujo.' : '');
+    } catch (e) { console.error('PDF', e); ok = false; msg = 'No se pudo generar el PDF. Intenta otra vez desde Proyectos.'; }
+    ui.trabajando = false; est(msg); const b2 = $('pz-pdf'); if (b2) b2.disabled = false; ctx.toast(msg); return ok;
+  }
+  /* «Cotización finalizada»: queda en Proyectos como «cotización creada» (con costos, despiece y planos, solo jefes) y baja el PDF.
+     Volver a finalizar actualiza la misma. No muestra ningún valor: el cliente puede estar viendo la pantalla. */
+  async function finalizar(c) {
+    if (ui.trabajando) return;
+    if (c.estado !== 'aceptada') c.estado = 'pendiente';
+    c.finalizada = Date.now(); I().guardar(c);
+    ui.lista = c.id; ui.msg = ''; I().render(); window.scrollTo(0, 0);
+    if (hayPrecios()) await hacerPdf(c);
+    else { ui.msg = 'Quedó en Proyectos. El PDF se descarga desde allá.'; const x = $('pz-est'); if (x) x.textContent = ui.msg; }
   }
 
   /* ─── eventos (solo dentro de .pz) ─── */
@@ -307,10 +316,12 @@
     const d = b.dataset, c = I().cotAbierta(), e = c && (c.espacios || []).find(x => x.id === (d.pe || d.p3d || d.pusar || d.pdet || d.ptex || d.ptauto));
     if (b.id === 'pz-volver') { history.length > 1 ? history.back() : (location.hash = 'cotizar'); return; }
     if (b.id === 'pz-pdf') { hacerPdf(c); return; }
+    if (b.id === 'pz-fin') { finalizar(c); return; }
+    if (d.pseguir !== undefined) { ui.lista = null; I().render(); return; }
     if (!e) return;
     if (d.pvar) { cambiar(() => { e.var = d.pvar; }); I().render(); const n = I().root().querySelector(`[data-pvar="${d.pvar}"][data-pe="${e.id}"]`); if (n) n.focus({ preventScroll: true }); }
     else if (d.p3d) abrir3D(c, e);
-    else if (d.pusar) { const v = elegida(e); cambiar(() => { e.paredes = copia(v.e.paredes); e.var = 'A'; }); I().ui.paso[e.id] = 'frente'; location.hash = `q-${c.id}/${e.id}`; }
+    else if (d.pusar) { const v = elegida(e); cambiar(() => { e.paredes = copia(v.e.paredes); e.var = 'A'; }); I().ui.paso[e.id] = 'frente'; I().ui.pared[e.id] = null; ui.lista = null; location.hash = `q-${c.id}/${e.id}`; }
     else if (d.pdet) { ui.detalle[e.id] = !ui.detalle[e.id]; I().render(); }
     else if (d.ptex) { ui.textos[e.id] = !ui.textos[e.id]; I().render(); }
     else if (d.ptauto) { cambiar((k, s) => { s.textos = { ...(s.textos || {}) }; delete s.textos[e.id]; }); I().render(); }
@@ -339,7 +350,15 @@
     if (document.activeElement) document.activeElement.blur();
     const si = await guardarPrecios(); I().render(); ctx.toast(si ? 'Precios guardados' : 'Precios guardados en este equipo');
   }
+  window.addEventListener('hashchange', () => { ui.lista = null; });
   document.addEventListener('click', clic); document.addEventListener('change', cambio); document.addEventListener('submit', enviar);
 
-  window.CHPropuestas = { iniciar, vista, vistaPrecios, abrir3D, variantes, partesDe, calcular, escena, elegida, textoAuto, mini, visor: () => visor && visor.ctl };
+  /* frente con todas las medidas, para el taller */
+  function plano(e, p) {
+    const Q = I(), v = copia(e), id = 'pl' + (++nMini) + '-'; v.cerrado = false;
+    const g = { ...Q.ui }; Object.assign(Q.ui, { sel: null, cuerpo: null, mod: null, suelto: null, cotas: true });
+    let s; try { s = Q.svgFrente(v, p, Q.zonasDe(v, p.s)); } finally { ['sel', 'cuerpo', 'mod', 'suelto', 'cotas'].forEach(k => { Q.ui[k] = g[k]; }); }
+    return aislar(s, id).replace('id="cz-svgf" ', '');
+  }
+  window.CHPropuestas = { iniciar, vista, vPresu, plano, hacerPdf, hayPrecios, trabajando: () => ui.trabajando, vistaPrecios, abrir3D, variantes, partesDe, calcular, escena, elegida, textoAuto, mini, visor: () => visor && visor.ctl };
 })();

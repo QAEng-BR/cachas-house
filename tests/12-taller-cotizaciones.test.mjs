@@ -11,6 +11,8 @@ let env;
 before(async () => { env = await entorno(); });
 after(async () => { await env.cerrar(); });
 
+/* despiece de la pared abierta (se ve en Proyectos, no en Cotizar) */
+const despiece = page => page.evaluate(() => { const Q = CHCotizar.int, [, , eid] = /^#q-([^/]+)\/(.+)$/.exec(location.hash), e = Q.cotAbierta().espacios.find(x => x.id === eid), p = Q.paredes(e).find(x => x.s.id === Q.ui.pared[e.id]) || Q.paredes(e)[0], d = document.createElement('div'); d.innerHTML = Q.despiecePared(e, p); return d.textContent.replace(/\s+/g, ' ').trim(); });
 const nube = async page => (await db(page, 'taller-cotizaciones')) || {};
 const datos = async (page, id) => JSON.parse((await nube(page))[id].datos);
 const idActual = page => page.evaluate(() => /^#q-([^/]+)/.exec(location.hash)[1]);
@@ -172,8 +174,7 @@ describe('Cotizaciones · planta y frente', () => {
     // con puertas y despiece
     await page.check('[data-clp]'); await espera(page, 100);
     assert.ok(await page.$$eval('#cz-svgf .cz-pta', e => e.length) >= 6);
-    await page.click('[data-despiece]'); await espera(page, 100);
-    const desp = await texto(page, '.cz-desp');
+    const desp = await despiece(page);
     for (const t of [/Lateral/, /Entrepaño/, /Frente de cajón/, /Puerta/, /Fondo.*ranurado/, /Riel oculto 450 mm/, /Bisagra cazoleta 35 mm cierre lento/, /Tubo colgador ovalado/]) assert.match(desp, t);
     await espera(page, 800);
     const e = (await datos(page, id)).espacios.find(x => x.tipo === 'closet');
@@ -226,8 +227,7 @@ describe('Cotizaciones · planta y frente', () => {
     await page.selectOption(`[data-ka="${ka}"]`, 'vitrina'); await espera(page, 100);
     assert.equal(await page.$eval(`[data-kb="${kb}"]`, e => e.value), 'cajones3');
     assert.ok(await page.$$eval('#cz-svgf .cz-vid', e => e.length) > 0, 'vitrina de vidrio');
-    await page.click('[data-despiece]'); await espera(page, 100);
-    const desp = await texto(page, '.cz-desp');
+    const desp = await despiece(page);
     for (const t of [/Escurridor de platos/, /Organizador cubiertero/, /Riel oculto 450 mm/, /Amarre/, /Lateral de nevera/, /Puerta de vidrio con marco de aluminio/]) assert.match(desp, t);
     await espera(page, 800);
     const pared = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0];
@@ -261,8 +261,7 @@ describe('Cotizaciones · planta y frente', () => {
     assert.match(await texto(page, '.cz-clres'), /3 hojas corredizas/);
     await page.selectOption('[data-cdist="2"]', 'zapatero'); await espera(page, 100);
     assert.ok(await page.$$eval('#cz-svgf .cz-zap', e => e.length) >= 3, 'zapatero');
-    await page.click('[data-despiece]'); await espera(page, 100);
-    const desp = await texto(page, '.cz-desp');
+    const desp = await despiece(page);
     for (const t of [/Hoja corrediza/, /Riel corredizo inferior con rodamiento/, /Entrepaño zapatero/]) assert.match(desp, t);
     assert.deepEqual(errores, []);
     await ctx.close();
@@ -293,8 +292,7 @@ describe('Cotizaciones · planta y frente', () => {
     assert.equal(await page.$$eval('#cz-svgf .cz-lis', e => e.length), 38, '(2000 + 12) / (40 + 12) = 38 listones');
     await page.click('[data-tvn="1"]'); await espera(page, 100);
     assert.equal(await page.$$eval('[data-tvdist]', e => e.length), 4);
-    await page.click('[data-despiece]'); await espera(page, 100);
-    const desp = await texto(page, '.cz-desp');
+    const desp = await despiece(page);
     for (const t of [/Listón de recubrimiento/, /separación 12 mm/, /Tablero de fondo del recubrimiento/, /Listón de anclaje con chaflán/, /Soporte para mueble flotante/, /Tabla detrás del TV.*20 cm más grande/]) assert.match(desp, t);
     await espera(page, 800);
     const tv = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'tv').paredes)[0].tv;
@@ -356,8 +354,7 @@ describe('Cotizaciones · planta y frente', () => {
     assert.equal(await page.$$eval('#cz-svgf [data-vert]', e => e.length), 1, 'vertical a la derecha');
     await page.selectOption('[data-tvsel="vTipo"]', 'vitrina'); await espera(page, 100);
     assert.ok(await page.$$eval('#cz-svgf [data-vert] .cz-vid', e => e.length) > 0, 'vitrina de vidrio');
-    await page.click('[data-despiece]'); await espera(page, 100);
-    assert.match(await texto(page, '.cz-desp'), /Puerta de vidrio con marco de aluminio/);
+    assert.match(await despiece(page), /Puerta de vidrio con marco de aluminio/);
     await espera(page, 800);
     const tv = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'tv').paredes)[0].tv;
     assert.equal(tv.recX, 550); assert.equal(tv.vLado, 'der'); assert.equal(tv.vTipo, 'vitrina');
@@ -382,8 +379,7 @@ describe('Cotizaciones · planta y frente', () => {
     await page.fill('[data-suk="w"]', '900'); await page.press('[data-suk="w"]', 'Tab'); await espera(page, 100);
     await page.click('[data-sulisto]'); await page.click('[data-suadd]'); await page.click('[data-sucat=closet]'); await espera(page, 100);
     assert.match(await texto(page, '.cz-sul'), /S1 Alacena · Abatible con pistón · 900 × 700.*S2 Cuerpo de closet/);
-    await page.click('[data-despsu]'); await espera(page, 100);
-    assert.match(await texto(page, '.cz-su .cz-desp'), /Pistón para puerta abatible/);
+    assert.match(await despiece(page), /Pistón para puerta abatible/);
     await espera(page, 800);
     let su = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0].sueltos;
     assert.equal(su.length, 2); assert.deepEqual([su[0].cat, su[0].tipo, su[0].w, su[0].piso], ['alto', 'abatible', 900, 1570]);
@@ -540,9 +536,8 @@ describe('Cotizaciones · campana, closet, choques de elementos y tocar para ir 
     assert.equal(await ent(), 5, 'hasta que no caben (30 cm libres)');
     await page.click('[data-cen="1"][data-cd="-1"]'); await espera(page, 100);
     assert.equal(await ent(), 4, 'se quita un entrepaño');
-    await page.click('[data-despiece]'); await espera(page, 100);
-    assert.match(await texto(page, '.cz-desp'), /Por proyecto: 1 pegante/);
-    assert.doesNotMatch(await texto(page, '.cz-desp'), /Minifix/);
+    assert.match(await despiece(page), /Por proyecto: 1 pegante/);
+    assert.doesNotMatch(await despiece(page), /Minifix/);
     await espera(page, 800);
     const cl = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'closet').paredes)[0].cl;
     assert.equal(cl.cj[0], 4); assert.equal(cl.en[1], 4);
@@ -647,16 +642,15 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     assert.equal(await page.$$eval('#cz-svgf #cz-mc-8', e => e.length), 1);
     assert.ok(await page.$$eval(`#cz-svgf [data-mod="${kb}"] .mc8`, e => e.length) > 0, 'el módulo se ve en Cartagena');
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/cocina-2colores.png', fullPage: true });
-    await page.click('[data-despiece]'); await espera(page, 100);
-    const desp = await texto(page, '.cz-desp, .cz-dcol');
-    assert.match(await texto(page, '.cz-cl[data-v=resumen]'), /Taupe · bajos.*Nogal Europeo · alacenas/);
-    assert.match(await texto(page, '.cz-cl[data-v=resumen]'), /Cinta LED en los 2 laterales/);
+    const desp = await despiece(page);
+    assert.match(await despiece(page), /Taupe · bajos.*Nogal Europeo · alacenas/);
+    assert.match(await despiece(page), /Cinta LED en los 2 laterales/);
     assert.ok(desp.length > 0);
     await espera(page, 800);
     const e = (await datos(page, id)).espacios.find(x => x.tipo === 'cocina');
     assert.equal(e.color2, 'Nogal Europeo');
     assert.equal(Object.values(e.paredes)[0].mod.col[kb], 'Cartagena');
-    assert.match(await texto(page, '.cz-cl[data-v=resumen]'), /Cartagena · bajos/);
+    assert.match(await despiece(page), /Cartagena · bajos/);
     assert.deepEqual(errores, []);
     await ctx.close();
   });
@@ -678,8 +672,7 @@ describe('Cotizaciones · dos colores, ventanas, walking closet y LED', () => {
     assert.ok(await page.$$eval('#cz-svgf .cz-cuerpo .cz-ent', e => e.length) > 0, 'se ve el interior');
     assert.match(await texto(page, '.cz-clres'), /walking closet, sin puertas · 1 mueble bajo ventana/);
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/walkin.png', fullPage: true });
-    await page.click('[data-despiece]'); await espera(page, 100);
-    const desp = await texto(page, '.cz-desp');
+    const desp = await despiece(page);
     assert.match(desp, /Techo.*debajo de la ventana/);
     assert.doesNotMatch(desp, /Bisagra|Puerta/);
     await espera(page, 800);

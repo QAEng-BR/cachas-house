@@ -68,7 +68,7 @@
   const muestra = nombre => { const i = MUESTRAS.indexOf(nombre); return i < 0 ? '<span class="cz-mu vacia"></span>' : `<span class="cz-mu" style="background-position:${(i % 6) * 20}% ${Math.floor(i / 6) * 20}%"></span>`; };   // flechas para mover elementos fijos (mm)
 
   let ctx = null, cots = {}, online = true, reglasOk = true;
-  const ui = { ruta: '', sel: null, cuerpo: null, mod: null, suelto: null, suAgregar: false, despSu: false, verColor: false, despiece: false, modo: 'tocar', colocar: null, paso: {}, pared: {}, pre: {}, card: {}, confirm: null, wz: null, busca: '', editar: false, otroTipo: false };
+  const ui = { ruta: '', sel: null, cuerpo: null, mod: null, suelto: null, suAgregar: false, verColor: false, modo: 'tocar', colocar: null, paso: {}, pared: {}, pre: {}, card: {}, confirm: null, wz: null, busca: '', editar: false, otroTipo: false };
   const $ = id => document.getElementById(id);
   const root = () => $('t-cotizar');
   const nid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -81,7 +81,7 @@
   }
   function guardar(c) {
     c.actualizado = Date.now(); c.por = ctx.quien(); c.pend = true;
-    cots[c.id] = c; escribirLS(); subirPronto(); pintarEstado();
+    cots[c.id] = c; escribirLS(); subirPronto(); pintarEstado(); if (ctx.alCambiar) ctx.alCambiar();
   }
   let tSubir = null, subiendo = false;
   function subirPronto() { clearTimeout(tSubir); tSubir = setTimeout(subir, 500); }
@@ -116,7 +116,7 @@
       try { const d = JSON.parse(r.datos); if (!d || d.id !== id) continue; d.pend = false; d.sub = true; cots[id] = d; cambio = true; } catch (e) { /* dañada: se ignora */ }
     }
     for (const [id, l] of Object.entries(cots)) if (!rem[id] && l.sub && !l.pend) { delete cots[id]; cambio = true; }   // la borraron en otro equipo
-    if (cambio) { escribirLS(); if (!editando()) render(); }
+    if (cambio) { escribirLS(); if (!editando()) render(); if (ctx.alCambiar) ctx.alCambiar(); }
   }
   const editando = () => { const a = document.activeElement; return !!a && root() && root().contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
 
@@ -189,7 +189,7 @@
   /* ─── API para app.js ─── */
   function iniciar(c) {
     ctx = c; leer(); online = true; reglasOk = true;
-    if (window.CHPropuestas) CHPropuestas.iniciar(c);
+    if (window.CHPropuestas) CHPropuestas.iniciar(c); if (window.CHOperacion) CHOperacion.iniciar(c);
     const r = ctx.db.ref('taller-cotizaciones');
     const h = r.on('value', s => { reglasOk = true; mezclar(s.val() || {}); pintarEstado(); },
       err => { reglasOk = false; console.warn('taller-cotizaciones', err && err.code); pintarEstado(); });
@@ -206,9 +206,10 @@
     return titulo();
   }
   function rutaQ() {
-    const m = /^q-([^/]+)(?:\/(.+))?$/.exec(ui.ruta);
+    const m = /^[qc]-([^/]+)(?:\/(.+))?$/.exec(ui.ruta);
     if (!m) return {};
     const c = cots[m[1]]; if (!c || c.borrada) return { falta: true };
+    if (ui.ruta[0] === 'c') return { c, oper: true };   // la cotización dentro de Proyectos: costos, despiece y planos (operacion.js)
     if (m[2] === 'propuestas') return { c, prop: true };   // variantes, 3D y presupuesto (propuestas.js)
     const e = m[2] ? (c.espacios || []).find(x => x.id === m[2]) : null;
     return { c, e, falta: !!m[2] && !e };
@@ -227,10 +228,11 @@
     document.body.classList.toggle('cz-ancho', ancho);
     if (ui.ruta === 'cotizar-nueva') el.innerHTML = vWizard();
     else if (ui.ruta === 'cotizar-precios') el.innerHTML = CHPropuestas.vistaPrecios();
-    else if (/^q-/.test(ui.ruta)) {
-      const { c, e, falta, prop } = rutaQ();
-      if (prop) el.innerHTML = CHPropuestas.vista(c);
-      else if (falta || !c) el.innerHTML = `<div class="empty">Esta cotización ya no existe.</div><button class="btn btn-ghost" type="button" data-ir="cotizar">Ver cotizaciones</button>`;
+    else if (/^[qc]-/.test(ui.ruta)) {
+      const { c, e, falta, prop, oper } = rutaQ();
+      if (oper) el.innerHTML = CHOperacion.vista(c);
+      else if (prop) el.innerHTML = CHPropuestas.vista(c);
+      else if (falta || !c) el.innerHTML = `<div class="empty">Esta cotización ya no existe.</div><button class="btn btn-ghost" type="button" data-ir="${ui.ruta[0] === 'c' ? 'proyectos' : 'cotizar'}">Volver</button>`;
       else el.innerHTML = e ? vEspacio(c, e) : vCot(c);
     } else el.innerHTML = vLista();
     pintarEstado();
@@ -259,6 +261,7 @@
     c.borrada = true; guardar(c); ui.confirm = null; ctx.toast('Cotización borrada');
     if (location.hash !== '#cotizar') location.hash = 'cotizar'; else render();
   }
+  const ESTADO = { pendiente: 'Cotización creada', aceptada: 'Proyecto en progreso' };
   function listaHtml() {
     const q = ctx.norm(ui.busca);
     const arr = Object.values(cots).filter(c => !c.borrada && (!q || ctx.norm(c.cliente + ' ' + c.ubicacion).includes(q))).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
@@ -268,7 +271,7 @@
       return `<div class="cz-cardw"><button class="cz-card" type="button" data-cot="${esc(c.id)}">
         <b>${esc(c.cliente)}</b><span class="cz-ubi">${esc(c.ubicacion || '')}</span>
         <span class="cz-esp">${esc(resumenEsp(c))}</span>
-        <span class="cz-meta"><span class="cz-chip ${med === es.length && es.length ? 'ok' : ''}">${med} de ${es.length} medidos</span>${c.pend ? '<span class="cz-chip wait">en este equipo</span>' : ''}<span>${hace(c.actualizado)}</span></span>
+        <span class="cz-meta"><span class="cz-chip ${med === es.length && es.length ? 'ok' : ''}">${med} de ${es.length} medidos</span>${ESTADO[c.estado] ? `<span class="cz-chip ok">${ESTADO[c.estado]}</span>` : ''}${c.pend ? '<span class="cz-chip wait">en este equipo</span>' : ''}<span>${hace(c.actualizado)}</span></span>
       </button><button class="cz-del" type="button" data-delcot="${esc(c.id)}" aria-label="Borrar la cotización de ${esc(c.cliente)}" title="Borrar">🗑</button>
       ${ui.confirm === 'del:' + c.id ? confirmarBorrar(c) : ''}</div>`;
     }).join('');
@@ -382,10 +385,9 @@
         return `<button class="cz-espr" type="button" data-esp="${esc(e.id)}"><span class="cz-espn"><b>${esc(e.nombre)}</b><small>${e.forma ? FORMAS[e.forma][0] + (P.length ? ' · ' + P.map(p => fmt(p.s.l)).join(' + ') + ' mm' : '') : TIPOS[e.tipo].n}</small></span><span class="cz-chip ${est[0]}">${est[1]}</span></button>`;
       }).join('')}</div>
       ${ui.otroTipo ? `<div class="cz-addesp">${tipos}</div>` : '<button class="btn btn-ghost" type="button" id="cz-addesp">+ Agregar espacio</button>'}
-      <p class="cz-hint cz-pproy"><b>Por proyecto:</b> ${RB.porProyecto.map(h => `${h.cant} ${esc(h.nombre.toLowerCase())}`).join(' · ')}. No se cuentan minifix, tornillos ni tapatornillos.</p>
       <div class="cz-sig">
-        <button class="btn btn-dark" type="button" ${listos ? `data-ir="q-${esc(c.id)}/propuestas"` : 'disabled'} id="cz-prop">Propuestas, 3D y presupuesto</button>
-        <p class="muted">${listos ? 'Todo medido: escoge entre 3 variantes por espacio, míralas en 3D y saca el PDF.' : 'Primero mide todos los espacios.'}</p>
+        <button class="btn btn-dark" type="button" ${listos ? `data-ir="q-${esc(c.id)}/propuestas"` : 'disabled'} id="cz-prop">Ver propuestas y 3D</button>
+        <p class="muted">${listos ? 'Todo medido: escoge una propuesta por espacio y mírala en 3D.' : 'Primero mide todos los espacios.'}</p>
       </div>
       <button class="btn btn-danger" type="button" id="cz-borrar">${ui.confirm === 'cot' ? 'Toca otra vez para borrar la cotización' : 'Borrar cotización'}</button>`;
   }
@@ -774,7 +776,6 @@
     }
     html += ui.suAgregar ? `<div class="cz-addesp">${Object.entries(SU()).map(([k, S]) => `<button class="btn btn-ghost btn-sm" type="button" data-sucat="${k}">${S.n}</button>`).join('')}</div>`
       : `<button class="btn btn-ghost btn-sm" type="button" data-suadd>+ Agregar módulo suelto</button>`;
-    if (ls.length) html += `<button type="button" class="cz-link" data-despsu>${ui.despSu ? 'Ocultar despiece de los sueltos' : 'Ver despiece de los módulos sueltos'}</button>${ui.despSu ? tablaDespiece(CHBiblio.juntar(ls.map(m => CHBiblio.moduloSuelto(m)))) : ''}`;
     return html + '</div>';
   }
   function cambiarSuelto(fn) {
@@ -928,21 +929,31 @@
         <p class="cz-hint">El mueble de la campana no lleva piso: laterales, techo y un entrepaño que sostiene la campana.</p>`;
     }
     if (html) M.altos = `<div class="cz-cl" data-v="altos">${html}</div>`;
-    html = `<p class="cz-hint cz-clres">${bajos.length} bajos · ${lay.altos.length} alacenas · ${n('cajon')} cajones · ${n('puerta') + n('vidrio')} puertas · ${n('ent')} entrepaños${n('escurridor') ? ' · platero' : ''} · mesón a ${fmt(lay.meson)} mm</p>
-      <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>`;
-    if (ui.despiece) {
-      const H = e.techo || ALTOS.techo, alto = r => r.zona === 'alto';
-      const cB = m => col[m.key] || base, cA = m => col[m.key] || arriba, cR = r => (alto(r) ? arriba : base);   // despiece separado por color
-      const colores = [...new Set(lay.bajos.map(cB).concat(lay.altos.map(cA), lay.rellenos.map(cR)))];
-      if (colores.length < 2) html += tablaDespiece(CHBiblio.despieceCocina(lay, H));
-      else html += colores.map(c => {
-        const sub = { ...lay, bajos: lay.bajos.filter(m => cB(m) === c), altos: lay.altos.filter(m => cA(m) === c), rellenos: lay.rellenos.filter(r => cR(r) === c) };
-        const q = [sub.bajos.some(m => m.tipo !== '_nevera') ? 'bajos' : '', sub.altos.length ? 'alacenas' : ''].filter(Boolean).join(' y ');
-        return `<h4 class="cz-dcol">${muestra(c)} ${esc(c || 'Color por definir')}${q ? ' · ' + q : ''}</h4>${tablaDespiece(CHBiblio.despieceCocina(sub, H))}`;
-      }).join('');
-    }
+    html = `<p class="cz-hint cz-clres">${bajos.length} bajos · ${lay.altos.length} alacenas · ${n('cajon')} cajones · ${n('puerta') + n('vidrio')} puertas · ${n('ent')} entrepaños${n('escurridor') ? ' · platero' : ''} · mesón a ${fmt(lay.meson)} mm</p>`;
     M.resumen = `<div class="cz-cl" data-v="resumen">${html}</div>`;
     return M;
+  }
+  /* despiece de una pared por color (lo usa la cotización dentro de Proyectos: operacion.js) */
+  function despieceCocina(e, p, z) {
+    const lay = cocinaDe(e, p, z), col = (z.mod || {}).col || {}, base = colorEsp(e), arriba = color2Esp(e) || base; let html = '';
+    const H = e.techo || ALTOS.techo, alto = r => r.zona === 'alto';
+    const cB = m => col[m.key] || base, cA = m => col[m.key] || arriba, cR = r => (alto(r) ? arriba : base);   // despiece separado por color
+    const colores = [...new Set(lay.bajos.map(cB).concat(lay.altos.map(cA), lay.rellenos.map(cR)))];
+    if (colores.length < 2) html += tablaDespiece(CHBiblio.despieceCocina(lay, H));
+    else html += colores.map(c => {
+      const sub = { ...lay, bajos: lay.bajos.filter(m => cB(m) === c), altos: lay.altos.filter(m => cA(m) === c), rellenos: lay.rellenos.filter(r => cR(r) === c) };
+      const q = [sub.bajos.some(m => m.tipo !== '_nevera') ? 'bajos' : '', sub.altos.length ? 'alacenas' : ''].filter(Boolean).join(' y ');
+      return `<h4 class="cz-dcol">${muestra(c)} ${esc(c || 'Color por definir')}${q ? ' · ' + q : ''}</h4>${tablaDespiece(CHBiblio.despieceCocina(sub, H))}`;
+    }).join('');
+    return html;
+  }
+  function despiecePared(e, p) {
+    const z = zonasDe(e, p.s), ls = z.sueltos || []; let h = '';
+    if (e.tipo === 'cocina' && (z.bajos || z.altos)) h += despieceCocina(e, p, z);
+    if (z.closet) { const lay = closetDe(e, p, z), tp = (z.cl || {}).tipoP, bvs = bajosVentana(e, p, z); if (lay.cuerpos.length) h += despPorColor(e, () => despieceDe(lay, tp, 'abajo', bvs), () => despieceDe(lay, tp, 'arriba'), () => despieceDe(lay, tp, null, bvs)); }
+    if (e.tipo === 'tv' && z.mueble) { const lay = tvDe(e, p, z); h += despPorColor(e, () => CHBiblio.despieceTV(lay, 'abajo'), () => CHBiblio.despieceTV(lay, 'arriba'), () => CHBiblio.despieceTV(lay)); }
+    if (ls.length) h += `<h4 class="cz-dcol">Módulos sueltos</h4>${tablaDespiece(CHBiblio.juntar(ls.map(m => CHBiblio.moduloSuelto(m))))}`;
+    return h;
   }
   function tablaDespiece(d) {
     return `<div class="cz-desp"><table><thead><tr><th>Pieza</th><th>Cant.</th><th>Largo × ancho</th><th>Gr.</th><th>Cantos</th></tr></thead><tbody>${
@@ -1011,9 +1022,7 @@
       ${cfg.rec ? `<div class="cz-tvb" data-foco="rec"><div class="cz-blh"><span class="cz-ptit">Recubrimiento <small>muévelo con las flechas</small></span>${dpad(p, true, 'mr')}</div>
         <div class="cz-grid2">${campo('recAncho', 'Ancho a cubrir', lay.rec.w)}${campo('recAlto', 'Alto a cubrir', lay.rec.h)}${campo('recX', 'Desde la izquierda', Math.round(lay.rec.x))}${campo('recDesde', 'Desde el piso', lay.rec.y)}${campo('lisAncho', 'Ancho del listón', lay.rec.la)}${campo('lisSep', 'Separación entre listones', lay.rec.sep)}</div>
         <label class="cz-sw"><input type="checkbox" data-tvfondo ${lay.rec.fondo ? 'checked' : ''}><span>Con tablero de fondo detrás de los listones</span></label></div>` : ''}</div>`,
-      resumen: `<div class="cz-cl" data-v="resumen"><p class="cz-hint cz-clres">${lay.mods.length} módulos de ${fmt(lay.alto)} × ${fmt(lay.fondo)} · ${n('puerta')} puertas · ${n('cajon')} cajones · TV de ${fmt(lay.tv.w)} × ${fmt(lay.tv.h)} mm${lay.rec ? ` · ${lay.rec.n} listones de ${lay.rec.la} mm cada ${lay.rec.sep} mm` : ''}</p>
-      <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>
-      ${ui.despiece ? despPorColor(e, () => CHBiblio.despieceTV(lay, 'abajo'), () => CHBiblio.despieceTV(lay, 'arriba'), () => CHBiblio.despieceTV(lay)) : ''}</div>` };
+      resumen: `<div class="cz-cl" data-v="resumen"><p class="cz-hint cz-clres">${lay.mods.length} módulos de ${fmt(lay.alto)} × ${fmt(lay.fondo)} · ${n('puerta')} puertas · ${n('cajon')} cajones · TV de ${fmt(lay.tv.w)} × ${fmt(lay.tv.h)} mm${lay.rec ? ` · ${lay.rec.n} listones de ${lay.rec.la} mm cada ${lay.rec.sep} mm` : ''}</p></div>` };
   }
   const posVert = (v, lay) => `${fmt(v.x)} desde la izquierda · ${v.apoyo === 'mueble' ? 'sobre el mueble' : fmt(v.piso) + ' del piso'}`;
   function cambiarTV(fn) {
@@ -1109,9 +1118,7 @@
         return `<div class="cz-clc ${ui.cuerpo === c.i ? 'on' : ''} ${c.i === act ? 'act' : ''}" data-foco="c${c.i}"><label class="cz-clr ${ui.cuerpo === c.i ? 'on' : ''}"><span>C${c.i + 1} · ${fmt(c.w)} mm${corr || walk ? '' : ` · ${c.nd} ${c.nd > 1 ? 'puertas' : 'puerta'}`}</span><select data-cdist="${c.i}" aria-label="Distribución del cuerpo ${c.i + 1}">${opts(c.dist)}</select></label>
           ${pl.maxCaj || pl.maxEnt || pl.nCaj || pl.nEnt ? `<div class="cz-cccnt">${pl.maxCaj || pl.nCaj ? cnt('ccj', pl.nCaj, pl.maxCaj, 'Cajones') : ''}${pl.maxEnt || pl.nEnt ? cnt('cen', pl.nEnt, pl.maxEnt, 'Entrepaños') : ''}</div>` : ''}</div>`; }).join('')}
       <details class="cz-cons"><summary>Consideraciones</summary><p class="cz-hint">Cajones: máximo ${RB.cajonesMax} en un grupo de hasta ${RB.cajoneraMax / 10} cm, cada uno con mínimo ${RB.cajonMinUtil / 10} cm útiles. Entrepaños: mínimo ${RB.entrepanoMinLibre / 10} cm libres entre ellos.</p></details></div>`;
-    let html = `<p class="cz-hint cz-clres">${cs.length} ${cs.length > 1 ? 'cuerpos' : 'cuerpo'} de ${fmt(lay.alto)} mm${lay.maletero ? ` + ${cs.length} ${cs.length > 1 ? 'maleteros' : 'maletero'} de ${fmt(lay.maletero)} mm` : ''} · ${walk ? 'walking closet, sin puertas' : puertas + ' puertas'}${corr ? ` (${hojas} hojas corredizas)` : ''}${bvs.length ? ` · ${bvs.length} ${bvs.length > 1 ? 'muebles' : 'mueble'} bajo ventana` : ''} · ${cuenta('cajon')} cajones · ${cuenta('entrepano')} entrepaños · ${cuenta('tubo')} tubos · fondo ${fmt(lay.fondo)} mm</p>
-      <button type="button" class="cz-link" data-despiece>${ui.despiece ? 'Ocultar despiece' : 'Ver despiece de esta pared'}</button>`;
-    if (ui.despiece) html += despPorColor(e, () => despieceDe(lay, cl.tipoP, 'abajo', bvs), () => despieceDe(lay, cl.tipoP, 'arriba'), () => despieceDe(lay, cl.tipoP, null, bvs));
+    let html = `<p class="cz-hint cz-clres">${cs.length} ${cs.length > 1 ? 'cuerpos' : 'cuerpo'} de ${fmt(lay.alto)} mm${lay.maletero ? ` + ${cs.length} ${cs.length > 1 ? 'maleteros' : 'maletero'} de ${fmt(lay.maletero)} mm` : ''} · ${walk ? 'walking closet, sin puertas' : puertas + ' puertas'}${corr ? ` (${hojas} hojas corredizas)` : ''}${bvs.length ? ` · ${bvs.length} ${bvs.length > 1 ? 'muebles' : 'mueble'} bajo ventana` : ''} · ${cuenta('cajon')} cajones · ${cuenta('entrepano')} entrepaños · ${cuenta('tubo')} tubos · fondo ${fmt(lay.fondo)} mm</p>`;
     M.resumen = `<div class="cz-cl" data-v="resumen">${html}</div>`;
     return M;
   }
@@ -1552,7 +1559,6 @@
       ui.cuerpo = i; redibujar(); return;
     }
     if (d.kmsel) { ui.mod = ui.mod === d.kmsel ? null : d.kmsel; render(); const s2 = root().querySelector(`[data-kcol="${d.kmsel}"]`); if (s2) { s2.scrollIntoView({ block: 'nearest' }); s2.focus(); } return; }
-    if (d.despiece !== undefined) { ui.despiece = !ui.despiece; render(); return; }
     if (d.suadd !== undefined) { ui.suAgregar = true; render(); return; }
     if (d.sucat) {
       const S = SU()[d.sucat], id = nid('m');
@@ -1564,7 +1570,6 @@
     if (d.sus) { ui.suelto = ui.suelto === d.sus ? null : d.sus; render(); return; }
     if (d.sulisto !== undefined) { ui.suelto = null; render(); return; }
     if (d.suq !== undefined) { const id = ui.suelto; cambiarSuelto(ls => { const i = ls.findIndex(m => m.id === id); if (i >= 0) ls.splice(i, 1); }); ui.suelto = null; render(); return; }
-    if (d.despsu !== undefined) { ui.despSu = !ui.despSu; render(); return; }
     if (d.tvn) { cambiarTV((tv, lay) => { const n = Math.max(1, Math.min(8, lay.mods.length + Number(d.tvn))); if (lay.ancho / n < RB.bajo.anchoMin) return; tv.n = n; tv.dist = null; }); render(); return; }
     if (d.kn !== undefined) {
       const pid = ui.pared[r.e.id], p = paredes(r.e).find(x => x.s.id === pid); if (!p) return;
@@ -1709,7 +1714,7 @@
     ev.preventDefault(); t.blur();
   });
 
-  window.CHCotizar = { iniciar, mostrar, titulo, MUESTRAS, _num: num, _libres: libresEn,
-    int: { TIPOS, BLQ, plantilla, ALTOS, paredes, zonasDe, zonasEsq, cocinaDe, closetDe, tvDe, bajosVentana, colorEsp, color2Esp, despieceDe, svgFrente, muestra, esc, fmt, num, guardar, choquesEsp, ui, root, render,
-      cot: id => cots[id], cotAbierta: () => rutaQ().c } };
+  window.CHCotizar = { iniciar, mostrar, titulo, listo: () => !!ctx, MUESTRAS, _num: num, _libres: libresEn,
+    int: { TIPOS, BLQ, plantilla, ALTOS, paredes, zonasDe, zonasEsq, cocinaDe, closetDe, tvDe, bajosVentana, colorEsp, color2Esp, despieceDe, svgFrente, despiecePared, muestra, esc, fmt, num, guardar, choquesEsp, ui, root, render,
+      cot: id => cots[id], todas: () => Object.values(cots).filter(c => !c.borrada), hace, cotAbierta: () => rutaQ().c } };
 })();

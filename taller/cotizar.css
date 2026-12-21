@@ -413,3 +413,18 @@ body.c3-on { overflow: hidden; }
   body.cz-ancho #t-cotizar .cz-dib:has(.cotas) + .cz-panel { margin-left: 0; margin-top: .6rem; }
   .cz-lienzo.cotas .cz-svg { width: 100%; max-height: 78vh; }
 }
+
+/* cotización finalizada (lo ve el cliente) y la cotización dentro de Proyectos (solo jefes) */
+.pz-fin { background: #F3FAF5; border: 1px solid #BFE0CB; border-radius: 16px; padding: 1.2rem; margin-bottom: 1rem; }
+.pz-fin b { font-size: 1.35rem; color: var(--dark); } .pz-fin p { margin: .3rem 0 .6rem; font-size: 1rem; }
+.op-head { margin-bottom: 1rem; }
+.op-acc { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: .6rem; margin-top: .6rem; }
+.op-acc .btn { margin: 0; }
+.op-tabs { margin: 1rem 0; } .op-tabs button { padding-left: .3rem; padding-right: .3rem; }
+.op-conf { background: #FDF5EB; color: var(--dark); }
+.op-nums { margin-bottom: .8rem; } .op-nums .g { grid-column: 1 / -1; }
+.op-esp { margin-bottom: 1.6rem; }
+.op-plano { margin: 0 0 1rem; } .op-plano figcaption { font-size: .85rem; font-weight: 600; color: var(--muted); padding: .35rem .2rem; }
+.op-plano .cz-svg { touch-action: auto; }
+.op-st { background: #E8F0F7; color: #1F4E79; }
+.op-card + .h-sec { margin-top: 1.4rem; }

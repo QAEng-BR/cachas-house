@@ -80,14 +80,13 @@ describe('Diseño listo en la pantalla', () => {
 });
 
 describe('Propuestas, 3D y PDF', () => {
-  it('3 variantes por espacio con su total; elegir otra cambia el presupuesto y queda guardada', async () => {
+  it('3 variantes por espacio sin ningún valor a la vista; elegir otra cambia el presupuesto (en Proyectos) y queda guardada', async () => {
     const { page, ctx, errores } = await listo();
     assert.deepEqual(await page.$$eval('.pz-esp', l => l.map(s => s.querySelectorAll('.pz-var').length)), [3, 3, 3]);
-    const total = async () => pesos(await texto(page, '.pz-total b')), t0 = await total();
-    const suma = (await page.$$eval('.pz-var.on .pz-vp', l => l.map(x => x.textContent))).map(pesos).reduce((a, b) => a + b, 0); assert.equal(t0, suma, 'el total es la suma de lo elegido');
-    const pb = pesos(await texto(page, '[data-pvar=B][data-pe=eco] .pz-vp')), pa = pesos(await texto(page, '[data-pvar=A][data-pe=eco] .pz-vp')); assert.notEqual(pa, pb);
+    const total = () => page.evaluate(() => CHPropuestas.calcular(CHCotizar.int.cotAbierta()).final), t0 = await total();
+    const alt = await page.evaluate(() => { const c = CHCotizar.int.cotAbierta(), e = c.espacios[0], v = CHPropuestas.variantes(e)[1]; return CHPropuestas.calcular(c, { id: e.id, e: v.e }).final; }); assert.notEqual(alt, t0);
     await page.click('[data-pvar=B][data-pe=eco]'); await espera(page, 700);
-    assert.equal(await total(), t0 - pa + pb); assert.equal((await guardada(page)).espacios[0].var, 'B');
+    assert.equal(await total(), alt); assert.equal((await guardada(page)).espacios[0].var, 'B');
     assert.ok(await page.$$eval('.pz-mini pattern', l => new Set(l.map(p => p.id)).size === l.length), 'cada dibujo tiene sus propios colores');
     await page.click('[data-pusar=eco]'); await espera(page, 700);
     const e = (await guardada(page)).espacios[0]; assert.equal(e.var, 'A'); assert.ok(Object.values(Object.values(e.paredes)[0].mod.b).includes('cajones3'), 'la B queda como diseño para editar');
@@ -106,16 +105,16 @@ describe('Propuestas, 3D y PDF', () => {
     assert.equal(abrio, 1, 'tocar una puerta la abre');
     await page.keyboard.press('Escape'); assert.equal(await page.$('.c3'), null); assert.deepEqual(errores, []); await ctx.close();
   });
-  it('PDF: se descarga, no lleva costos ni ganancia y la cotización queda pendiente por aceptación', async () => {
+  it('PDF: se descarga, no lleva costos ni ganancia y queda «cotización creada»', async () => {
     const c = cotLista(); c.espacios = [c.espacios[2]];
     const { page, ctx, errores } = await listo({ cot: c });
     await page.evaluate(() => { const g = CHPdf.generar; CHPdf.generar = d => { window.__pdf = d; return g(d); }; });
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#pz-pdf')]);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#pz-fin')]);
     assert.equal(dl.suggestedFilename(), 'Cotizacion Carolina Perez.pdf');
     const f = await readFile(await dl.path()); assert.equal(f.subarray(0, 5).toString(), '%PDF-'); assert.ok(f.length > 40000 && f.length < 3e6, 'con renders y liviano: ' + f.length);
     const d = await page.evaluate(() => ({ claves: Object.keys(window.__pdf.items[0]).sort(), imgs: window.__pdf.items[0].imgs.map(i => [i.pie, i.data.length > 10000]), total: window.__pdf.total }));
     assert.deepEqual(d.claves, ['colores', 'desc', 'final', 'imgs', 'nombre', 'nota', 'planos', 'precio', 'vinetas']); assert.deepEqual(d.imgs, [['Vista general', true], ['Por dentro, con las luces encendidas', true]]);
-    assert.equal(d.total, pesos(await texto(page, '.pz-total b'))); await espera(page, 800);
+    assert.equal(d.total, await page.evaluate(() => CHPropuestas.calcular(CHCotizar.int.cotAbierta()).final)); await espera(page, 800);
     assert.equal((await db(page, 'taller-cotizaciones')).cotprueba.estado, 'pendiente'); assert.deepEqual(errores, []); await ctx.close();
   });
 });
@@ -138,7 +137,7 @@ describe('Presupuesto y lista de precios', () => {
     assert.deepEqual(errores, []); await ctx.close();
   });
   it('sin precios avisa; el jefe los carga desde el Excel, quedan en Firebase y los totales salen', async () => {
-    const { page, ctx, errores } = await listo({ precios: null });
+    const { page, ctx, errores } = await listo({ precios: null, hash: 'c-cotprueba' }); await page.click('[data-opver=costos]');
     assert.match(await texto(page, '.pz-aviso'), /Falta la lista de precios/); assert.ok(await page.isDisabled('#pz-pdf'));
     await page.click('.pz-aviso [data-ir=cotizar-precios]'); await espera(page, 200);
     const b64 = await page.evaluate(async P => {
@@ -150,7 +149,7 @@ describe('Presupuesto y lista de precios', () => {
     assert.equal(await page.inputValue('[data-pprecio=mel-color]'), '100.000');
     await page.fill('[data-pprecio=canasta]', '9.500'); await page.fill('[data-pemp=direccion]', 'Calle de prueba 1'); await page.click('#pz-fprecios [type=submit]'); await espera(page, 400);
     const d = JSON.parse((await db(page, 'taller-precios')).datos); assert.equal(d.precios.canasta, 9500); assert.equal(d.empresa.direccion, 'Calle de prueba 1');
-    await page.evaluate(() => { location.hash = 'q-cotprueba/propuestas'; }); await espera(page, 300);
+    await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await espera(page, 300);
     assert.ok(pesos(await texto(page, '.pz-total b')) > 100000); const t0 = pesos(await texto(page, '.pz-total b'));
     await page.fill('[data-pcfg=util]', '30'); await page.press('[data-pcfg=util]', 'Tab'); await espera(page, 200); assert.ok(pesos(await texto(page, '.pz-total b')) > t0, 'más ganancia, más precio');
     assert.deepEqual(errores, []); await ctx.close();

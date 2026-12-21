@@ -246,7 +246,7 @@
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     if (isJefe() && window.CHCotizar) CHCotizar.iniciar({ db, toast, norm, quien, alSalir: f => offs.push(f), colores: coloresCatalogo,
-      retitular: () => { if (tab === 'cotizar') $('top-title').textContent = CHCotizar.titulo(); } });
+      retitular: () => { if (!$('t-cotizar').classList.contains('hidden')) $('top-title').textContent = CHCotizar.titulo(); }, alCambiar: renderProjects, crearProyecto });
     route();
   });
 
@@ -276,23 +276,24 @@
     editEq = false;
     if (current !== route.ultimo) { matEdit = null; matVista = 'recepcion'; matFiltro = 'todo'; matTab = 'pieza'; matBusca = ''; route.ultimo = current; }
     const verHist = h === 'historial', verOtros = h === 'otros';   // historial y otros elementos viven dentro de Inventario
+    const verOper = /^c-/.test(h) && isJefe();   // una cotización ya creada, dentro de Proyectos
     const verCot = h === 'cotizar-nueva' || h === 'cotizar-precios' || /^q-/.test(h);           // cotizaciones: nueva, una cotización o uno de sus espacios
     tab = current ? 'proyectos' : verHist || verOtros ? 'inventario' : verCot ? 'cotizar' : (TITLES[h] ? h : 'proyectos');
     if ((tab === 'costos' || tab === 'cotizar') && !isJefe()) tab = 'proyectos';
     if (tab !== 'cotizar') document.body.classList.remove('cz-ancho');
-    $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current);
+    $('t-proyectos').classList.toggle('hidden', tab !== 'proyectos' || !!current || verOper);
     $('t-proyecto').classList.toggle('hidden', !current);
     $('t-inventario').classList.toggle('hidden', tab !== 'inventario');
     $('t-costos').classList.toggle('hidden', tab !== 'costos');
-    $('t-cotizar').classList.toggle('hidden', tab !== 'cotizar');
+    $('t-cotizar').classList.toggle('hidden', tab !== 'cotizar' && !verOper);
     $('i-tablas').classList.toggle('hidden', verHist || verOtros);
     $('i-otros').classList.toggle('hidden', !verOtros);
     $('i-hist').classList.toggle('hidden', !verHist);
     $('i-view').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (verHist ? 'historial' : verOtros ? 'otros' : 'inventario')));
-    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    $('top-title').textContent = current ? projName(current) : tab === 'cotizar' && window.CHCotizar ? CHCotizar.mostrar(verCot ? h : 'cotizar') : TITLES[tab];
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (h === 'cotizar-precios' && isJefe() ? 'costos' : tab)));
+    $('top-title').textContent = current ? projName(current) : verOper && window.CHCotizar ? CHCotizar.mostrar(h) : tab === 'cotizar' && window.CHCotizar ? CHCotizar.mostrar(verCot ? h : 'cotizar') : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
-    if (current) renderDetail(); else if (tab === 'proyectos') renderProjects();
+    if (current) renderDetail(); else if (tab === 'proyectos' && !verOper) renderProjects();
     window.scrollTo(0, 0);
   }
 
@@ -348,14 +349,15 @@
       .filter(([, p]) => pFilter === 'activos' ? stageOf(p) < 6 : stageOf(p) >= 6)
       .filter(([c, p]) => !q || norm([c, p.project, p.client].join(' ')).includes(q))
       .sort((a, b) => String(b[1].updatedAt || '').localeCompare(String(a[1].updatedAt || '')));
-    const el = $('p-list');
+    const el = $('p-list'), cots = pFilter === 'activos' && isJefe() && window.CHOperacion && window.CHCotizar && CHCotizar.listo() ? CHOperacion.tarjetas(q) : [];
+    const antes = cots.length ? `<div class="h-sec"><h2>Cotizaciones creadas</h2><span>${plural(cots.length, 'espera respuesta', 'esperan respuesta')}</span></div>${cots.join('')}<div class="h-sec"><h2>Proyectos en progreso</h2><span>${list.length}</span></div>` : '';
     if (!list.length) {
-      el.innerHTML = `<div class="empty"><b>🪵</b>${q ? 'Ningún proyecto coincide.' : pFilter === 'activos'
+      el.innerHTML = antes + `<div class="empty"><b>🪵</b>${q ? 'Ningún proyecto coincide.' : pFilter === 'activos'
         ? 'No hay proyectos en curso.' + (isJefe() ? '<br>Crea el primero con <b style="display:inline;font-size:inherit">+ Nuevo proyecto</b>.' : '')
         : 'Todavía no hay proyectos entregados.'}</div>`;
       return;
     }
-    el.innerHTML = list.map(([code, p]) => {
+    el.innerHTML = antes + list.map(([code, p]) => {
       const a = avance[code] || {}, st = stageOf(p), last = cmtsOf(code)[0];
       return `<button class="pcard" type="button" data-code="${esc(code)}">
         <div class="pcard-top">
@@ -370,7 +372,7 @@
       </button>`;
     }).join('');
   }
-  $('p-list').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) location.hash = 'p-' + encodeURIComponent(b.dataset.code); });
+  $('p-list').addEventListener('click', e => { const q = e.target.closest('[data-coti]'); if (q) { location.hash = 'c-' + q.dataset.coti; return; } const b = e.target.closest('[data-code]'); if (b) location.hash = 'p-' + encodeURIComponent(b.dataset.code); });
 
   /* detalle */
   $('d-stage-sel').innerHTML = STAGES.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s)}</option>`).join('');
@@ -388,6 +390,8 @@
     $('d-entregar').textContent = ent ? 'Entregado ✓ · tocar para reabrir' : '✓ Marcar como entregado';
     $('d-entregar').classList.toggle('reabrir', ent);
     $('d-entregar').classList.toggle('hidden', !isJefe());
+    const cot = isJefe() && window.CHCotizar && CHCotizar.listo() ? CHCotizar.int.todas().find(c => c.codigo === current) : null;
+    $('d-coti').classList.toggle('hidden', !cot); if (cot) $('d-coti').dataset.coti = cot.id;
 
     /* avance de módulos */
     const a = avance[current] || {}, total = a.total || 0, hechos = a.hechos || 0, faltan = Math.max(0, total - hechos);
@@ -713,6 +717,7 @@
     $('np-del').disabled = true;
     try {
       await db.ref().update(up);
+      if (window.CHOperacion) CHOperacion.sinProyecto(code);
       closeSheets();
       location.hash = 'proyectos';
       toast('Proyecto eliminado');
@@ -720,8 +725,22 @@
       $('np-err').textContent = err && /permission/i.test(err.code || err.message || '') ? 'Sin permiso para eliminar. Revisa que tu usuario esté como ★ jefe.' : 'No se pudo eliminar. Revisa tu conexión.';
     } finally { $('np-del').disabled = false; }
   });
+  /* crea el proyecto del taller a partir de una cotización aceptada (operacion.js): todo en una sola escritura.
+     En cachas-projects solo va lo que el cliente puede ver con su código; el valor va en taller-costos (jefes). */
+  async function crearProyecto(d) {
+    const code = genCode(), up = {}, base = 'taller/avance/' + code + '/', phone = String(d.phone || '').trim().slice(0, 30);
+    up['cachas-projects/' + code] = { project: String(d.project || 'Proyecto').slice(0, 120), client: String(d.client || '').slice(0, 120), status: 0, deliveryDate: '', delayReason: '', updatedAt: new Date().toISOString() };
+    if (waDigits(phone).length >= 10) up['cachas-private/' + code + '/phone'] = phone;
+    up[base + 'total'] = d.total; up[base + 'hechos'] = 0; if (d.dias >= 1 && d.dias <= 365) up[base + 'diasNico'] = d.dias; up[base + 'updatedAt'] = TS; up[base + 'updatedBy'] = quien();
+    if (d.valor > 0) { up['taller-costos/' + code + '/valor'] = Math.round(d.valor); up['taller-costos/' + code + '/updatedAt'] = TS; up['taller-costos/' + code + '/updatedBy'] = quien(); }
+    if (d.items && d.items.length) { const m = listaMat(d.items, {}, d.archivo); up['taller/materiales/' + code + '/info'] = m.info; up['taller/materiales/' + code + '/items'] = m.items; }
+    await db.ref().update(up);
+    return code;
+  }
   $('p-add').addEventListener('click', () => openProj(null));
   $('p-edit').addEventListener('click', () => openProj(current));
+  $('d-coti').addEventListener('click', () => { location.hash = 'c-' + $('d-coti').dataset.coti; });
+  $('c-precios').addEventListener('click', () => { location.hash = 'cotizar-precios'; });
   $('np-form').addEventListener('submit', async e => {
     e.preventDefault();
     const project = $('np-name').value.trim(), total = parseInt($('np-mods').value, 10), dias = parseInt($('np-dias').value, 10);
@@ -1805,11 +1824,9 @@
       openSheet('s-matprev');
     } catch (err) { console.warn(err); toast('No pude leer ese archivo. ¿Es el Excel (.xlsx) de cortes?'); }
   });
-  $('mp-save').addEventListener('click', async () => {
-    if (!matPrev || !isJefe()) return;
-    const code = matPrev.code, antes = Object.fromEntries(matItems(code).map(x => [claveMat(x), x]));
+  function listaMat(lista, antes, archivo) {
     const items = {};
-    matPrev.items.forEach((x, i) => {
+    lista.forEach((x, i) => {
       const it = { tipo: x.tipo, nombre: String(x.nombre).slice(0, 120), cantidad: x.cantidad, unidad: String(x.unidad || '').slice(0, 20), orden: i };
       if (x.color) it.color = x.color.slice(0, 60); if (x.marca) it.marca = x.marca.slice(0, 30); if (x.grosor) it.grosor = x.grosor;
       if (x.largo) it.largo = x.largo; if (x.ancho) it.ancho = x.ancho; if (x.medida) it.medida = x.medida.slice(0, 40);
@@ -1819,10 +1836,16 @@
       if (prev) ['recibido', 'revisado', 'nota', 'por', 'at', 'deSobrantes', 'usoSobrante', 'aSobrantes'].forEach(k => { if (prev[k] !== undefined && prev[k] !== null && prev[k] !== '') it[k] = prev[k]; });
       items['m' + String(i).padStart(4, '0')] = it;
     });
-    const piezas = matPrev.items.filter(esMadMat).reduce((t, x) => t + x.cantidad, 0);
+    const mad = lista.filter(esMadMat);
+    return { info: { archivo: String(archivo).slice(0, 120), por: quien().slice(0, 60), at: TS, piezas: mad.reduce((t, x) => t + x.cantidad, 0), herrajes: lista.length - mad.length }, items };
+  }
+  $('mp-save').addEventListener('click', async () => {
+    if (!matPrev || !isJefe()) return;
+    const code = matPrev.code, antes = Object.fromEntries(matItems(code).map(x => [claveMat(x), x]));
+    const m = listaMat(matPrev.items, antes, matPrev.archivo);
     $('mp-save').disabled = true;
     try {
-      await db.ref('taller/materiales/' + code).update({ info: { archivo: matPrev.archivo, por: quien().slice(0, 60), at: TS, piezas, herrajes: matPrev.items.length - matPrev.items.filter(esMadMat).length }, items });
+      await db.ref('taller/materiales/' + code).update(m);
       await logMat(code, 'subió la lista de materiales (' + matPrev.archivo + ')');
       matPrev = null; matTab = 'pieza'; matFiltro = 'todo'; matVista = 'recepcion';
       closeSheets(); toast('Lista de materiales guardada');
