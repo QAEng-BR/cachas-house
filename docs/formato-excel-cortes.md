@@ -24,7 +24,7 @@ La app del taller lo lee al subirlo (`taller/xlsx-leer.js` + `taller/materiales.
 - **Color**: ejemplos reales: `TAUPE`, `FRESNO EUROPEO`, `CAPRI - PELÍKANO`, `POSITANO 15MM`, `Cartagena 36mm`, `Cartagena de 15 mm`, `FRESNO DE 36`.
   - Grosor: `15MM`, `36mm`, `de 15 mm`, `DE 36` (si no se escribe, se asume el estándar del tablero).
   - Marca opcional después de un guion: `- PELÍKANO`.
-  - Los nombres deben ser los del catálogo Madecentro (`CATALOGO` en `taller/app.js`); la app empareja "FRESNO" con "Fresno Europeo".
+  - Los nombres deben ser los del catálogo Madecentro (`CATALOGO` en `taller/app/catalogo.js`); la app empareja "FRESNO" con "Fresno Europeo".
 - **Fondos** (MDF/melamina de 6 mm) van como grupo aparte al final: `FONDO 6 MM CAPRI`, `FONDO DE 6 MM`, `Positano de 6mm`. Normalmente sin cantos.
 - Las piezas de 36 mm (puertas gruesas) van en su propio grupo de color: `FRESNO DE 36`.
 - Orden habitual dentro de un color: de la pieza más larga a la más corta.

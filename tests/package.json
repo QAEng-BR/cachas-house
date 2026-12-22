@@ -8,9 +8,13 @@
     "rapido": "playwright test --project=chrome --grep-invert \"3D|PDF|Responsive\"",
     "safari": "playwright test --project=safari",
     "ver": "playwright show-report informe",
-    "instalar": "npm install && npx playwright install chromium webkit"
+    "instalar": "npm install && npx playwright install chromium webkit",
+    "tipos": "tsc -p tsconfig.json",
+    "formato": "prettier --write \"../taller/**/*.js\" \"../taller/tipos.d.ts\" \"../ver/*.js\" \"!../taller/vendor/**\""
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
   }
 }

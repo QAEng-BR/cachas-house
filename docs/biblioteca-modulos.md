@@ -1,7 +1,7 @@
 # Biblioteca de módulos · reglas del taller
 
 Fuente: cuestionario respondido por Nicolás (diciembre 2026). El número entre paréntesis es la pregunta.
-En código: `taller/biblioteca.js` (`CHBiblio.R` = reglas, `CHBiblio.MODULOS` = módulos con despiece).
+En código: `taller/biblioteca/` (`CHBiblio.R` = reglas, `CHBiblio.MODULOS` = módulos con despiece).
 Todo en milímetros.
 
 ## Materiales y cajas
