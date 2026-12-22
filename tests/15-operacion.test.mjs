@@ -38,7 +38,7 @@ describe('Cotización y Proyectos', () => {
     await page.fill('#p-search', 'zzz'); await espera(page, 80); assert.equal(await page.$('.op-card'), null); await page.fill('#p-search', ''); await espera(page, 80);
     await page.click('.op-card'); await espera(page); assert.match(await texto(page, '.op .stage-now'), /Cotización creada/);
     assert.equal(await page.$eval('.tabbar .on', b => b.dataset.tab), 'proyectos');
-    await page.click('[data-opver=planos]'); assert.ok(await page.$$eval('.op-plano .ct-t', l => l.length > 8), 'planos con medidas');
+    await page.click('[data-opver=planos]'); assert.ok(await page.$$eval('.pl-pared .pl-t.cota', l => l.length > 8), 'planos con medidas');
     await page.click('[data-opver=despiece]'); assert.match(await texto(page, '.op-esp'), /Herrajes:/); await page.click('[data-opver=costos]'); assert.match(await texto(page, '.pz-total'), /\$/);
     assert.deepEqual(errores, []); await ctx.close();
     const t = await listo({ cot: { ...soloTV(), estado: 'pendiente' }, usuario: 'tomas', hash: 'c-cotprueba' });

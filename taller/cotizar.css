@@ -431,8 +431,6 @@ body.c3-on { overflow: hidden; }
 .op-conf { background: #FDF5EB; color: var(--dark); }
 .op-nums { margin-bottom: .8rem; } .op-nums .g { grid-column: 1 / -1; }
 .op-esp { margin-bottom: 1.6rem; }
-.op-plano { margin: 0 0 1rem; } .op-plano figcaption { font-size: .85rem; font-weight: 600; color: var(--muted); padding: .35rem .2rem; }
-.op-plano .cz-svg { touch-action: auto; }
 .op-st { background: #E8F0F7; color: #1F4E79; }
 .op-card + .h-sec { margin-top: 1.4rem; }
 .op-link { background: white; border: 1px solid var(--border); border-radius: 14px; padding: .8rem .9rem; margin: .8rem 0; }

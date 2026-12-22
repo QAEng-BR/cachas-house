@@ -241,9 +241,9 @@
     const { esc } = CH, d = document.createElement('div');
     cerrar3D();
     d.className = 'c3'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', '3D de ' + o.titulo);
-    const n = o.paredes > 1 ? o.paredes : 0;
+    const n = o.paredes || 0;
     d.innerHTML = `<div class="c3-top"><b>${esc(o.titulo)}</b><button type="button" class="c3-x" data-c3="x" aria-label="Cerrar 3D">✕</button></div><div class="c3-lz"><p class="c3-msg" role="status">Armando el 3D…</p></div>
-      <div class="c3-bar"><button type="button" data-c3="abrir" aria-pressed="false">Abrir puertas</button><button type="button" data-c3="luces" aria-pressed="true">Luces</button><button type="button" data-c3="noche" aria-pressed="false">Noche</button><button type="button" data-c3="medidas" aria-pressed="false">Medidas</button>${Array.from({ length: n }, (_, i) => `<button type="button" data-c3f="${i}">P${i + 1}</button>`).join('')}<button type="button" data-c3="foto">Guardar foto</button></div>
+      <div class="c3-bar"><button type="button" data-c3="abrir" aria-pressed="false">Abrir puertas</button><button type="button" data-c3="luces" aria-pressed="true">Luces</button><button type="button" data-c3="noche" aria-pressed="false">Noche</button><button type="button" data-c3="medidas" aria-pressed="false">Medidas</button>${Array.from({ length: n }, (_, i) => `<button type="button" data-c3f="${i}">${n > 1 ? 'P' + (i + 1) : 'De frente'}</button>`).join('')}<button type="button" data-c3="foto">Guardar foto</button></div>
       <p class="c3-hint">Toca una puerta o un cajón para abrirlo. Arrastra para girar, dos dedos para acercar.</p>`;
     document.body.appendChild(d); document.body.classList.add('c3-on');
     const volver = document.activeElement, bt = k => d.querySelector(`[data-c3="${k}"]`), marca = (k, si) => bt(k).setAttribute('aria-pressed', String(si));

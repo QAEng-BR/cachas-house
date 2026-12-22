@@ -195,7 +195,7 @@
   document.addEventListener('click', async ev => {
     const b = ev.target.closest && ev.target.closest('[data-plano], [data-plano3d], [data-planospdf]'); if (!b || b.disabled || !act || !app) return; const d = act;
     if (b.dataset.plano !== undefined) { app.abrir(hoja(d, +b.dataset.plano, Math.min(document.documentElement.clientWidth - 40, 460))); return; }
-    if (b.dataset.plano3d !== undefined) { const m = todas(d)[+b.dataset.plano3d]; window.CHPropuestas.visor3D({ titulo: `${m.c} · ${m.n}`, escena: escena(m), paredes: 0, archivo: `${d.cliente} - ${m.c} 3D` }); return; }
+    if (b.dataset.plano3d !== undefined) { const m = todas(d)[+b.dataset.plano3d]; window.CHPropuestas.visor3D({ titulo: `${m.c} · ${m.n}`, escena: escena(m), paredes: 1, archivo: `${d.cliente} - ${m.c} 3D` }); return; }
     if (ocupado) return; ocupado = true; b.disabled = true; const est = t => { const x = document.querySelector('.pl-est'); if (x) x.textContent = t; };
     try {
       const u = URL.createObjectURL(await pdf(d, est)), a = document.createElement('a'); a.href = u; a.download = `Planos ${d.cliente}`.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
