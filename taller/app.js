@@ -49,7 +49,7 @@
      · ok_{code}/{idComentario} = comentario solucionado: { name: quién, done: true, updatedBy: quién, updatedAt } */
   const terminadosDe = code => Object.entries(marcas['term_' + code] || {}).map(([id, t]) => ({ id, n: t.order || 0, nombres: t.name || '', por: t.updatedBy || '', fecha: t.updatedAt || 0 }));
   const resueltoDe = (code, id) => { const x = (marcas['ok_' + code] || {})[id]; return x ? { por: x.updatedBy || x.name || '', at: x.updatedAt || 0 } : null; };
-  let loaded = { projects: false, avance: false, comentarios: false, inventario: false, movs: false, costos: false };
+  let loaded = { projects: false, avance: false, inventario: false, movs: false, costos: false };
   let offs = [];
   let tab = 'proyectos', current = null, editEq = false;   // editEq: editando el estimado del equipo
   let pFilter = 'activos', hFilter = 'todos', cFilter = 'activos', cView = 'proyectos', gCat = '';
@@ -209,12 +209,12 @@
       if (Object.keys(quedan).length) localStorage.setItem('ch-cotizaciones-v1', JSON.stringify(quedan)); else localStorage.removeItem('ch-cotizaciones-v1');
       const pr = JSON.parse(localStorage.getItem('ch-precios-v1') || 'null'); if (pr && !pr.pend) localStorage.removeItem('ch-precios-v1');
     } catch (e) { /* sin almacenamiento */ }
-    projects = {}; avance = {}; comentarios = {}; costos = {}; privados = {}; materiales = {}; inventario = {}; movs = {}; loaded = {};
+    projects = {}; avance = {}; comentarios = {}; costos = {}; privados = {}; materiales = {}; inventario = {}; movs = {}; marcas = {}; loaded = {};
     ['p-list', 'p-recs', 'p-metrics', 'c-list', 'c-sum', 'g-list', 'g-sum', 't-cotizar'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
   }
 
   auth.onAuthStateChanged(async user => {
-    offs.forEach(f => f()); offs = [];
+    offs.forEach(f => f()); offs = []; soltarProyectos();
     me = null;
     if (!user) { olvidarEquipo(); $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden'); return; }
     if (CH.isAdminUser(user)) {
@@ -250,9 +250,8 @@
     $('c-nuevo').classList.toggle('hidden', hay('proyectos')); $('c-precios').classList.toggle('hidden', !hay('cotizar')); $('m-proj-f').hidden = !hay('proyectos');
     $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
     cargarVisto(); avisadoHasta = Date.now();
-    listen(db.ref('cachas-projects'), v => { projects = v || {}; loaded.projects = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
-    listen(db.ref('taller/avance'), v => { avance = v || {}; loaded.avance = true; renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
-    listen(db.ref('taller/comentarios'), v => { comentarios = v || {}; avisarComentarios(); loaded.comentarios = true; renderProjects(); if (current) renderDetail(); });
+    listen(db.ref('cachas-projects'), v => { projects = v || {}; loaded.projects = true; seguirProyectos(); renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
+    listen(db.ref('taller/avance'), v => { avance = v || {}; loaded.avance = true; seguirProyectos(); renderProjects(); if (current) renderDetail(); fillProjSelects(); renderCostos(); });
     listen(db.ref('taller/inventario'), v => { inventario = v || {}; loaded.inventario = true; renderInv(); corregirIds().catch(err => console.warn('ids', err)); });
     listen(db.ref('taller/movimientos').orderByChild('createdAt').limitToLast(300), v => { movs = v || {}; loaded.movs = true; renderHist(); });
     /* aviso de conexión: sin señal se puede seguir registrando y se envía al volver */
@@ -260,8 +259,6 @@
     const hc = con.on('value', s => { clearTimeout(conTimer); if (s.val()) $('offline').hidden = true; else conTimer = setTimeout(() => { $('offline').hidden = false; }, 2500); });
     offs.push(() => con.off('value', hc));
     listen(db.ref('config'), v => { config = v || {}; });
-    listen(db.ref('taller/modulos'), v => { marcas = v || {}; if (current) renderDetail(); });
-    listen(db.ref('taller/materiales'), v => { materiales = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('cachas-private'), v => { privados = v || {}; if (current) renderDetail(); });
     if (isJefe()) listen(db.ref('taller-costos'), v => { costos = v || {}; loaded.costos = true; renderCostos(); if (costCode) renderCostSheet(); });
     if (hay('cotizar') && window.CHCotizar) CHCotizar.iniciar({ db, toast, norm, quien, alSalir: f => offs.push(f), colores: coloresCatalogo,
@@ -273,6 +270,33 @@
     const h = ref.on('value', s => cb(s.val()), err => { console.warn(ref.toString(), err.code); if (err.code === 'PERMISSION_DENIED') toast('Sin permiso para leer datos del taller.'); });
     offs.push(() => ref.off('value', h));
   }
+
+  /* ─── QUÉ SE DESCARGA DE CADA PROYECTO ───
+     La lista (nombre, etapa y módulos) pesa muy poco y se baja completa. Lo demás se pide solo cuando hace falta:
+       comentarios y quién terminó cada módulo → proyectos en curso, los entregados hace menos de 60 días y el que está abierto
+       materiales (lo más pesado) y planos     → solo el proyecto abierto */
+  const RECIENTE = 60 * 864e5, seguidos = {};
+  const reciente = p => stageOf(p) < 6 || Date.now() - (Date.parse(p.updatedAt) || 0) < RECIENTE;
+  function escuchar(ruta, cb) { const ref = db.ref(ruta), h = ref.on('value', s => cb(s.val()), err => console.warn(ruta, err && err.code)); return () => ref.off('value', h); }
+  const alDia = code => { renderProjects(); if (current === code) renderDetail(); };
+  function seguirProyectos() {
+    if (!me || !loaded.projects || !loaded.avance) return;
+    const quiero = new Set(delTaller().filter(([c, p]) => reciente(p) || c === current).map(([c]) => c));
+    Object.keys(seguidos).forEach(c => { if (!quiero.has(c)) { seguidos[c].forEach(f => f()); delete seguidos[c]; } });
+    quiero.forEach(c => { if (!seguidos[c]) seguidos[c] = [
+      escuchar('taller/comentarios/' + c, v => { comentarios[c] = v || {}; avisarComentarios(); alDia(c); }),
+      escuchar('taller/modulos/term_' + c, v => { marcas['term_' + c] = v || {}; if (current === c) renderDetail(); }),
+      escuchar('taller/modulos/ok_' + c, v => { marcas['ok_' + c] = v || {}; if (current === c) renderDetail(); })]; });
+    abrirMateriales();
+  }
+  let matDe = null, matSoltar = null;
+  function abrirMateriales() {
+    if (matDe === current) return;
+    if (matSoltar) matSoltar(); if (matDe) delete materiales[matDe];
+    matDe = current; matSoltar = null; if (!current) return; const c = current;
+    matSoltar = escuchar('taller/materiales/' + c, v => { materiales[c] = v || {}; if (current === c) renderDetail(); });
+  }
+  function soltarProyectos() { Object.keys(seguidos).forEach(c => { seguidos[c].forEach(f => f()); delete seguidos[c]; }); if (matSoltar) matSoltar(); matDe = matSoltar = null; if (planos.soltar) planos.soltar(); planos = { code: null, d: null }; }
 
   /* ─── NAVEGACIÓN (con #hash para que el botón atrás del celular funcione) ─── */
   const TITLES = { proyectos: 'Proyectos', inventario: 'Inventario', costos: 'Costos', cotizar: 'Cotizaciones' };
@@ -313,6 +337,7 @@
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (h === 'cotizar-precios' && hay('costos') ? 'costos' : tab)));
     $('top-title').textContent = current ? projName(current) : verOper && window.CHCotizar ? CHCotizar.mostrar(h) : tab === 'cotizar' && window.CHCotizar ? CHCotizar.mostrar(verCot ? h : 'cotizar') : TITLES[tab];
     $('top-sub').textContent = 'Hola, ' + firstName() + (me.role === 'admin' ? ' · admin' : '');
+    seguirProyectos();
     if (current) renderDetail(); else if (tab === 'proyectos' && !verOper) renderProjects();
     window.scrollTo(0, 0);
   }
@@ -657,7 +682,7 @@
   const desde = code => (visto && (visto[code] || visto._desde)) || Date.now();
   const nuevos = code => !visto ? 0 : Object.values(comentarios[code] || {}).filter(c => c.authorUid !== me.uid && (c.createdAt || 0) > desde(code)).length;
   function marcarVisto(code) {
-    if (!visto || !loaded.comentarios || $('t-proyecto').classList.contains('hidden')) return;
+    if (!visto || !comentarios[code] || $('t-proyecto').classList.contains('hidden')) return;
     const ult = Math.max(0, ...Object.values(comentarios[code] || {}).map(c => c.createdAt || 0));
     if (ult > desde(code)) { visto[code] = ult; guardarVisto(); renderBadge(); }
   }
@@ -1003,6 +1028,10 @@
   const filaCSV = arr => arr.map(celda).join(';');
   async function exportarCSV(code) {
     if (!isJefe() || !code) return;
+    if (!seguidos[code]) {   // entregado hace tiempo: sus comentarios y módulos se piden ahora
+      const [cm, te, ok] = await Promise.all(['comentarios/' + code, 'modulos/term_' + code, 'modulos/ok_' + code].map(r => db.ref('taller/' + r).get()));
+      comentarios[code] = cm.val() || {}; marcas['term_' + code] = te.val() || {}; marcas['ok_' + code] = ok.val() || {};
+    }
     const p = projects[code] || {}, a = avance[code] || {}, k = cuentas(code), c = costos[code] || {}, t = tiempos(code);
     let movsProyecto = [];
     try {
@@ -1734,13 +1763,14 @@
   function renderPlanos() {
     const code = current;
     if (planos.code !== code) {
+      if (planos.soltar) planos.soltar();
       planos = { code, d: null }; $('d-planos').innerHTML = ''; $('d-planos-h').classList.add('hidden');
-      const ref = db.ref('taller/planos/' + code), h = ref.on('value', s => {
-        if (planos.code !== code) { ref.off('value', h); return; }
-        const v = s.val(); let d = null; try { d = v ? JSON.parse(v.datos) : null; } catch (e) { console.warn('planos', e.message); }
+      planos.soltar = escuchar('taller/planos/' + code, v => {
+        if (planos.code !== code) return;
+        let d = null; try { d = v ? JSON.parse(v.datos) : null; } catch (e) { console.warn('planos', e.message); }
         planos.d = d; $('d-planos-h').classList.toggle('hidden', !d); $('d-planos-hint').textContent = d ? plural(CHPlanos.todas(d).length, 'módulo', 'módulos') : '';
         $('d-planos').innerHTML = d ? `<details class="pl-det"><summary>Ver los módulos</summary>${CHPlanos.lista(d)}</details><button class="btn btn-ghost btn-sm" type="button" data-planospdf>Descargar planos (PDF)</button><p class="muted pl-est" role="status"></p>` : '';
-      }, e => console.warn('planos', e && e.code)); offs.push(() => ref.off('value', h));
+      });
     } else if (planos.d) CHPlanos.lista(planos.d);   // vuelve a ser la lista activa
   }
   CHPlanos.iniciar({ toast, abrir: html => { $('pl-cuerpo').innerHTML = html; if (!$('s-plano').classList.contains('open')) openSheet('s-plano'); $('s-plano').scrollTop = 0; } });
@@ -1750,6 +1780,7 @@
     const m = materiales[code], items = matItems(code), p = projects[code] || {};
     const editable = stageOf(p) >= ETAPA_RECEPCION;
     $('d-mat-h').classList.toggle('hidden', !items.length && !isJefe());
+    if (!m) { $('d-mat-hint').textContent = ''; cont.innerHTML = isJefe() ? '<div class="loading">Cargando…</div>' : ''; return; }
     if (!items.length) {
       $('d-mat-hint').textContent = '';
       cont.innerHTML = isJefe() ? `<div class="mat-card"><p class="mat-note" style="margin:0 0 .7rem">Sube el Excel de cortes del proyecto (hojas "cortes" y "Herrajeria") para revisar lo que llega al taller.</p>
