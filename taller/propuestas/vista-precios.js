@@ -1,0 +1,60 @@
+/* Pantalla de la lista de precios. */
+import * as Cotizar from '../cotizar/publico.js';
+import { estado } from './estado.js';
+import { emp, permiso } from './precios.js';
+import { P } from './base.js';
+
+/* ─── lista de precios ─── */
+export function vistaPrecios() {
+  const { esc } = Cotizar,
+    E = emp();
+  const c = (k, t, area) =>
+    `<label>${t}` +
+    (area
+      ? `<textarea rows="${area}" maxlength="900" data-pemp="${k}">${esc(E[k])}</textarea>`
+      : `<input data-pemp="${k}" maxlength="120" value="${esc(E[k])}">`) +
+    `</label>`;
+  return (
+    `<div class="pz"><div class="cz-ehead"><button class="cz-back" type="button" id="pz-volver">← Volver</button>` +
+    `</div> <div class="pz-aviso"><b>Costos.xlsx</b> Se leen los precios de la hoja "Base de datos precios". ` +
+    `El archivo no se guarda ni sale de este equipo: solo quedan los precios, que ven únicamente los jefes. <label` +
+    ` class="btn btn-sm pz-file">Cargar desde Excel<input type="file" id="pz-xlsx" accept=".xlsx"></label></div> ` +
+    (permiso
+      ? ''
+      : '<div class="pz-aviso warn">Los precios quedaron en este equipo. Para compartirlos falta publicar las ' +
+        'reglas nuevas de Firebase.</div>') +
+    ` <form id="pz-fprecios">` +
+    P()
+      .CATS.map(
+        ([k, n]) =>
+          `<h3 class="cz-h3">${n}</h3><div class="pz-precios">` +
+          P()
+            .PARTIDAS.filter(p => p[2] === k)
+            .map(
+              p =>
+                `<label class="${estado.precios[p[0]] == null ? 'pz-falta' : ''}"><span>${esc(p[1].trim())} <small>por ${p[3]}` +
+                `</small></span><input class="cz-num" inputmode="numeric" data-pprecio="${p[0]}" value="` +
+                (estado.precios[p[0]] == null ? '' : estado.precios[p[0]].toLocaleString('es-CO')) +
+                `" placeholder="sin precio" aria-label="${esc(p[1])}"></label>`,
+            )
+            .join('') +
+          `</div>`,
+      )
+      .join('') +
+    ` <h3 class="cz-h3">Datos de la empresa para el PDF</h3><div class="pz-emp">` +
+    c('direccion', 'Dirección') +
+    c('telefono', 'Teléfono') +
+    c('email', 'Correo') +
+    c('web', 'Página web') +
+    c('observaciones', 'Observaciones (una línea por punto)', 5) +
+    c('nota', 'Nota de las imágenes', 3) +
+    c('lema', 'Frase final') +
+    `</div> <button class="btn" type="submit">Guardar precios</button></form></div>`
+  );
+}
+export const aNum = t => {
+  const s = String(t).trim().replace(/[$\s]/g, '');
+  if (!s) return null;
+  const n = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(',', '.'));
+  return n >= 0 && isFinite(n) ? n : NaN;
+};

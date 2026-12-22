@@ -26,6 +26,12 @@
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script src="config.js"></script>
   <link rel="stylesheet" href="cotizar.css">
+  <link rel="modulepreload" href="biblioteca/indice.js">
+  <link rel="modulepreload" href="tres/indice.js">
+  <link rel="modulepreload" href="cotizar/indice.js">
+  <link rel="modulepreload" href="planos/indice.js">
+  <link rel="modulepreload" href="propuestas/indice.js">
+  <link rel="modulepreload" href="app/indice.js">
 
   <style>
     :root {
@@ -660,7 +666,7 @@
       </div>
     </section>
 
-    <!-- COTIZACIONES: toma de medidas (solo jefes) · taller/cotizar.js -->
+    <!-- COTIZACIONES: toma de medidas (solo jefes) · taller/cotizar/ -->
     <section id="t-cotizar" class="hidden"></section>
 
     <!-- COSTOS (Nicolás, Ale, Brahian y admins) -->
@@ -923,19 +929,11 @@
 <script src="xlsx.js"></script>
 <script src="xlsx-leer.js"></script>
 <script src="materiales.js"></script>
-<script src="biblioteca.js"></script>
 <script src="catalogo-madecentro.js"></script>
 <script src="cotas.js"></script>
-<script src="cotizar.js"></script>
 <script src="presupuesto.js"></script>
-<script src="tres.js"></script>
 <script src="cotizacion-pdf.js"></script>
-<script src="presets.js"></script>
-<script src="planos.js"></script>
-<script src="compartir.js"></script>
-<script src="propuestas.js"></script>
-<script src="operacion.js"></script>
-<script src="recordatorios.js"></script>
-<script src="app.js"></script>
+<!-- el resto son módulos: inicio.js los une (ver «Cómo está organizado» en CLAUDE.md) -->
+<script type="module" src="inicio.js"></script>
 </body>
 </html>

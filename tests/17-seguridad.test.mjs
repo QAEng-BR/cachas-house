@@ -42,7 +42,7 @@ describe('Seguridad', () => {
   it('los códigos nuevos no se pueden adivinar y los tres sitios que los crean usan el mismo', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
     const r = await page.evaluate(() => Array.from({ length: 300 }, () => CH.codigoNuevo({}))); assert.ok(r.every(c => /^[A-Z]{3}-[A-Z2-9]{5}$/.test(c))); assert.equal(new Set(r).size, 300); await ctx.close();
-    for (const f of ['admin.html', 'constructores.html', 'taller/app.js']) { const t = await readFile(new URL('../' + f, import.meta.url), 'utf8'); assert.match(t, /CH\.codigoNuevo\(projects\)/, f); assert.doesNotMatch(t, /Math\.random\(\) \* (L|D)\./, f); }
+    for (const f of ['admin.html', 'constructores.html', 'taller/app/proyecto-editar.js']) { const t = await readFile(new URL('../' + f, import.meta.url), 'utf8'); assert.match(t, /CH\.codigoNuevo\((estado\.)?projects\)/, f); assert.doesNotMatch(t, /Math\.random\(\) \* (L|D)\./, f); }
   });
   it('la app solo deja correr scripts propios y del SDK', async () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
