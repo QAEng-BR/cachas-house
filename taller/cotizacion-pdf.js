@@ -381,6 +381,28 @@
       txt(`Incluye descuento del ${String(D.cfg.descuento).replace('.', ',')} %. Ahorras ${cop(D.precio - D.total)}.`, M, y);
     }
     y += 10;
+    const ms = D.mesones || [];
+    if (ms.length) {
+      const m = String(ms[0].metros).replace('.', ',');
+      cabe(16 + ms.length * 6);
+      F('bold', 10);
+      txt(`Mesón en piedra: escoge una opción (${m} metros aprox.)`, M, y + 3);
+      y += 8.5;
+      ms.forEach(o => {
+        F('normal', 8.5);
+        txt(o.nombre, M, y);
+        txt(`${cop(o.precio)} por metro`, M + 88, y);
+        F('bold', 8.5);
+        txt(cop(o.total), X2, y, { align: 'right' });
+        d.setDrawColor(...LINEA);
+        d.setLineWidth(0.2);
+        d.line(M, y + 2, X2, y + 2);
+        y += 6;
+      });
+      F('italic', 7.8, GRIS);
+      txt('No está incluido en el total. Valor aproximado, sujeto a confirmación con el proveedor.', M, y + 0.5);
+      y += 8;
+    }
 
     /* 4 · observaciones, nota y aceptación */
     const obs = String(e.observaciones || '')

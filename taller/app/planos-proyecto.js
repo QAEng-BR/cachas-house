@@ -24,7 +24,13 @@ export function renderPlanos() {
       }
       estado.planos.d = d;
       $('d-planos-h').classList.toggle('hidden', !d);
-      $('d-planos-hint').textContent = d ? plural(CHPlanos.todas(d).length, 'módulo', 'módulos') : '';
+      $('d-planos-hint').textContent = d
+        ? plural(
+            CHPlanos.todas(d).reduce((a, h) => a + h.cs.length, 0),
+            'módulo',
+            'módulos',
+          )
+        : '';
       $('d-planos').innerHTML = d
         ? `<details class="pl-det"><summary>Ver los módulos</summary>${CHPlanos.lista(d)}</details><button` +
           ` class="btn btn-ghost btn-sm" type="button" data-planospdf>Descargar planos (PDF)</button><p` +

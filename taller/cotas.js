@@ -15,7 +15,8 @@
     });
     return r;
   };
-  const FRENTE = /^(puerta|vidrio|led|oculto|pasacables|cubiertero|escurridor|campanaEmp|campana|magic|canasta|basura|zapato|pantalon)$/;
+  const FRENTE =
+    /^(puerta|vidrio|gola|led|oculto|pasacables|cubiertero|escurridor|campanaEmp|campana|magic|canasta|basura|zapato|pantalon)$/;
 
   function de(p, H, o = {}) {
     const mods = p.mods.filter(m => m.w >= 60),

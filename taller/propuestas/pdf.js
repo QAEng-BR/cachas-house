@@ -2,7 +2,7 @@
 import { ctx, emp } from './precios.js';
 import { $, ui } from './base.js';
 import { elegida } from './variantes.js';
-import { calcular, cfgDe, hayPrecios, textoDe } from './calculo.js';
+import { calcular, cfgDe, hayPrecios, mesonesDe, textoDe } from './calculo.js';
 import { escena } from './escena.js';
 
 /* ─── PDF ─── */
@@ -59,6 +59,7 @@ export async function hacerPdf(c) {
       precio: r.precio,
       total: r.final,
       anticipo: r.anticipo,
+      mesones: mesonesDe(c),
       cfg,
       empresa: emp(),
       ver: CHCompartir.link(c),

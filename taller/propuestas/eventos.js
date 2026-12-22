@@ -132,6 +132,21 @@ async function cambio(ev) {
       c.espacios.find(e => e.id === d.pled).led = t.checked;
     });
     Cotizar.render();
+  } else if (d.pinox !== undefined) {
+    cambiar((c, s) => {
+      s.inox = t.checked;
+    });
+    Cotizar.render();
+  } else if (d.pmeson !== undefined) {
+    const v = t.value.trim() ? aNum(t.value) : null; // vacío = volver a los metros de los planos
+    if (Number.isNaN(v) || v > 50) {
+      ctx.toast('Metros no válidos');
+      return;
+    }
+    cambiar((c, s) => {
+      s.meson = v;
+    });
+    Cotizar.render();
   } else if (d.pacarreo !== undefined) {
     cambiar((c, s) => {
       s.acarreo = t.checked;

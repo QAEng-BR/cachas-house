@@ -26,7 +26,7 @@ export function partesPared(e, p) {
     out.push({ k, cod, grupo, nombre, def, color: (k && C[k]) || def, propio: !!(k && C[k]), d, n: 1, ...mas });
   if (e.tipo === 'cocina' && (z.bajos || z.altos)) {
     const lay = cocinaDe(e, p, z),
-      nada = { ...lay, bajos: [], altos: [], rellenos: [] },
+      nada = { ...lay, bajos: [], altos: [], rellenos: [], sinPanel: true },
       D = x => CHBiblio.despieceCocina({ ...nada, ...x }, H);
     let b = 0,
       a = 0;
@@ -41,6 +41,8 @@ export function partesPared(e, p) {
       a++;
       if (m.tipo !== 'ninguna') add(m.key, 'A' + a, 'alacenas', CHBiblio.ALTAS[m.tipo] || 'Alacena', arriba, D({ altos: [m] }), { m });
     }
+    const luz = CHBiblio.panelLuz(lay.altos);
+    if (luz) add('', '', 'alacenas', 'Panel de luz LED', arriba, luz, { n: 0 });
     for (const q of lay.rellenos)
       add('', '', q.zona === 'alto' ? 'alacenas' : 'bajos', 'Relleno', q.zona === 'alto' ? arriba : base, D({ rellenos: [q] }), { n: 0 });
   }
@@ -93,7 +95,15 @@ export function partesPared(e, p) {
       nada = { ...lay, mods: [], verts: [], tabla: null, rec: null };
     for (const m of lay.mods)
       add('m' + m.i, 'M' + (m.i + 1), 'mueble', CHBiblio.TVTIPOS[m.tipo], base, CHBiblio.moduloTV(m.tipo, m.w, lay.alto, lay.fondo), { m });
-    add('', '', 'mueble', lay.flotante ? 'Anclaje del mueble' : 'Zócalo', base, CHBiblio.despieceTV(nada, 'abajo'), { n: 0 });
+    add(
+      '',
+      '',
+      'mueble',
+      lay.flotante ? 'Cubierta, puntas y anclaje' : 'Cubierta, puntas y zócalo',
+      base,
+      CHBiblio.despieceTV(nada, 'abajo'),
+      { n: 0 },
+    );
     lay.verts.forEach((v, i) =>
       add(
         'v' + v.lado,

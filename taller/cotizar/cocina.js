@@ -75,11 +75,15 @@ export function grupoMod(m, zona, y0, h, mod, Y, u, conPuertas, num, attr = 'mod
     if (conPuertas && it.k === 'cubiertero') continue;
     if (it.k === 'ent')
       s += `<rect class="cz-ent ${wi > RB.reengrueseDesde ? 'rg' : ''}" x="${xi}" y="${Y(yb + Gr)}" width="${wi}" height="${Gr}"/>`;
-    if (it.k === 'cajon')
+    if (it.k === 'cajon') {
       s +=
         `<rect class="cz-caj${estado.CER ? MAD : ''}" x="${x0 + 1.5}" y="${Y(yb + it.h - 1.5)}" width="${m.w - 3}"` +
-        ` height="${it.h - 3}"/><line class="cz-gola" x1="${x0 + 20}" y1="${Y(yb + it.h - 22)}"` +
-        ` x2="${x0 + m.w - 20}" y2="${Y(yb + it.h - 22)}" stroke-width="${u * 0.3}"/>`;
+        ` height="${it.h - 3}"/>`;
+      if (!mod.it.some(x => x.k === 'gola'))
+        s +=
+          `<line class="cz-gola" x1="${x0 + 20}" y1="${Y(yb + it.h - 22)}"` +
+          ` x2="${x0 + m.w - 20}" y2="${Y(yb + it.h - 22)}" stroke-width="${u * 0.3}"/>`;
+    }
     if (it.k === 'cubiertero') s += `<rect class="cz-cub" x="${xi + 20}" y="${Y(yb + it.h)}" width="${wi - 40}" height="${it.h}"/>`;
     if (it.k === 'puerta' || it.k === 'vidrio') {
       const px = x0 + (it.x || 0),

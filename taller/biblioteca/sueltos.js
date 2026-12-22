@@ -1,8 +1,8 @@
 /* Módulos sueltos. */
 import { G, R } from './reglas.js';
-import { hj, puertasPor } from './piezas.js';
+import { CANTO, hj, puertasPor, pz } from './piezas.js';
 import { DIST, despieceCloset, despieceMaletero, interior } from './closet.js';
-import { ALTAS, BAJOS, moduloCocina } from './cocina.js';
+import { ALTAS, BAJOS, moduloCocina, panelLuz } from './cocina.js';
 import { TVTIPOS, VERTICAL, moduloTV, moduloVertical } from './tv.js';
 
 /* módulos sueltos: cualquier módulo de la biblioteca puesto donde se necesite */
@@ -45,9 +45,14 @@ export function moduloSuelto(m) {
     f = SUELTOS[cat].fijoF ? SUELTOS[cat].f : m.f || SUELTOS[cat].f,
     flot = m.piso > R.bajo.zocalo + 5;
   if (cat === 'bajo' || cat === 'torre') return moduloCocina(tipo, 'bajo', w, h);
-  if (cat === 'alto') return moduloCocina(tipo, 'alto', w, h);
+  if (cat === 'alto') {
+    const d = moduloCocina(tipo, 'alto', w, h);
+    d.piezas.push(...panelLuz([{ x: 0, w, tipo }]).piezas);
+    return d;
+  }
   if (cat === 'tv') {
     const d = moduloTV(tipo, w, h, f);
+    d.piezas.push(pz('Cubierta', 1, w, f + 20, CANTO.frente));
     if (flot) d.herrajes.push(hj('Soporte para mueble flotante', 2));
     return d;
   }

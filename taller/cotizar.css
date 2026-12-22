@@ -348,7 +348,7 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .pz .cz-desp td:nth-child(2), .pz .cz-desp th:nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pz-tex label, .pz-emp label { display: block; font-size: .85rem; font-weight: 600; margin: .6rem 0; }
 .pz-tex textarea, .pz-emp textarea, .pz-emp input { display: block; width: 100%; margin-top: .25rem; font: inherit; font-weight: 400; padding: .55rem .6rem; border: 2px solid var(--border); border-radius: 10px; background: white; color: var(--dark); }
-.pz-cfg { margin: .8rem 0; }
+.pz-cfg { margin: .8rem 0; } .pz-meson ul { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .92rem; } .pz-meson .muted { margin: .2rem 0 .4rem; }
 .pz-total { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .1rem 1rem; padding: .9rem; margin: .8rem 0; border-radius: 12px; background: var(--dark); color: white; }
 .pz-total b { font-size: 1.5rem; font-variant-numeric: tabular-nums; } .pz-total small { grid-column: 1 / -1; } .pz-total s { opacity: .75; font-weight: 400; }
 .pz-precios { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem 1rem; }
@@ -464,6 +464,7 @@ body.c3-on { overflow: hidden; }
 .pl-it span { font-size: .88rem; font-weight: 600; line-height: 1.25; min-width: 0; } .pl-it small { display: block; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pl-pared { margin: .9rem 0 0; overflow-x: auto; background: white; border: 1px solid var(--border); border-radius: 14px; padding: .5rem; } .pl-pared figcaption { font-size: .82rem; font-weight: 600; color: var(--muted); position: sticky; left: 0; }
 .pl-det summary { cursor: pointer; font-weight: 700; padding: .5rem 0; color: var(--accentdk); }
+.pl-top { fill: #F7EEE1; stroke: #5A4632; } .pl-der { fill: #CDB594; stroke: #5A4632; } .pl-fre { fill: #E9D8BF; stroke: #5A4632; } .pl-t.pieza { fill: #2B2622; }
 .pl-svg { display: block; max-width: none; font-family: var(--sans); }
 .pl-tabla { fill: #ECDECB; stroke: #5A4632; } .pl-frente { fill: #FAF4EB; stroke: #785A3C; } .pl-caja, .pl-fondo { fill: white; stroke: #3C3630; } .pl-fondo6 { fill: #D6C4AC; stroke: #5A4632; } .pl-vidrio { fill: #E4F0F5; stroke: #5A8296; } .pl-equipo { fill: #F0F0F0; stroke: #828282; }
 .pl-metal { fill: #CDD2D6; stroke: #6E7378; } .pl-luz { fill: #FFD65A; } .pl-negro { fill: #3C3C3C; } .pl-cota { stroke: #1F4E79; } .pl-guia { stroke: #96AFC8; } .pl-guion { stroke: #A08C78; stroke-dasharray: 14 10; }

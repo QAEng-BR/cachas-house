@@ -120,6 +120,13 @@ describe('Propuestas, 3D y PDF', () => {
 });
 
 describe('Presupuesto y lista de precios', () => {
+  it('días sugeridos como en las cotizaciones hechas a mano, bisagras inox a elección y mesón en piedra como opción aparte del total', async () => {
+    const { page, ctx, errores } = await listo({ hash: 'c-cotprueba', cot: { ...cotLista(), estado: 'pendiente' } }).catch(() => ({}));
+    assert.deepEqual(await page.evaluate(() => [1, 4, 7].map(CHPresu.diasSugeridos)), [1.5, 6, 10.5]);
+    await page.click('[data-opver=costos]'); const tot = () => texto(page, '.pz-total b'), antes = await tot(); assert.match(await texto(page, '.pz-meson'), /Mesón en granito.*Mesón en quartzone/s); assert.equal(await page.inputValue('[data-pmeson]'), '5');
+    await page.fill('[data-pmeson]', '4'); await page.press('[data-pmeson]', 'Tab'); await espera(page, 100); assert.match(await texto(page, '.pz-meson'), /\$400\.000.*\$800\.000/s); assert.equal(await tot(), antes, 'el mesón no suma al total');
+    await page.check('[data-pinox]'); await espera(page, 100); assert.notEqual(await tot(), antes, 'inox cambia el precio'); assert.deepEqual(errores, []); await ctx.close();
+  });
   it('cuentas a mano: láminas a media lámina, cantos por metro, herrajes, días y ganancia sobre el precio', async () => {
     const { page, ctx, errores } = await listo({ hash: 'q-cotprueba' });
     const r = await page.evaluate(P => {
@@ -130,7 +137,7 @@ describe('Presupuesto y lista de precios', () => {
     const q = Object.fromEntries(r.a.lineas.map(l => [l.k, l.cant]));
     /* 2,9 m² / (5,246 × 0,85) = 0,65 → 1 lámina; fondo 1,8 m² → 0,5; canto flexible 2 × 2 m; rígido 2 × (1 + 0,5) m */
     assert.deepEqual([q['mel-color'], q.fondo6, q['cflex-color'], q['crig-color'], q['pegado-flex'], q['pegado-rig'], q.corte], [1, 0.5, 4, 3, 4, 3, 6]);
-    assert.deepEqual([q.bisagra, q['riel-45'], q.led, q['led-perfil'], q.carpintero, q.ayudante, q.fijos, q.pegante, q.acarreo], [3, 2, 1.5, 1.5, 2, 1, 2, 1, 1]);
+    assert.deepEqual([q.bisagra, q['riel-45'], q.led, q['led-perfil'], q.carpintero, q.ayudante, q.fijos, q.pegante, q.acarreo], [3, 2, 1.5, 1.5, 2, 1, 1.5, 1, 1.2]);   // costos fijos: 70 % de los días; acarreo: 1,2 viajes
     assert.equal(r.b['mel-blanca'], 1); assert.equal(r.b['mel-color'], undefined); assert.equal(r.b['cflex-blanco'], 4);
     const sub = r.a.lineas.reduce((a, l) => a + l.sub, 0); assert.equal(Math.round(r.a.sub), Math.round(sub));
     assert.equal(Math.round(r.a.total), Math.round(sub * 1.07 / 0.75), '5 % imprevistos + 2 % herramientas, ganancia 25 % del precio'); assert.equal(r.a.final, Math.round(sub * 1.07 / 0.75 / 10000) * 10000);

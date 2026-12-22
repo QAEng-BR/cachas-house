@@ -5,6 +5,7 @@
    Los valores solo se guardan en nodos de jefes (taller-cotizaciones y taller-costos): cachas-projects se puede leer con el código del cliente.
    API: CHOperacion.vista(c) → html · CHOperacion.tarjetas(filtro) → html para la lista de Proyectos · CHOperacion.materiales(c) → lista para recibir */
 import * as Cotizar from './cotizar/publico.js';
+import { libro } from './cortes.js';
 
 const B = () => window.CHBiblio,
   Q = () => window.CHPropuestas;
@@ -213,7 +214,8 @@ function vDespiece(c) {
   const { esc, paredes, despiecePared, fmt } = Cotizar;
   return (
     `<p class="muted">Lo que se corta y se compra, por espacio y por pared. ` +
-    `Al pasar a proyecto en progreso queda como lista de materiales por recibir.</p>` +
+    `Al pasar a proyecto en progreso queda como lista de materiales por recibir.</p> <div class="op-acc"><button` +
+    ` class="btn btn-sm" type="button" data-opcortes>Descargar Excel de cortes</button></div>` +
     elegidos(c)
       .map(
         ({ e, v }) =>
@@ -319,6 +321,24 @@ async function pasar(c) {
     );
   }
 }
+/* Excel para la empresa de corte, en su formato de siempre */
+function cortes(c) {
+  const marcas = Object.fromEntries(ctx.colores().map(x => [x.nombre, x.marca])),
+    u = URL.createObjectURL(libro(CHPlanos.datos(c), color => marcas[color] || '')),
+    a = document.createElement('a');
+  a.href = u;
+  a.download =
+    `Cortes ${c.cliente}`
+      .normalize('NFD')
+      .replace(/[^\x20-\x7e]/g, '')
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .trim() + '.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  ctx.toast('Excel de cortes descargado');
+}
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('.op button');
   if (!b || b.disabled) return;
@@ -335,6 +355,7 @@ document.addEventListener('click', ev => {
     ui.confirmar = null;
     Cotizar.render();
   } else if (d.opsi !== undefined) pasar(c);
+  else if (d.opcortes !== undefined) cortes(c);
   else if (d.opplanos !== undefined)
     conLink(
       () =>

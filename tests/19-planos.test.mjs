@@ -17,11 +17,28 @@ describe('Planos por módulo', () => {
     const r = await page.evaluate(() => {
       const c = CHCotizar.int.cotAbierta(), d = CHPlanos.datos(c), T = CHPlanos.todas(d), suma = o => { const s = {}; o.forEach(([k, n]) => { s[k] = Math.round(((s[k] || 0) + n) * 100) / 100; }); return s; }, K = p => [p.nombre, p.largo, p.ancho, p.grosor, p.cantos].join('|');
       const hojas = d.espacios.map(e => suma([...e.hojas, ...e.otras].flatMap(h => h.pz.map(p => [[p[0], p[2], p[3], p[4], p[5]].join('|'), p[1]])))), cot = c.espacios.map(e => suma(CHPropuestas.partesDe(CHPropuestas.elegida(e).e).partes.flatMap(p => p.d.piezas.map(x => [K(x), x.cant]))));
-      const V = CHPlanos._vistas, mal = []; T.forEach(m => [V.vFrente, V.vPuertas, V.vLado].forEach(f => { const q = V.encajar(f, [m], 340, 420, 11); if (!q) return; const nums = q.v.L.P.filter(p => p[0] === 't').map(p => p[3]); if (!nums.includes(Math.round(m.h).toLocaleString('es-CO')) && f !== V.vFrente) mal.push(m.c + ' sin alto en ' + q.v.t); if (q.v.w * q.k > 341 || q.v.h * q.k > 421) mal.push(m.c + ' no cabe'); }));
-      return { hojas, cot, mal, n: T.length, cods: T.map(t => t.c).slice(0, 4), txt: JSON.stringify(d), puertas: T.find(t => t.c === 'C1').it.filter(i => i.k === 'puerta').length };
+      const V = CHPlanos._vistas, mal = []; T.forEach(m => [V.vArmado, V.vFrente, V.vPuertas, V.vLado].forEach(f => { const q = V.encajar(f, [m], 340, 420, 11); if (!q) return; const nums = q.v.L.P.filter(p => p[0] === 't').map(p => p[3]); if (!nums.includes(Math.round(f === V.vArmado ? m.h - m.pl - (m.am === 2 ? 15 : 0) : m.h).toLocaleString('es-CO')) && f !== V.vFrente) mal.push(m.c + ' sin alto en ' + q.v.t); if (q.v.w * q.k > 341 || q.v.h * q.k > 421) mal.push(m.c + ' no cabe'); }));
+      return { hojas, cot, mal, n: T.reduce((a, t) => a + t.cs.length, 0), hojasN: T.length, iguales: T.find(t => t.cs.length > 1).cs, cods: T.map(t => t.c).slice(0, 4), txt: JSON.stringify(d), puertas: T.find(t => t.c === 'C1').it.filter(i => i.k === 'puerta').length };
     });
-    assert.deepEqual(r.hojas, r.cot, 'mismas piezas, ni una más ni una menos'); assert.deepEqual(r.mal, []); assert.equal(r.n, 25); assert.deepEqual(r.cods, ['B1', 'B2', 'B3', 'B4']); assert.equal(r.puertas, 2);
+    assert.deepEqual(r.hojas, r.cot, 'mismas piezas, ni una más ni una menos'); assert.deepEqual(r.mal, []); assert.equal(r.n, 25); assert.equal(r.hojasN, 22, 'los iguales van en una sola hoja'); assert.ok(r.iguales.length >= 2); assert.deepEqual(r.cods, ['B1', 'B2', 'B3', 'B4']); assert.equal(r.puertas, 2);
     assert.doesNotMatch(r.txt, /precio|valor|total|300 123/i); assert.ok(r.txt.length < 60000); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('el armado nombra las piezas de la caja que salen en la lista, y cada cajón se dibuja con sus medidas', async () => {
+    const { page, ctx, errores } = await oper();
+    const r = await page.evaluate(() => { const T = CHPlanos.todas(CHPlanos.datos(CHCotizar.int.cotAbierta())), V = CHPlanos._vistas, no = [];
+      T.forEach(m => { const nom = V.vArmado(m, 20).L.P.filter(p => p[0] === 't' && p[4].k === 'pieza').map(p => p[3]), pz = m.pz.map(p => p[0]); nom.forEach(n => { if (!pz.includes(n)) no.push(m.c + ' sobra ' + n); }); ['Lateral', 'Piso', 'Techo', 'Gola', 'Amarre trasero', 'Fondo de 15 mm'].forEach(n => { if (pz.includes(n) && !nom.includes(n)) no.push(m.c + ' falta ' + n); }); });
+      const c = V.cajonesDe(T.find(m => m.c === 'B1')); return { no, c, notas: T.find(m => m.c === 'B1').no.join(' ') }; });
+    assert.deepEqual(r.no, []); assert.deepEqual(r.c.map(c => [c.cual, c.n, c.prof, c.alto, c.frente]), [['cajón', 2, 440, 200, 175], ['cubiertero', 1, 440, 95, 70]]); assert.match(r.notas, /No lleva fondo.*Gola.*riel oculto de 450/); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('Excel de cortes: el formato de la empresa de corte, con todas las piezas, y la app lo vuelve a leer igual', async () => {
+    const { page, ctx, errores } = await oper(); await page.click('[data-opver=despiece]'); const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-opcortes]')]); assert.equal(dl.suggestedFilename(), 'Cortes Carolina Perez.xlsx');
+    const b64 = (await readFile(await dl.path())).toString('base64');
+    const r = await page.evaluate(async b => { const lib = await CHXlsxLeer.leer(Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer), c = CHCotizar.int.cotAbierta(), m = CHMateriales.interpretar(lib.hojas), S = l => l.filter(x => x.tipo !== 'herraje').reduce((a, x) => a + x.cantidad, 0);
+      const A = l => Math.round(l.filter(x => x.tipo !== 'herraje').reduce((a, x) => a + x.cantidad * x.largo * x.ancho, 0) / 1e4); const h = lib.hojas[0].filas.filter(Boolean);
+      return { hojas: lib.hojas.map(x => x.nombre), cab: h[0], n: [S(m.items), S(CHOperacion.materiales(c))], area: [A(m.items), A(CHOperacion.materiales(c))], serv: [...new Set(h.map(f => String(f[10] || '').replace(/\d+/g, 'N')))], colores: h.map(f => f[0]).filter(Boolean), avisos: m.avisos, herr: m.items.filter(x => x.tipo === 'herraje').map(x => x.nombre) }; }, b64);
+    assert.deepEqual(r.hojas, ['cortes', 'Herrajeria']); assert.deepEqual(r.cab, ['COLOR', 'CANTIDAD', 'LARGO', 'ANCHO', 'DESCRIPCION', 'BETA', 'LARGO', 'LARGO', 'ANCHO', 'ANCHO', 'SERVICIOS ESPECIALES']);
+    assert.equal(r.n[0], r.n[1], 'ni una pieza más ni una menos'); assert.equal(r.area[0], r.area[1]); assert.equal(new Set(r.colores).size, r.colores.length, 'el color solo va en la primera fila de cada grupo'); assert.ok(r.colores.some(c => /^FONDO 6 MM/.test(c)));
+    for (const s of [/RANURADO DE NMM A NMM DEL BORDE/, /REENGRUESE N PIEZAS/, /CHAFLAN/]) assert.ok(r.serv.some(x => s.test(x)), String(s)); assert.ok(r.herr.some(x => /Riel montaje bajo cierre lento/.test(x))); assert.deepEqual(errores, []); await ctx.close();
   });
   it('se pasa de una hoja a otra, se ve en 3D y se descarga el PDF', async () => {
     const { page, ctx, errores } = await oper(); await page.click('[data-opver=planos]'); await page.click('[data-plano="1"]'); await espera(page, 350);

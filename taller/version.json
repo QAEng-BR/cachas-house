@@ -1,4 +1,4 @@
 {
-  "version": "2026.12.21-4",
-  "notas": "Planos de taller por módulo con piezas y medidas, colores de varios módulos a la vez, cajones del closet que suben y bajan, cotizar por tarjetas, planos con todas las medidas, link del 3D para el cliente, y la cotización pasa a Proyectos con costos, despiece y planos. Recordatorios de cotizaciones sin cambios."
+  "version": "2026.12.22-1",
+  "notas": "Despiece como lo corta el taller, Excel de cortes listo para enviar, planos de armado con el nombre de cada pieza y mesón en piedra como opción. Planos de taller por módulo con piezas y medidas, colores de varios módulos a la vez, cajones del closet que suben y bajan, cotizar por tarjetas, planos con todas las medidas, link del 3D para el cliente, y la cotización pasa a Proyectos con costos, despiece y planos. Recordatorios de cotizaciones sin cambios."
 }

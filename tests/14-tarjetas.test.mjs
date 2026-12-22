@@ -65,8 +65,8 @@ describe('Cotizar · tarjetas', () => {
     const r = await page.evaluate(() => { const e = CHCotizar.int.cotAbierta().espacios[1], m = CHPropuestas.escena(e).marcos[0]; return { c: CHCotas.de(m, 2400), t: [...document.querySelectorAll('.ct-t')].map(x => x.textContent) }; });
     for (const x of r.c.x.concat(r.c.y)) { const s = x.p.slice(1).reduce((a, v, i) => a + v - x.p[i], 0); assert.equal(s, r.c.x.includes(x) ? 3000 : 2400, 'cada línea de cotas suma el total'); }
     assert.deepEqual(r.c.dentro.map(d => d.w).filter((w, i, a) => a.indexOf(w) === i).length > 0, true);
-    const caj = r.c.dentro.flatMap(d => d.p.filter(q => q[2] === 'cajon').map(q => Math.round(q[1] - q[0]))); assert.deepEqual(caj, [180, 180, 180, 180]);
-    for (const v of ['3.000', '2.400', '973', '180', '1.900']) assert.ok(r.t.includes(v), 'falta la medida ' + v);
+    const caj = r.c.dentro.flatMap(d => d.p.filter(q => q[2] === 'cajon').map(q => Math.round(q[1] - q[0]))); assert.deepEqual(caj, [200, 200, 200, 200]);
+    for (const v of ['3.000', '2.400', '973', '200', '1.900']) assert.ok(r.t.includes(v), 'falta la medida ' + v);
     await page.check('[data-clp]'); await espera(page, 60); assert.equal(await page.$$eval('.ct-t.caj', l => l.length), 0, 'con puertas no se acota por dentro');
     await page.click('[data-v3d]'); await page.waitForFunction(() => CHPropuestas.visor(), null, { timeout: 20000 });
     await page.click('[data-c3=medidas]'); assert.equal(await page.evaluate(() => CHPropuestas.visor().estado().medidas), true); assert.equal(await page.getAttribute('[data-c3=medidas]', 'aria-pressed'), 'true');

@@ -1,10 +1,12 @@
 /* Lista y hoja de cada módulo en la pantalla (SVG). */
 import { estado } from './estado.js';
-import { todas } from './datos.js';
+import { juntas, todas } from './datos.js';
+import { cajonesDe, vArmado, vCajon } from './armado.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
-import { esc, fmt } from './base.js';
+import { corto, esc, fmt } from './base.js';
 
-const VISTAS = [vFrente, vPuertas, vLado];
+const VISTAS = [vArmado, vFrente, vPuertas, vLado];
+export const codigos = m => (m.cs || [m.c]).join(' · ');
 /* escala para que quepa en ancho × alto con la letra de ese tamaño (mismas unidades: px o mm de papel) */
 export function encajar(fn, args, ancho, alto, letra) {
   const v0 = fn(...args, 1);
@@ -19,15 +21,17 @@ function aSvg(q, clase = '') {
     n = x => Math.round(x * 10) / 10,
     u = v.L.u;
   const g = v.L.P.map(p =>
-    p[0] === 'r'
-      ? `<rect class="pl-${p[5]}" x="${n(p[1])}" y="${n(Y(p[2] + p[4]))}" width="${n(Math.max(0, p[3]))}"` +
-        ` height="${n(Math.max(0, p[4]))}"/>`
-      : p[0] === 'l'
-        ? `<line class="pl-${p[5]}" x1="${n(p[1])}" y1="${n(Y(p[2]))}" x2="${n(p[3])}" y2="${n(Y(p[4]))}"/>`
-        : `<text class="pl-t ${p[4].k || ''}" x="${n(p[1])}" y="${n(Y(p[2]))}" font-size="${n(u * (p[4].s || 1))}"` +
-          (p[4].a ? ` style="text-anchor:${p[4].a === 'i' ? 'start' : 'end'}"` : '') +
-          (p[4].giro ? ` transform="rotate(-90 ${n(p[1])} ${n(Y(p[2]))})"` : '') +
-          `>${esc(p[3])}</text>`,
+    p[0] === 'p'
+      ? `<polygon class="pl-${p[2]}" points="${p[1].map(q => n(q[0]) + ',' + n(Y(q[1]))).join(' ')}"/>`
+      : p[0] === 'r'
+        ? `<rect class="pl-${p[5]}" x="${n(p[1])}" y="${n(Y(p[2] + p[4]))}" width="${n(Math.max(0, p[3]))}"` +
+          ` height="${n(Math.max(0, p[4]))}"/>`
+        : p[0] === 'l'
+          ? `<line class="pl-${p[5]}" x1="${n(p[1])}" y1="${n(Y(p[2]))}" x2="${n(p[3])}" y2="${n(Y(p[4]))}"/>`
+          : `<text class="pl-t ${p[4].k || ''}" x="${n(p[1])}" y="${n(Y(p[2]))}" font-size="${n(u * (p[4].s || 1))}"` +
+            (p[4].a ? ` style="text-anchor:${p[4].a === 'i' ? 'start' : 'end'}"` : '') +
+            (p[4].giro ? ` transform="rotate(-90 ${n(p[1])} ${n(Y(p[2]))})"` : '') +
+            `>${esc(p[3])}</text>`,
   ).join('');
   return (
     `<svg class="pl-svg ${clase}" viewBox="${n(v.x)} ${n(-(v.y + v.h))} ${n(v.w)} ${n(v.h)}"` +
@@ -45,7 +49,7 @@ const tabla = (pz, hj) =>
   pz
     .map(
       p =>
-        `<tr><td>${esc(p[0])}${p[6] ? `<small>${esc(p[6])}</small>` : ''}</td><td>${p[1]}</td><td>` +
+        `<tr><td>${esc(p[0])}${p[6] ? `<small>${esc(corto(p[6]))}</small>` : ''}</td><td>${p[1]}</td><td>` +
         `${fmt(p[2])} × ${fmt(p[3])}</td><td>${p[4]}</td><td>${esc(p[5])}</td></tr>`,
     )
     .join('') +
@@ -58,11 +62,11 @@ export function lista(d) {
     .map(
       e =>
         `<div class="pl-esp"><h3>${esc(e.n)}</h3><div class="pl-lista">` +
-        e.hojas
+        juntas(e)
           .map(
             h =>
-              `<button type="button" class="pl-it" data-plano="${i++}"><b>${esc(h.c)}</b><span>${esc(h.n)}<small>` +
-              `${e.paredes.length > 1 ? 'P' + h.p + ' · ' : ''}${fmt(h.w)} × ${fmt(h.h)} × ${fmt(h.f)}</small></span></button>`,
+              `<button type="button" class="pl-it" data-plano="${i++}"><b>${esc(h.cs.join(' '))}</b><span>${esc(h.n)}<small>` +
+              `${h.cs.length > 1 ? h.cs.length + ' iguales · ' : ''}${e.paredes.length > 1 ? 'P' + h.ps.join(' y ') + ' · ' : ''}${fmt(h.w)} × ${fmt(h.h)} × ${fmt(h.f)}</small></span></button>`,
           )
           .join('') +
         `</div> ` +
@@ -83,10 +87,13 @@ export function hoja(d, i, ancho = 340) {
     m = T[i];
   if (!m) return '';
   return (
-    `<div class="pl-h"><b class="pl-c">${esc(m.c)}</b><div><h2>${esc(m.n)}</h2><p>${esc(m.e)} · ` +
-    `pared ${m.p} · ${esc(m.co || 'color por definir')}</p><p class="pl-med">` +
-    `${fmt(m.w)} ancho × ${fmt(m.h)} alto × ${fmt(m.f)} fondo</p></div></div> <div class="pl-vistas">` +
+    `<div class="pl-h"><b class="pl-c">${esc(m.cs.join(' '))}</b><div><h2>${esc(m.n)}</h2><p>${esc(m.e)} · ` +
+    `pared ${m.ps.join(' y ')} · ${esc(m.co || 'color por definir')}</p><p class="pl-med">` +
+    `${fmt(m.w)} ancho × ${fmt(m.h)} alto × ${fmt(m.f)} fondo` +
+    (m.cs.length > 1 ? ` · <b>son ${m.cs.length} módulos iguales</b>` : '') +
+    `</p></div></div> <div class="pl-vistas">` +
     VISTAS.map(f => encajar(f, [m], Math.min(ancho, 460), 420, 11.5))
+      .concat(cajonesDe(m).map(c => encajar(vCajon, [c], Math.min(ancho, 460), 300, 11.5)))
       .filter(Boolean)
       .map(q => `<figure><figcaption>${esc(q.v.t)}</figcaption>${aSvg(q)}</figure>`)
       .join('') +
@@ -99,6 +106,26 @@ export function hoja(d, i, ancho = 340) {
     `</div>`
   );
 }
+/* el espacio completo, armado y cerrado: la primera lámina */
+export const escenaEspacio = e => ({
+  techo: e.H,
+  marcos: e.paredes.map(p => ({
+    ax: p.g[0],
+    ay: p.g[1],
+    dx: p.g[2],
+    dy: p.g[3],
+    nx: p.g[4],
+    ny: p.g[5],
+    l: p.l,
+    isla: !!p.is,
+    mods: p.mods.map(m => ({ x: m.x, w: m.w, y: m.y, h: m.h, f: m.f, color: m.co, zoc: !!m.zo, solido: !!m.s, it: m.it })),
+    extras: p.meson
+      .map(x => ({ ...x, d: 610 }))
+      .concat(p.tv.map((x, i) => ({ ...x, z: x.k === 'tv' ? 24 : i, d: x.k === 'tv' ? 40 : 18, mat: x.k === 'tv' ? 'negro' : undefined }))),
+    correderas: null,
+    bloques: p.bl,
+  })),
+});
 export const escena = (m, sinPuertas) => ({
   techo: m.y + m.h,
   marcos: [

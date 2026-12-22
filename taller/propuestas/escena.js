@@ -39,6 +39,7 @@ export function escena(e) {
           color: col[m.key] || base,
           zoc: true,
           techo: torre,
+          sinFondo: !torre,
           it: B().moduloCocina(m.tipo, 'bajo', m.w, h).it,
         });
         if (!torre) extras.push({ x: m.x, w: m.w, y: lay.top0, h: lay.meson - lay.top0 + 10, d: 610, mat: 'meson' });
@@ -48,7 +49,7 @@ export function escena(e) {
         const h = m.h || lay.alac1 - lay.alac0,
           en = m.fijo === 'nevera' ? G + 1 : 0,
           w = m.w - 2 * en,
-          d = B().moduloCocina(m.tipo, 'alto', w, h, { campana: lay.campana });
+          d = B().moduloCocina(m.tipo, 'alto', w, h, { campana: lay.campana, sinPanel: !!m.y0 });
         mods.push({
           k: m.key,
           x: m.x + en,

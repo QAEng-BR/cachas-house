@@ -7,7 +7,7 @@
 /* Une las propuestas y publica window.CHPropuestas. */
 import { emp, iniciar } from './precios.js';
 import { ui } from './base.js';
-import { elegida, partesDe, variantes } from './variantes.js';
+import { elegida, luzDe, partesDe, variantes } from './variantes.js';
 import { calcular, hayPrecios, textoAuto } from './calculo.js';
 import { escena } from './escena.js';
 import { mini, vista } from './vista.js';
@@ -33,6 +33,7 @@ window.CHPropuestas = {
   calcular,
   escena,
   elegida,
+  luzDe,
   textoAuto,
   mini,
   visor: () => visor && visor.ctl,

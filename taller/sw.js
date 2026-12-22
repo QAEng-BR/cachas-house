@@ -3,14 +3,14 @@
      con internet carga la última versión publicada; sin internet usa la copia guardada.
    · SDK de Firebase y fuentes (URLs con versión fija): primero la copia guardada.
    · Los datos (Firebase Realtime Database / Auth) nunca pasan por aquí: siempre en vivo. */
-const CACHE = 'cachas-taller-v9';
+const CACHE = 'cachas-taller-v10';
 const SHELL = ['./', './index.html', './cotizar.css', './manifest.webmanifest', './version.json', '../images/logo/logo-light.png'];
 SHELL.push(...['icon-180.png', 'icon-192.png', 'icon-512.png', 'colores.jpg'].map(f => './img/' + f));
 SHELL.push(...['three.min.js', 'jspdf.umd.min.js', 'poppins.js'].map(f => './vendor/' + f));
 /* código: carpeta → archivos (tests/21-codigo revisa que no falte ninguno) */
 const CODIGO = {
   '.':
-    'catalogo-madecentro compartir config cotas cotizacion-pdf inicio materiales operacion presets ' +
+    'catalogo-madecentro compartir config cortes cotas cotizacion-pdf inicio materiales operacion presets ' +
     'presupuesto recordatorios xlsx-leer xlsx',
   app:
     'avance avisos catalogo comentarios costo-proyecto costos csv descargas detalle estado exportar ' +
@@ -22,7 +22,7 @@ const CODIGO = {
     'asistente base cambios choques clics clics-mueble closet cocina colores cotizacion datos despiece ' +
     'distancias edicion espacio estado eventos frente geometria indice lienzo lista mover nube pantalla ' +
     'planta publico rutas sueltos tarjetas tv',
-  planos: 'base datos dibujos estado hojas indice pdf',
+  planos: 'armado base datos dibujos estado hojas indice pdf',
   propuestas: 'base calculo escena estado eventos indice pdf precios presupuesto variantes visor vista vista-precios',
   tres: 'cargar construir cotas estado extras indice materiales modulos visor',
 };

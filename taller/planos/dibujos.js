@@ -2,7 +2,7 @@
 import { BORDE, FONDO, G, NOM_IT, fmt } from './base.js';
 
 /* ─── trazos ─── x a la derecha, y hacia arriba, en mm; u = alto de la letra en mm del dibujo */
-function lienzo(u) {
+export function lienzo(u) {
   const P = [];
   const o = {
     P,
@@ -58,24 +58,33 @@ export function vFrente(m, u) {
   const L = lienzo(u),
     W = m.w,
     H = m.h,
-    wi = W - 2 * G,
-    y0 = m.sp ? 0 : G;
-  L.r(0, m.sp ? 0 : G, G, H - G - (m.sp ? 0 : G) + (m.am ? G : 0), 'tabla');
-  L.r(W - G, m.sp ? 0 : G, G, H - G - (m.sp ? 0 : G) + (m.am ? G : 0), 'tabla');
-  if (!m.sp) L.r(0, 0, W, G, 'tabla');
-  if (m.am) L.r(G, H - G, wi, G, 'tabla');
-  else L.r(0, H - G, W, G, 'tabla');
+    t = m.dl ? 2 * G : G,
+    wi = W - 2 * t,
+    b0 = m.pl || 0, // debajo queda el panel de la luz
+    y0 = b0 + (m.sp ? 0 : G),
+    yt = m.am === 1 ? H : H - G;
+  for (let i = 0; i < (m.dl ? 2 : 1); i++) {
+    L.r(i * G, y0, G, yt - y0, 'tabla');
+    L.r(W - (i + 1) * G, y0, G, yt - y0, 'tabla');
+  }
+  if (!m.sp) L.r(0, b0, W, G, 'tabla');
+  if (b0) L.r(0, 0, W, b0, 'fondo6');
+  if (m.am === 1) L.r(G, H - G, wi, G, 'tabla');
+  else L.r(0, H - G, W, G, m.am ? 'fondo6' : 'tabla'); // en el mueble de TV lo de arriba es la cubierta
   const cortes = [y0, H - G],
     etiq = [];
   for (const i of m.it) {
     if (/^(ent|entrepano|entfijo)$/.test(i.k)) {
-      L.r(G, i.y, wi, G, 'tabla');
-      cortes.push(i.y, i.y + G);
+      const gr = m.pz.some(p => /\(RG\)/.test(p[0]) && /soporte/.test(p[0]) === (i.k === 'entfijo')) ? 2 * G : G;
+      L.r(t, i.y, wi, gr, 'tabla');
+      cortes.push(i.y, i.y + gr);
       etiq.push(i.y);
     } else if (i.k === 'cajon') {
       L.r(i.dentro ? G + 2 : 2, i.y + 1.5, (i.dentro ? wi : W) - 4, i.h - 3, 'frente');
       cortes.push(Math.max(y0, i.y), Math.min(H - G, i.y + i.h));
       L.t(W / 2, i.y + i.h / 2, 'cajón', { s: 0.85, k: 'gris' });
+    } else if (i.k === 'gola') {
+      if (!m.pz.some(p => p[0] === 'Amarre delantero') || i.y + i.h < H - 5) L.r(G, i.y + i.h - 70, wi, 70, 'fondo6');
     } else if (i.k === 'tubo') {
       L.r(G + 12, i.y - 12, wi - 24, 24, 'metal');
       cortes.push(i.y);
@@ -95,7 +104,7 @@ export function vFrente(m, u) {
       if (/horno|micro/.test(i.k)) cortes.push(i.y, i.y + i.h);
     }
   }
-  L.cotaX([0, G, W - G, W], -u * 1.6, 0);
+  L.cotaX([0, t, W - t, W], -u * 1.6, 0);
   L.cotaX([0, W], -u * 3.8, -u * 1.6);
   L.cotaY([0, H], -u * 1.8, 0);
   L.cotaY(cerca([0, H, ...cortes]), W + u * 1.8, W, true);
@@ -155,24 +164,42 @@ export function vLado(m, u) {
     H = m.h,
     hay = m.it.some(i => /^(puerta|vidrio)$/.test(i.k)),
     xa = m.sf ? 0 : BORDE + FONDO,
-    riel = [350, 400, 450].filter(l => l <= F - 30).pop() || 350;
-  L.r(0, m.sp ? 0 : G, F, H - G - (m.sp ? 0 : G) + (m.am ? G : 0), 'fondo');
-  if (!m.sp) L.r(0, 0, F, G, 'tabla');
-  if (m.am) {
-    L.r(xa, H - G, 100, G, 'tabla');
-    L.r(F - 100, H - G, 100, G, 'tabla');
-  } else L.r(0, H - G, F, G, 'tabla');
-  if (!m.sf) L.r(BORDE, m.sp ? 100 : G - 8, FONDO, H - G - (m.sp ? 100 : G) + 16 - (m.am ? 8 : 0), 'fondo6');
+    b0 = m.pl || 0,
+    yl = b0 + (m.sp ? 0 : G),
+    yt = m.am === 1 ? H : H - G,
+    caj = m.pz.find(p => p[0] === 'Lateral de cajón'),
+    prof = caj ? caj[2] : 340,
+    hay2 = n => m.pz.some(p => p[0] === n);
+  L.r(0, yl, F, yt - yl, 'fondo');
+  if (!m.sp) L.r(0, b0, F, G, 'tabla');
+  if (b0) L.r(0, 0, F - 40, b0, 'fondo6');
+  if (!m.am) L.r(0, H - G, F, G, 'tabla');
+  if (m.am === 2) {
+    L.r(0, H - G, F, G, 'fondo6');
+    L.r(G, H - 2 * G, 100, G, 'tabla');
+    L.r(F - 100, H - 2 * G, 100, G, 'tabla');
+  }
+  if (hay2('Amarre delantero')) L.r(F - 100, H - G, 100, G, 'tabla');
+  if (!m.sf) L.r(BORDE, m.sp ? 100 : yl - 7, FONDO, yt - (m.sp ? 100 : yl) + 14, 'fondo6');
+  if (m.f15) L.r(m.am ? 0 : BORDE, yl, G, yt - yl, 'tabla');
+  const tr = m.pz.find(p => p[0] === 'Amarre trasero'),
+    yb = m.sp ? 130 : yl;
+  if (tr) for (const k of tr[1] === 3 ? [0, 0.5, 1] : [0, 1]) L.r(xa, yb + (yt - yb - 100) * k, G, 100, 'tabla');
   for (const i of m.it) {
-    if (/^(ent|entrepano|entfijo)$/.test(i.k)) L.r(xa, i.y, F - xa - 10, G, 'tabla');
-    else if (i.k === 'cajon') {
-      const xf = i.dentro ? F - 28 : F;
-      L.r(xf - riel, i.y + 20, riel, i.h - 40, 'equipo');
+    if (/^(ent|entrepano|entfijo)$/.test(i.k))
+      L.r(m.f15 && !m.am ? BORDE + G : xa, i.y, i.k === 'entfijo' ? F - xa : F - xa - 10, G, 'tabla');
+    else if (i.k === 'gola') {
+      if (hay2('Amarre delantero') && i.y + i.h > H - 5) continue;
+      L.r(F - 70, i.y + i.h - 70, G, 70, 'tabla');
+      L.r(F - 70, i.y + i.h - 70 - G, 70, G, 'tabla');
+    } else if (i.k === 'cajon') {
+      const xf = i.dentro ? F - 120 - G : F;
+      L.r(xf - prof, i.y + 12, prof, Math.min(i.h - 20, caj ? caj[3] : i.h - 40), 'equipo');
       L.r(xf, i.y + 1.5, G, i.h - 3, 'frente');
     } else if (i.k === 'tubo') L.r(F / 2 - 15, i.y - 12, 30, 24, 'metal');
     else if (/^(puerta|vidrio)$/.test(i.k)) L.r(F, i.y + 1.5, G, i.h - 3, i.k === 'vidrio' ? 'vidrio' : 'frente');
   }
-  if (m.it.some(i => i.k === 'led')) L.r(F - 60, G + 10, 12, H - 2 * G - 20, 'luz');
+  if (m.it.some(i => i.k === 'led')) L.r(F - 106, yl + 10, 12, yt - yl - 20, 'luz');
   L.cotaX(m.sf ? [0, F] : [0, BORDE, xa, F], -u * 1.6, 0);
   if (!m.sf) L.cotaX([0, F], -u * 3.8, -u * 1.6);
   L.cotaY([0, H], F + (hay || m.it.some(i => i.k === 'cajon') ? G : 0) + u * 1.8, F, true);

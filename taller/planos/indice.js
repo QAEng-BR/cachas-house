@@ -6,6 +6,7 @@
 /* Botones de los planos y window.CHPlanos. */
 import { estado } from './estado.js';
 import { datos, todas } from './datos.js';
+import { cajonesDe, vArmado, vCajon } from './armado.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
 import { encajar, escena, hoja, lista } from './hojas.js';
 import { pdf } from './pdf.js';
@@ -67,5 +68,5 @@ window.CHPlanos = {
   hoja,
   escena,
   pdf,
-  _vistas: { vFrente, vPuertas, vLado, vPared, encajar },
+  _vistas: { vArmado, vCajon, cajonesDe, vFrente, vPuertas, vLado, vPared, encajar },
 };

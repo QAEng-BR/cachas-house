@@ -464,14 +464,14 @@ describe('Biblioteca de módulos (reglas de Nicolás)', () => {
     await page.waitForFunction(() => window.CHBiblio);
     const d = await page.evaluate(() => CHBiblio.MODULOS.closet.despiece({ w: 1000, h: 1900, dist: 'cajonera' }));
     const p = n => d.piezas.find(x => x.nombre === n), h = n => d.herrajes.find(x => x.nombre.startsWith(n));
-    assert.deepEqual([p('Lateral').cant, p('Lateral').largo, p('Lateral').ancho, p('Lateral').cantos], [2, 1870, 600, '1·0·0·0']);   // piso debajo, techo encima, solo canto adelante
+    assert.deepEqual([p('Lateral').cant, p('Lateral').largo, p('Lateral').ancho, p('Lateral').cantos], [2, 1870, 600, '1·1·1·1']);   // piso debajo, techo encima, canto delgado por los 4 lados
     assert.deepEqual([p('Piso').largo, p('Techo').largo], [1000, 1000]);
-    assert.deepEqual([p('Fondo').grosor, p('Fondo').largo, p('Fondo').ancho], [6, 1886, 986]);   // 6 mm en ranura de 8
+    assert.deepEqual([p('Fondo').grosor, p('Fondo').largo, p('Fondo').ancho], [6, 1884, 984]);   // 6 mm en ranura de 8, con 1 mm de juego por lado
     assert.deepEqual([p('Puerta').cant, p('Puerta').largo, p('Puerta').ancho, p('Puerta').cantos], [2, 1897, 497, '2·2·2·2']);   // luz 3 mm, 4 lados canto grueso
     assert.equal(h('Bisagra').cant, 8, 'puertas de más de 1600 mm: 4 bisagras');
     assert.equal(h('Riel oculto 450').cant, 4);
     assert.equal(p('Frente de cajón').cant, 4);
-    assert.match(p('Entrepaño').detalle, /reengruese/, 'más de 800 mm');
+    assert.match(p('Entrepaño (RG)').detalle, /reengruese/, 'más de 800 mm');
     assert.equal(h('Pata niveladora').cant, 6, 'más de 800 mm: 6 patas');
     const cocina = await page.evaluate(() => CHBiblio.despieceCocina(CHBiblio.distribuirCocina(2400, 2400, [], {}, {}), 2400));
     for (const x of d.herrajes.concat(cocina.herrajes)) assert.doesNotMatch(x.nombre, /minifix|tornillo/i, 'no se cuentan minifix, tornillos ni tapatornillos');
@@ -499,7 +499,7 @@ describe('Biblioteca · campana, closet y TV', () => {
         top: tv.piso + tv.alto, vert: B.moduloVertical('mixto', 400, 1600, 350, 'mueble').piezas.some(x => x.nombre === 'Zócalo') };
     });
     assert.ok(!r.piezas.includes('Piso'), 'la campana no lleva piso');
-    assert.ok(r.piezas.includes('Entrepaño soporte de campana') && r.piezas.includes('Techo'));
+    assert.ok(r.piezas.includes('Entrepaño soporte de campana (RG)') && r.piezas.includes('Techo'));
     assert.match(r.herr.join(), /Campana empotrada 70 × 9 cm/);
     assert.ok(r.it.includes('campanaEmp'));
     assert.equal(r.campA, 800, 'campana de 80 cm');

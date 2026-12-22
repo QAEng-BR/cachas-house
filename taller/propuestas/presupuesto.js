@@ -1,7 +1,7 @@
 /* Pantalla del presupuesto. */
 import * as Cotizar from '../cotizar/publico.js';
 import { P, ui } from './base.js';
-import { cfgDe, textoDe } from './calculo.js';
+import { cfgDe, mesonesDe, metrosMeson, textoDe } from './calculo.js';
 import { unidades } from './vista.js';
 
 export function vPresu(c, r, ok) {
@@ -85,8 +85,29 @@ export function vPresu(c, r, ok) {
     num('herr', 'Herramientas', cfg.herr, '%') +
     num('descuento', 'Descuento al cliente', cfg.descuento, '%') +
     `</div> <label class="cz-sw"><input type="checkbox" data-pacarreo ${s.acarreo === false ? '' : 'checked'}><span>` +
-    `Cobrar acarreo</span></label></div> <div class="pz-total"><span>` +
+    `Cobrar acarreo</span></label><label class="cz-sw"><input type="checkbox" data-pinox ${s.inox ? 'checked' : ''}><span>` +
+    `Bisagras en acero inoxidable</span></label></div> ` +
+    vMeson(c) +
+    `<div class="pz-total"><span>` +
     `Total${cfg.descuento ? ` <s>${cop(r.precio)}</s>` : ''}</span><b>${ok ? cop(r.final) : '—'}</b><small>` +
     `Anticipo ${cfg.anticipo} %: ${ok ? cop(r.anticipo) : '—'} · válida ${cfg.validez} días</small></div></section>`
+  );
+}
+/* mesón en piedra: opciones aparte del total */
+function vMeson(c) {
+  if (!(c.espacios || []).some(e => e.tipo === 'cocina')) return '';
+  const m = metrosMeson(c),
+    ops = mesonesDe(c),
+    cop = P().cop;
+  return (
+    `<div class="pz-cfg pz-meson"><b>Mesón en piedra</b><p class="muted">Va en el PDF como opción aparte, no suma al total.</p>` +
+    `<div class="cz-grid2"><label>Metros<span class="cz-numl"><input class="cz-num" data-pmeson inputmode="decimal"` +
+    ` value="${String(m).replace('.', ',')}"><span>m</span></span></label></div>` +
+    (!m
+      ? '<p class="muted">En 0 no se ofrece.</p>'
+      : ops.length
+        ? `<ul>${ops.map(o => `<li>${o.nombre}: <b>${cop(o.total)}</b> <small>${cop(o.precio)} por metro</small></li>`).join('')}</ul>`
+        : '<p class="muted">Escribe el precio por metro de cada piedra en la lista de precios.</p>') +
+    `</div> `
   );
 }

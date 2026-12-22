@@ -1,4 +1,5 @@
 /* Presupuesto de una cotización y textos automáticos. */
+import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
 import { P } from './base.js';
 import { elegida, partesDe } from './variantes.js';
@@ -11,6 +12,7 @@ export const cfgDe = c => {
     if (s[k] != null && s[k] !== '') o[k] = +s[k];
   });
   if (s.acarreo === false) o.acarreo = false;
+  if (s.inox) o.inox = true;
   return o;
 };
 export function calcular(c, otra) {
@@ -25,6 +27,32 @@ export function calcular(c, otra) {
   });
   return { ...P().cotizacion(lista, estado.precios, cfgDe(c)), info };
 }
+/* metros de mesón: el largo de los bajos de cada cocina, en medios metros; se puede corregir a mano. 0 = no se ofrece */
+export function metrosMeson(c) {
+  const s = (c.presu || {}).meson;
+  if (s != null && s !== '') return +s || 0;
+  const mm = (c.espacios || [])
+    .filter(e => e.tipo === 'cocina')
+    .reduce((a, e0) => {
+      const e = elegida(e0).e;
+      return (
+        a +
+        Cotizar.paredes(e).reduce((b, p) => {
+          const z = Cotizar.zonasDe(e, p.s);
+          return (
+            b +
+            (z.bajos
+              ? Cotizar.cocinaDe(e, p, z)
+                  .bajos.filter(m => !/^(_nevera|torre)/.test(m.tipo))
+                  .reduce((x, m) => x + m.w, 0)
+              : 0)
+          );
+        }, 0)
+      );
+    }, 0);
+  return Math.ceil(mm / 500) / 2;
+}
+export const mesonesDe = c => P().mesones(metrosMeson(c), estado.precios);
 export const hayPrecios = () => Object.keys(estado.precios).length > 0;
 /* ─── textos para el cliente ─── */
 export function textoAuto(c, e, x) {
@@ -84,6 +112,8 @@ export function textoAuto(c, e, x) {
   if (hay(/^Esquinero magic/)) v.push('Herraje mágico para aprovechar la esquina');
   if (hay(/^Escurridor/)) v.push('Platero con escurridor');
   if (hay(/^Canasta/)) v.push('Despensero con canasta extraíble');
+  if (hay(/^Condimentero/)) v.push('Condimentero extraíble');
+  if (e.tipo === 'cocina') v.push('Sistema de apertura tipo gola, sin manijas');
   return {
     desc: `Fabricación e instalación de ${que} en melamina RH${cols.length ? ' color ' + cols.join(' y ') : ''}.`,
     vinetas: v.join('\n'),

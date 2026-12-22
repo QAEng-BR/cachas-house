@@ -32,17 +32,20 @@
     ['pegado-flex', 'Servicio pegado de canto flexible', 'madera', 'm'],
     ['pegado-rig', 'Servicio pegado de canto rigido', 'madera', 'm'],
     ['pegante', 'pegantes boxer 750 ml', 'madera', 'und'],
-    ['bisagra', 'Bisagras cierre lento', 'herrajes', 'und'],
+    ['bisagra', 'Bisagras cierre lento click on', 'herrajes', 'und'],
+    ['bisagra-inox', 'Bisagras cierre lento click on inox', 'herrajes', 'und'],
     ['riel', 'Rieles de cajon cierre lento Montaje bajo', 'herrajes', 'par'],
     ['riel-45', 'Rieles de cajon cierre lento Montaje bajo 45cm', 'herrajes', 'par'],
     ['riel-40', 'Rieles de cajon cierre lento Montaje bajo 40cm', 'herrajes', 'par'],
     ['riel-35', 'Rieles de cajon cierre lento Montaje bajo 35cm', 'herrajes', 'par'],
+    ['riel-30', 'Rieles de cajon cierre lento Montaje bajo 30cm', 'herrajes', 'par'],
     ['brazo', 'Brazos neumaticos cierre lento', 'herrajes', 'und'],
     ['tubo', 'Tubo ovalado negro', 'herrajes', 'und'],
     ['platera', 'Platera', 'herrajes', 'und'],
     ['patas', 'Patas', 'herrajes', 'und'],
     ['doblej-sis', 'Sistema doble j', 'herrajes', 'und'],
     ['doblej-riel', 'Riel doble j', 'herrajes', 'und'],
+    ['condimentero', 'Condimentero', 'herrajes', 'und'],
     ['canasta', 'Canasta extraíble (despensero)', 'herrajes', 'und'],
     ['magic', 'Esquinero magic corner', 'herrajes', 'und'],
     ['basurero', 'Basurero extraíble', 'herrajes', 'und'],
@@ -66,6 +69,9 @@
     ['ayudante', 'Ayudante', 'trabajadores', 'día'],
     ['fijos', 'costo fijos (arriendo, servicios)', 'trabajadores', 'día'],
     ['admin', 'costos administrativos', 'trabajadores', 'día'],
+    ['meson-granito', 'Mesón en granito', 'meson', 'm'],
+    ['meson-quartzone', 'Mesón en quartzone', 'meson', 'm'],
+    ['meson-sinterizado', 'Mesón en piedra sinterizada', 'meson', 'm'],
   ];
   const DEF = Object.fromEntries(PARTIDAS.map(([k, n, c, u]) => [k, { k, n, cat: c, u }]));
   const CATS = [
@@ -75,8 +81,10 @@
     ['iluminacion', 'Iluminación'],
     ['adicionales', 'Adicionales'],
     ['trabajadores', 'Trabajadores'],
+    ['meson', 'Mesón en piedra (precio al cliente, va aparte)'],
   ];
-  const CFG = { imprev: 5, herr: 2, util: 25, desperdicio: 15, anticipo: 60, validez: 30, acarreo: true, descuento: 0 };
+  const CFG = { imprev: 5, herr: 2, util: 25, desperdicio: 15, anticipo: 60, validez: 30, acarreo: true, descuento: 0, inox: false };
+  const VIAJES = 1.2; // acarreo: así se cobra en las cotizaciones del taller
 
   /* ─── lista de precios desde Costos.xlsx (CHXlsxLeer.leer) ─── */
   function desdeExcel(libro) {
@@ -154,14 +162,16 @@
         const n = h.nombre,
           c = h.cant;
         let m;
-        if (/^Bisagra/.test(n)) sum('bisagra', c);
-        else if ((m = /^Riel oculto (\d+)/.exec(n))) sum({ 450: 'riel-45', 400: 'riel-40', 350: 'riel-35' }[m[1]] || 'riel', c);
+        if (/^Bisagra/.test(n)) sum(cfg.inox ? 'bisagra-inox' : 'bisagra', c);
+        else if ((m = /^Riel oculto (\d+)/.exec(n)))
+          sum({ 450: 'riel-45', 400: 'riel-40', 350: 'riel-35', 300: 'riel-30' }[m[1]] || 'riel', c);
         else if (/^Pistón|^Compás/.test(n)) sum('brazo', c);
         else if (/^Tubo colgador/.test(n)) sum('tubo', c);
         else if (/^Escurridor/.test(n)) sum('platera', c);
         else if (/^Pata niveladora/.test(n)) sum('patas', c);
         else if (/^Riel corredizo inferior/.test(n)) sum('doblej-riel', c);
         else if (/^Juego de rodachinas/.test(n)) sum('doblej-sis', c);
+        else if (/^Condimentero/.test(n)) sum('condimentero', c);
         else if (/^Canasta extraíble/.test(n)) sum('canasta', c);
         else if (/^Esquinero magic/.test(n)) sum('magic', c);
         else if (/^Basurero/.test(n)) sum('basurero', c);
@@ -194,24 +204,25 @@
     for (const k of Object.keys(q)) q[k] = Math.round(q[k] * 100) / 100;
     return { q, nPiezas };
   }
-  /* días de taller sugeridos: un módulo lleva de 2 a 4 horas (87) → 3 h por módulo, en medias jornadas de 8 h */
-  const diasSugeridos = nMod => Math.max(1, Math.ceil(((nMod * 3) / 8) * 2) / 2);
+  /* días de carpintero y ayudante sugeridos: 1,5 por lámina, que es lo que dan las cotizaciones hechas a mano (4 láminas → 7 días, 7 → 10).
+     Los costos fijos y administrativos se cobran en el 70 % de esos días */
+  const medios = n => Math.ceil(n * 2 - 1e-9) / 2,
+    diasSugeridos = laminas => Math.max(1, medios(laminas * 1.5));
 
   /* ─── presupuesto de un espacio ─── */
   function espacio(partes, precios, cfg, opt = {}) {
     cfg = { ...CFG, ...(cfg || {}) };
     const { q, nPiezas } = cantidades(partes, cfg);
     const d = opt.dias || {},
-      sug = diasSugeridos(opt.nMod || 1);
+      sug = diasSugeridos((q['mel-color'] || 0) + (q['mel-blanca'] || 0) + (q['mel-36'] || 0));
     const carp = d.carpintero != null && d.carpintero !== '' ? +d.carpintero : sug,
       ayu = d.ayudante != null && d.ayudante !== '' ? +d.ayudante : carp;
     q.carpintero = carp;
     q.ayudante = ayu;
-    q.fijos = carp;
-    q.admin = carp;
+    q.fijos = q.admin = medios(carp * 0.7);
     if (opt.proyecto) {
       q.pegante = (q.pegante || 0) + 1;
-      if (cfg.acarreo) q.acarreo = 1;
+      if (cfg.acarreo) q.acarreo = VIAJES;
     } // una vez por cotización: pegante (Nicolás) y acarreo
     const lineas = [],
       faltan = [];
@@ -269,6 +280,16 @@
       cfg,
     };
   }
+  /* mesón: lo hace un tercero; se ofrece en varias piedras y no entra en el total */
+  const mesones = (metros, precios) =>
+    metros > 0
+      ? PARTIDAS.filter(p => p[2] === 'meson' && precios && precios[p[0]] > 0).map(p => ({
+          nombre: p[1],
+          metros,
+          precio: precios[p[0]],
+          total: Math.round(metros * precios[p[0]]),
+        }))
+      : [];
   const cop = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
-  window.CHPresu = { PARTIDAS, DEF, CATS, CFG, desdeExcel, cantidades, espacio, cotizacion, diasSugeridos, cop, norm };
+  window.CHPresu = { PARTIDAS, DEF, CATS, CFG, desdeExcel, cantidades, espacio, cotizacion, diasSugeridos, mesones, cop, norm };
 })();

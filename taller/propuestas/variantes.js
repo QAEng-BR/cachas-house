@@ -106,6 +106,13 @@ export function ledDe(e, p, z) {
   }
   return [];
 }
+/* los metros de cinta de una pared, como herraje */
+export function luzDe(e, p, z) {
+  const m = ledDe(e, p, z).reduce((a, l) => a + l.m, 0) / 1000;
+  if (!m) return null;
+  const donde = { cocina: 'bajo las alacenas', tv: 'detrás del panel del TV' }[e.tipo] || 'en los laterales del closet';
+  return { nombre: `Cinta LED ${donde} (m)`, cant: Math.round(m * 100) / 100, unidad: 'm' };
+}
 /* ─── despiece de todo el espacio, junto por color ─── */
 export function partesDe(e) {
   const Q = Cotizar,
@@ -164,23 +171,8 @@ export function partesDe(e) {
       cu.flotante = cu.flotante || lay.flotante;
     }
     cu.sueltos += (z.sueltos || []).length;
-    const ml = ledDe(e, p, z).reduce((a, l) => a + l.m, 0) / 1000;
-    if (ml)
-      add(base, {
-        piezas: [],
-        herrajes: [
-          {
-            nombre:
-              e.tipo === 'cocina'
-                ? 'Cinta LED bajo las alacenas (m)'
-                : e.tipo === 'tv'
-                  ? 'Cinta LED detrás del panel del TV (m)'
-                  : 'Cinta LED en los laterales del closet (m)',
-            cant: Math.round(ml * 100) / 100,
-            unidad: 'm',
-          },
-        ],
-      });
+    const luz = luzDe(e, p, z);
+    if (luz) add(base, { piezas: [], herrajes: [luz] });
   }
   return { partes: [...por].map(([color, ds]) => ({ color, d: B().juntar(ds) })), nMod, cu };
 }

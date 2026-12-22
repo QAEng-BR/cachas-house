@@ -94,11 +94,35 @@ Todo en milímetros.
 - **Cajones del closet**: el grupo se sube o se baja; el borde de arriba no pasa de 90 cm. Con pocos cajones empieza arriba y queda libre abajo, con un tablero que los sostiene.
 - **Luz de ambiente**: como las luces van siempre incluidas (68), la app pone LED bajo las alacenas y, en closets, una cinta vertical en cada lateral de cada cuerpo (2 × alto) y, en el mueble de TV, una por cada lado detrás del panel; se puede quitar por espacio.
 
+## Aprendido de los proyectos reales (22 dic 2026)
+
+Fuente: 7 proyectos ya hechos (Excel de corte, cotizaciones y láminas de armado de LayOut). Donde el cuestionario y lo cortado no coincidían, la app sigue lo cortado. `tests/22` compara 12 módulos con sus piezas reales.
+
+| Tema | Cómo se hace de verdad (y ya lo hace la app) |
+|---|---|
+| Bajos de cocina | **Sin fondo de 6 mm**: 2 amarres de 100 atrás. Adelante, gola (puertas) o amarre acostado (cajones) |
+| Gola | Dos tiras de 70 en L, del ancho interior. La puerta queda 40 mm más baja que el mueble; cada frente de cajón descuenta 35 |
+| Amarres | También en alacenas, closets y maleteros, aunque lleven fondo: 2, o 3 si el lateral pasa de 1400 |
+| Cantos | Cuerpo: delgado por los 4 lados. Amarres, golas y piezas de cajón: los 2 lados largos. Puertas y vistas: grueso por los 4 |
+| Fondo de 6 mm | Hueco + 14 mm (7 por lado en ranura de 8) |
+| Caja de cajón | 18 mm menos que el hueco y 10 menos que el riel. Laterales de 95, 125, 155 o 200 según el frente (menos de 180, 270, 340, o más); frente y trasera 25 menos que el lateral |
+| Cajonera de closet | Entre dos laterales propios, metida 12 cm, para que los cajones no peguen en las puertas. Frentes de 20 cm |
+| Alacenas | Por debajo va un **panel corrido para el LED** (fondo − 40, canto grueso); la puerta lo tapa: mide 15 mm más que la caja |
+| Campana | Los laterales bajan a los lados; el entrepaño que la sostiene va doble (RG) |
+| Entrepaños dobles (RG) | Más de 800 mm, y siempre en torres abiertas y vitrinas |
+| Torre iluminada | Laterales dobles, fondo de 15 mm metido 15 mm, entrepaños RG cada 30 cm y 4 cm más cortos; LED en los laterales a 10 cm del frente |
+| Mueble de TV | Módulos sin techo ni fondo: 2 amarres arriba y 2 atrás, cubierta corrida y vistas en las puntas. Puertas con maní chaflán. Nicho abierto con fondo de 15 mm |
+| Tabla del TV | Con marco separador de 70 mm por detrás, donde va la luz |
+| Condimentero | En módulos de hasta 250 mm |
+| Días | 1,5 días de carpintero y ayudante por lámina; costos fijos y administrativos, el 70 % de esos días; acarreo 1,2 viajes |
+
 ## Pendiente de confirmar con Nicolás
 
-1. **(45)** Alto de la caja del cajón respecto a su frente: por ahora frente − 40 mm.
+1. **Esquinero**: en los dos proyectos con esquina mágica el módulo midió 1100 y 1135 mm, con puerta de 476. La app usa 1000. ¿Se pasa a 1100?
 2. **(55)** Ancho más común de la torre de despensa: sin valor.
-3. **Días de taller**: la app sugiere 3 horas por módulo (promedio de la 87). Falta confirmar con proyectos reales.
+3. **Zócalo**: en los Excel de corte de cocinas no aparece. ¿Se compra aparte o no va?
+4. **Tornillos y tapatornillos**: las cotizaciones en Excel sí los cobran por lámina; en la app se pidió no contarlos.
+5. **Rieles de 50 cm**: en una cocina se usaron con cajones de 490. La app usa hasta 45.
 
 ## Módulos listos
 

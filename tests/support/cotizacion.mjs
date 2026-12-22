@@ -11,7 +11,7 @@ export const cotLista = () => ({ id: 'cotprueba', cliente: 'Carolina Pérez', ub
   ] });
 /* todo a precios redondos inventados: nada real en el repo */
 export const PRECIOS = { 'mel-color': 100000, 'mel-blanca': 50000, 'mel-36': 200000, fondo6: 40000, corte: 100, 'cflex-blanco': 100, 'crig-blanco': 200, 'cflex-color': 100, 'crig-color': 200, 'pegado-flex': 100, 'pegado-rig': 100, pegante: 1000,
-  bisagra: 1000, riel: 2000, 'riel-45': 2000, 'riel-40': 2000, 'riel-35': 2000, brazo: 1000, tubo: 1000, platera: 5000, patas: 100, 'doblej-sis': 1000, 'doblej-riel': 2000, canasta: 9000, magic: 9000, basurero: 9000, cubiertero: 3000, pantalonero: 9000,
+  bisagra: 1000, riel: 2000, 'riel-45': 2000, 'riel-40': 2000, 'riel-35': 2000, brazo: 1000, tubo: 1000, platera: 5000, patas: 100, 'doblej-sis': 1000, 'doblej-riel': 2000, canasta: 9000, condimentero: 9000, 'bisagra-inox': 3000, 'riel-30': 2000, 'meson-granito': 100000, 'meson-quartzone': 200000, magic: 9000, basurero: 9000, cubiertero: 3000, pantalonero: 9000,
   'soporte-flot': 500, pasacables: 200, 'vid-perfil': 2000, 'vid-platina': 100, 'vid-empaque': 100, 'vid-vidrio': 1000, 'vid-mo': 1000, led: 1000, 'led-perfil': 1000, 'led-cable': 100, 'led-sensor': 1000, 'led-fuente': 1000, 'led-cinta': 100, acarreo: 10000,
   carpintero: 10000, ayudante: 8000, fijos: 5000, admin: 5000 };
 /* la app abre con la cotización y (si se piden) los precios guardados en el equipo */

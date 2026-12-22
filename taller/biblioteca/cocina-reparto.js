@@ -1,7 +1,7 @@
 /* Cocina: reparte los módulos en una pared según sus medidas y bloques. */
 import { G, R } from './reglas.js';
-import { juntar, pz } from './piezas.js';
-import { moduloCocina } from './cocina.js';
+import { CANTO, juntar, pz } from './piezas.js';
+import { moduloCocina, panelLuz } from './cocina.js';
 
 /* reparte una pared de cocina: módulos fijos (fregadero, estufa, horno, nevera), esquinas y espacios libres.
    bl = elementos fijos de la pared {t, d, w, piso, alto}; esq = { ini, fin } si otra pared con muebles llega a esa punta */
@@ -97,7 +97,7 @@ export function distribuirCocina(L, H, bl, cfg = {}, esq = {}) {
   /* tipos por defecto: canasta en módulos angostos y al menos un módulo de cajones */
   const normales = bajos.filter(m => !m.fijo && m.tipo !== '_nevera');
   normales.forEach(m => {
-    if (m.w < 350) m.tipo = 'canasta';
+    if (m.w < 350) m.tipo = m.w <= 250 ? 'condimentero' : 'canasta';
   });
   if (!bajos.some(m => /cajon/.test(m.tipo))) {
     const m = normales.find(x => x.w >= 400 && x.tipo === 'puertas');
@@ -172,14 +172,20 @@ export function despieceCocina(lay, H) {
   const ds = [];
   for (const m of lay.bajos) {
     if (m.tipo === '_nevera') {
-      ds.push({ piezas: [pz('Lateral de nevera (piso a techo)', 2, H - R.bajo.zocalo, 600, '1·0·0·0')], herrajes: [] });
+      ds.push({
+        piezas: [pz('Lateral de nevera (piso a techo)', 2, H - R.bajo.zocalo, 600, CANTO.frente, 'quedan a la vista')],
+        herrajes: [],
+      });
       continue;
     }
     const h = /^torre/.test(m.tipo) ? H - lay.Z : R.bajo.alto;
     ds.push(moduloCocina(m.tipo, 'bajo', m.w, h));
   }
-  for (const m of lay.altos) ds.push(moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0, { campana: lay.campana }));
+  for (const m of lay.altos)
+    ds.push(moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0, { campana: lay.campana, sinPanel: !!m.y0 }));
+  const luz = lay.sinPanel ? null : panelLuz(lay.altos);
+  if (luz) ds.push(luz);
   for (const r of lay.rellenos)
-    ds.push({ piezas: [pz('Relleno', 1, r.zona === 'alto' ? lay.alac1 - lay.alac0 : R.bajo.alto, r.w, '2·0·0·0')], herrajes: [] });
+    ds.push({ piezas: [pz('Relleno', 1, r.zona === 'alto' ? lay.alac1 - lay.alac0 : R.bajo.alto, r.w, CANTO.tira)], herrajes: [] });
   return juntar(ds);
 }

@@ -1,6 +1,6 @@
 /* Closet: planeación de cuerpos, distribuciones, puertas corredizas, maletero y bajo de ventana. */
 import { G, R } from './reglas.js';
-import { caja, hj, puertas, puertasPor, pz, rielPara } from './piezas.js';
+import { CANTO, altoCajon, caja, cajaCajon, entrepanos, hj, puertas, puertasPor, pz, rielHj, rielPara } from './piezas.js';
 import { moduloCocina } from './cocina.js';
 
 /* ─── CLOSET ─── distribuciones del interior (y = desde el piso interior hacia arriba) */
@@ -29,7 +29,7 @@ const ARRIBA = {
   'cajonera-ent': R.entrepanoMinLibre,
   zapatero: Infinity,
 };
-const ALTO_CAJON = 180;
+const ALTO_CAJON = 200; // frentes de unos 20 cm, como en los closets que ya hizo el taller
 /* altura del grupo de cajones: el borde de arriba no pasa de 90 cm (ni quita lo que se cuelga encima). Con pocos cajones empieza
    arriba y queda libre abajo; con muchos (menos de 30 cm libres debajo) empieza en el piso. cajY del usuario lo sube o lo baja */
 function lugarCajones(dist, hi, nCaj, hf, cajY) {
@@ -143,36 +143,45 @@ export function despieceCloset({ w, h, f = R.closet.fondo, dist = 'entrepanos', 
     herrajes = [];
   const det = interior(dist, hi, opt);
   const ents = det.filter(d => d.k === 'entrepano').length;
-  if (ents) piezas.push(pz('Entrepaño', ents, ancho, prof, '1·0·0·0', ancho > R.reengrueseDesde ? 'lleva reengruese (más de 800 mm)' : ''));
+  if (ents) piezas.push(entrepanos(ents, ancho, prof));
   const zap = det.filter(d => d.k === 'zapato').length;
   if (zap)
     piezas.push(
-      pz('Entrepaño zapatero (inclinado, con tope)', zap, ancho, prof - 40, '1·0·0·0'),
-      pz('Tope de zapatero', zap, ancho, 40, '1·0·0·0'),
+      pz('Entrepaño zapatero (inclinado, con tope)', zap, ancho, prof - 40, CANTO.caja),
+      pz('Tope de zapatero', zap, ancho, 40, CANTO.tira),
     );
   if (det.some(d => d.k === 'pantalon')) herrajes.push(hj('Pantalonero extraíble', 1));
   const tubos = det.filter(d => d.k === 'tubo').length;
   if (tubos) herrajes.push(hj('Tubo colgador ovalado (' + Math.round(ancho) + ' mm)', tubos), hj('Soporte de tubo', tubos * 2));
   const cajones = det.filter(d => d.k === 'cajon');
   if (cajones.length) {
-    const riel = rielPara(f),
+    /* la cajonera va entre dos laterales propios, para que los cajones salgan sin pegar en las puertas ni en las bisagras */
+    const interna = conPuertas === true,
       hf = cajones[0].h,
-      hc = hf - 40,
-      ai = ancho - R.holguraRiel; // (45) caja = frente − 40: por confirmar
-    piezas.push(
-      pz('Frente de cajón', cajones.length, ancho - R.luz, hf - R.luz, '2·2·2·2', 'interior, detrás de las puertas'),
-      pz('Lateral de cajón', cajones.length * 2, riel, hc, '1·0·0·0'),
-      pz('Frente y trasera interna de cajón', cajones.length * 2, ai - 2 * G, hc, '1·0·0·0'),
-      pz('Piso de cajón', cajones.length, ai, riel, '0·0·0·0'),
-    );
-    herrajes.push(hj('Riel oculto ' + riel + ' mm (par)', cajones.length, 'pares'));
+      ai = ancho - (interna ? 2 * G : 0),
+      fi = interna ? f - 120 : f,
+      riel = rielPara(fi);
+    if (interna)
+      piezas.push(
+        pz(
+          'Lateral interno de cajonera',
+          2,
+          Math.max(...cajones.map(c => c.y)) + hf,
+          fi,
+          CANTO.caja,
+          'pegados a los laterales, metidos 12 cm',
+        ),
+      );
+    piezas.push(pz('Frente de cajón', cajones.length, ai - 2 * R.luz, hf - R.luz, CANTO.frente, 'interior, detrás de las puertas'));
+    cajaCajon(ai, riel, altoCajon(hf - R.luz)).forEach(p => piezas.push({ ...p, cant: p.cant * cajones.length }));
+    herrajes.push(rielHj(riel, cajones.length));
   }
   if (conPuertas === true) {
     const p = puertas(w, h, puertasPor(w));
     piezas.push(...p.piezas);
     herrajes.push(...p.herrajes);
   }
-  piezas.push(pz('Zócalo', 1, w, R.bajo.zocalo, '1·0·0·0'));
+  piezas.push(pz('Zócalo', 1, w, R.bajo.zocalo, CANTO.caja));
   herrajes.push(hj('Pata niveladora', R.patas(w)));
   return { piezas, herrajes };
 }
@@ -194,7 +203,7 @@ export function corredizas(W, h) {
   return {
     n,
     hw,
-    piezas: [pz('Hoja corrediza', n, h - R.luz, hw, '2·2·2·2')],
+    piezas: [pz('Hoja corrediza', n, h - R.luz, hw, CANTO.frente)],
     herrajes: [
       hj('Riel corredizo inferior con rodamiento (' + Math.round(W) + ' mm)', 1),
       hj('Riel guía superior (' + Math.round(W) + ' mm)', 1),
@@ -211,8 +220,9 @@ export const BAJO_VENTANA = {
 export function moduloBajoVentana(tipo, w, h, f = R.closet.fondo) {
   const m = moduloCocina(tipo, 'bajo', w, h, { f });
   m.piezas = m.piezas
-    .filter(x => x.nombre !== 'Amarre' && !/cubiertero/i.test(x.nombre))
-    .concat(pz('Techo', 1, w, f, '1·0·0·0', 'debajo de la ventana'));
+    .filter(x => x.nombre !== 'Amarre delantero' && !/cubiertero/i.test(x.nombre))
+    .map(x => (x.nombre === 'Lateral' ? { ...x, largo: x.largo - G } : x)) // con techo encima
+    .concat(pz('Techo', 1, w, f, CANTO.caja, 'debajo de la ventana'));
   m.it = m.it.filter(x => x.k !== 'cubiertero');
   m.herrajes = m.herrajes
     .filter(x => x.nombre !== 'Organizador cubiertero')

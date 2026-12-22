@@ -56,7 +56,9 @@ export function modulo(gr, m, esp, F, cache, movs, luces) {
   pon(g, G, H, D, W - G, 0, 0, mat);
   if (m.piso !== false) pon(g, W - 2 * G, G, D, G, 0, 0, mat);
   if (m.techo !== false) pon(g, W - 2 * G, G, D, G, H - G, 0, mat);
-  pon(g, W - 2 * G, H, 6, G, 0, 8, mat);
+  if (m.sinFondo)
+    for (const y of [G, H - 100]) pon(g, W - 2 * G, 100, G, G, y, 0, mat); // bajos de cocina: 2 amarres atrás en vez de fondo
+  else pon(g, W - 2 * G, H, 6, G, 0, 8, mat);
   if (m.zoc) pon(g, W, m.y, 18, 0, -m.y, D - 60, F.zoc);
   const espejo = it => (esp && it.w != null ? { ...it, x: W - (it.x || 0) - it.w } : it);
   const puertas = m.it.filter(i => i.k === 'puerta' || i.k === 'vidrio').length;
@@ -78,7 +80,10 @@ export function modulo(gr, m, esp, F, cache, movs, luces) {
       pon(g, W - 2 * G - 20, it.h - 20, D - 60, G + 10, y + 10, 40, F.negro);
       pon(g, W - 2 * G - 120, 14, 24, G + 60, y + it.h - 70, D - 18, F.acero);
     } else if (it.k === 'campanaEmp') pon(g, it.w, it.h, D - 60, (W - it.w) / 2, y, 30, F.acero);
-    else if (it.k === 'escurridor') pon(g, W - 2 * G - 40, 60, D - 80, G + 20, y, 30, F.acero);
+    else if (it.k === 'gola') {
+      pon(g, W - 2 * G, G, 70, G, y - 30, D - 70, mat);
+      pon(g, W - 2 * G, 70, G, G, y - 30, D - 70, mat);
+    } else if (it.k === 'escurridor') pon(g, W - 2 * G - 40, 60, D - 80, G + 20, y, 30, F.acero);
     else if (it.k === 'canasta')
       for (let k = 0; k < 3; k++) pon(g, W - 2 * G - 40, 90, D - 90, G + 20, y + 60 + (k * (it.h - 160)) / 3, 30, F.acero);
     else if (it.k === 'oculto') pon(g, it.w || W, it.h, 18, it.x || 0, y, D - 18, mat);
@@ -153,9 +158,11 @@ export function modulo(gr, m, esp, F, cache, movs, luces) {
       const b = caja(w - 50, Math.max(40, h - 60), prof, F.cajon);
       b.position.set((x0 + w / 2) * S, (y + h / 2 - 10) * S, (dz - prof / 2) * S);
       cj.add(b);
-      const linea = caja(w * 0.4, 8, 4, F.oscuro);
-      linea.position.set((x0 + w / 2) * S, (y + h - 30) * S, (dz + 19) * S);
-      cj.add(linea);
+      if (!m.it.some(i => i.k === 'gola')) {
+        const linea = caja(w * 0.4, 8, 4, F.oscuro);
+        linea.position.set((x0 + w / 2) * S, (y + h - 30) * S, (dz + 19) * S);
+        cj.add(linea);
+      } // con gola no lleva tirador
       g.add(cj);
       const mov = { tipo: 'cajon', obj: cj, eje: 'z', max: prof * 0.7 * S, t: 0, a: 0, dentro };
       cj.traverse(o => {
