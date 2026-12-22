@@ -1,8 +1,8 @@
 /* Pantalla de la lista de precios. */
 import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
-import { emp, permiso } from './precios.js';
-import { P } from './base.js';
+import { emp, permiso, porConfirmar, resumen } from './precios.js';
+import { $, P, ui } from './base.js';
 
 /* ─── lista de precios ─── */
 export function vistaPrecios() {
@@ -16,9 +16,12 @@ export function vistaPrecios() {
     `</label>`;
   return (
     `<div class="pz"><div class="cz-ehead"><button class="cz-back" type="button" id="pz-volver">← Volver</button>` +
-    `</div> <div class="pz-aviso"><b>Costos.xlsx</b> Se leen los precios de la hoja "Base de datos precios". ` +
-    `El archivo no se guarda ni sale de este equipo: solo quedan los precios, que ven únicamente los jefes. <label` +
-    ` class="btn btn-sm pz-file">Cargar desde Excel<input type="file" id="pz-xlsx" accept=".xlsx"></label></div> ` +
+    `</div> <div class="h-sec"><h2>Lista de precios</h2></div><p class="muted" id="pz-lista" role="status">${esc(resumen())}</p> ` +
+    (ui.aviso ? `<p class="pz-aviso ${ui.aviso.mal ? 'warn pz-mal' : ''}" id="pz-carga" role="alert">${esc(ui.aviso.t)}</p> ` : '') +
+    `<div class="pz-aviso"><b>Costos.xlsx</b> Descárgala, cambia los valores en Excel y vuelve a cargarla, o escríbelos ` +
+    `aquí abajo. Lo que cargues lo ven únicamente los jefes.<div class="pz-links"><button class="btn btn-sm" type="button"` +
+    ` id="pz-bajar">Descargar Costos.xlsx</button> <label class="btn btn-ghost btn-sm pz-file">Cargar desde Excel<input` +
+    ` type="file" id="pz-xlsx" accept=".xlsx"></label></div></div> ` +
     (permiso
       ? ''
       : '<div class="pz-aviso warn">Los precios quedaron en este equipo. Para compartirlos falta publicar las ' +
@@ -33,6 +36,7 @@ export function vistaPrecios() {
             .map(
               p =>
                 `<label class="${estado.precios[p[0]] == null ? 'pz-falta' : ''}"><span>${esc(p[1].trim())} <small>por ${p[3]}` +
+                (porConfirmar(p[0]) ? ` · por confirmar (${esc(porConfirmar(p[0]))})` : '') +
                 `</small></span><input class="cz-num" inputmode="numeric" data-pprecio="${p[0]}" value="` +
                 (estado.precios[p[0]] == null ? '' : estado.precios[p[0]].toLocaleString('es-CO')) +
                 `" placeholder="sin precio" aria-label="${esc(p[1])}"></label>`,
@@ -57,4 +61,27 @@ export const aNum = t => {
   if (!s) return null;
   const n = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(',', '.'));
   return n >= 0 && isFinite(n) ? n : NaN;
+};
+/* la lista como Excel, con el formato que la app vuelve a leer */
+export function bajarPrecios() {
+  const cat = Object.fromEntries(P().CATS),
+    filas = [['Grupo', 'Producto servicio', 'Valor', 'Unidad', 'Nota']];
+  P().PARTIDAS.forEach(([k, n, c, u]) =>
+    filas.push([cat[c], n.trim(), estado.precios[k] ?? '', u, porConfirmar(k) ? 'Por confirmar. ' + porConfirmar(k) : '']),
+  );
+  const url = URL.createObjectURL(CHXlsx.libro([{ nombre: 'Base de datos precios', filas, anchos: [30, 46, 14, 12, 58] }])),
+    a = document.createElement('a');
+  a.href = url;
+  a.download = 'Costos.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/* el resultado de cargar queda escrito en la pantalla, no solo en el aviso que se va */
+export const decir = (t, mal) => {
+  ui.aviso = { t, mal: !!mal };
+  Cotizar.render();
+  const x = $('pz-carga');
+  if (x) x.scrollIntoView({ block: 'center' });
 };

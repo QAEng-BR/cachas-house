@@ -351,6 +351,8 @@ body.cz-ancho .wrap { max-width: 1100px; }
 .pz-cfg { margin: .8rem 0; } .pz-meson ul { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .92rem; } .pz-meson .muted { margin: .2rem 0 .4rem; }
 .pz-total { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .1rem 1rem; padding: .9rem; margin: .8rem 0; border-radius: 12px; background: var(--dark); color: white; }
 .pz-total b { font-size: 1.5rem; font-variant-numeric: tabular-nums; } .pz-total small { grid-column: 1 / -1; } .pz-total s { opacity: .75; font-weight: 400; }
+#c-precios { flex-direction: column; gap: .15rem; margin: .8rem 0 1rem; } #c-lista { font-weight: 400; font-size: .8rem; opacity: .8; }
+.pz-mal { color: #A8201A; font-weight: 600; }
 .pz-precios { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem 1rem; }
 .pz-precios label { display: grid; grid-template-columns: 1fr 8rem; gap: .6rem; align-items: center; font-size: .9rem; } .pz-precios small { color: var(--mid, #6b6560); }
 .pz-precios input { text-align: right; padding: .5rem; border: 2px solid var(--border); border-radius: 10px; min-width: 0; width: 100%; }

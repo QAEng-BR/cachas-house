@@ -53,7 +53,10 @@ export function metrosMeson(c) {
   return Math.ceil(mm / 500) / 2;
 }
 export const mesonesDe = c => P().mesones(metrosMeson(c), estado.precios);
-export const hayPrecios = () => Object.keys(estado.precios).length > 0;
+/* sin mano de obra ni costos fijos la cotización saldría muy por debajo: no se dan totales ni PDF hasta tenerlos */
+const OBLIGA = ['mel-color', 'carpintero', 'ayudante', 'fijos', 'admin'];
+export const faltaBase = () => OBLIGA.filter(k => estado.precios[k] == null).map(k => P().DEF[k].n.trim());
+export const hayPrecios = () => !faltaBase().length;
 /* ─── textos para el cliente ─── */
 export function textoAuto(c, e, x) {
   const cu = x.cu,

@@ -6,7 +6,7 @@ export const P = () => window.CHPresu,
 export const LSP = 'ch-precios-v1',
   $ = id => document.getElementById(id);
 export const copia = o => JSON.parse(JSON.stringify(o));
-export const ui = { detalle: {}, textos: {}, trabajando: false };
+export const ui = { detalle: {}, textos: {}, trabajando: false, aviso: null };
 export const refrescar = () => {
   const a = document.activeElement;
   if (

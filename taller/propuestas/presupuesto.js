@@ -1,7 +1,8 @@
 /* Pantalla del presupuesto. */
 import * as Cotizar from '../cotizar/publico.js';
 import { P, ui } from './base.js';
-import { cfgDe, mesonesDe, metrosMeson, textoDe } from './calculo.js';
+import { porConfirmar } from './precios.js';
+import { cfgDe, faltaBase, mesonesDe, metrosMeson, textoDe } from './calculo.js';
 import { unidades } from './vista.js';
 
 export function vPresu(c, r, ok) {
@@ -14,11 +15,13 @@ export function vPresu(c, r, ok) {
     `<label>${t}<span class="cz-numl"><input class="cz-num" data-pcfg="${k}" inputmode="decimal" value="${v}"><span>` +
     `${u}</span></span></label>`;
   const nombreE = id => es.find(e => e.id === id).nombre;
+  const ref = [...new Set(r.porEsp.flatMap(x => x.r.lineas.filter(l => porConfirmar(l.k)).map(l => l.nombre)))];
   const cant = n => String(Math.round(n * 100) / 100).replace('.', ',');
   return (
     (!ok
       ? `<div class="pz-aviso"><b>` +
-        `Falta la lista de precios.</b> Cárgala una vez desde Costos.xlsx y los totales salen solos.<button` +
+        `Faltan precios para cotizar:</b> ${faltaBase().map(esc).join(', ')}. ` +
+        `Cárgalos una vez desde Costos.xlsx o escríbelos en la lista, y los totales salen solos.<button` +
         ` class="btn btn-sm" type="button" data-ir="cotizar-precios">Cargar precios</button></div>`
       : '') +
     `<section class="pz-presu"><div class="h-sec"><h2>Presupuesto</h2><button class="cz-link" type="button"` +
@@ -26,6 +29,10 @@ export function vPresu(c, r, ok) {
     (ok && r.faltan.length
       ? `<div class="pz-aviso warn"><b>Sin precio:</b> ${r.faltan.map(esc).join(', ')}. ` +
         `Cuentan en $0 hasta que los escribas en la lista de precios.</div>`
+      : '') +
+    (ok && ref.length
+      ? `<div class="pz-aviso warn"><b>Por confirmar con el proveedor:</b> ${ref.map(esc).join(', ')}. ` +
+        `Se está usando un precio de referencia de internet.</div>`
       : '') +
     ` ` +
     r.porEsp

@@ -1,11 +1,39 @@
 /* Lista de precios y datos de la empresa: en el equipo y en Firebase (taller-precios, solo jefes). */
 import { estado } from './estado.js';
-import { LSP, refrescar } from './base.js';
+import { $, LSP, P, refrescar } from './base.js';
+import { BASE, REF } from './precios-base.js';
 
 let ctx = null,
   pend = false,
   actualizado = 0,
+  por = '',
   permiso = true;
+/* precios de arranque: solo para Cachas House; otro taller pone los suyos */
+const base = () => (CH.taller ? {} : { ...BASE, ...Object.fromEntries(Object.entries(REF).map(([k, v]) => [k, v[0]])) });
+export const deBase = k => base()[k];
+/* de dónde salió un precio de referencia que nadie ha confirmado todavía */
+export const porConfirmar = k => (!CH.taller && REF[k] && !(k in estado.propios) ? REF[k][1] : '');
+export function ponerPropios(p) {
+  estado.propios = p;
+  estado.precios = Object.fromEntries(Object.entries({ ...base(), ...p }).filter(([, v]) => typeof v === 'number'));
+}
+/* una frase con el estado de la lista: se ve en Costos y en la misma lista */
+export function resumen() {
+  const T = P().PARTIDAS,
+    n = T.filter(p => estado.precios[p[0]] != null).length,
+    f = actualizado
+      ? new Date(actualizado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+      : '';
+  return (
+    `${n} de ${T.length} con precio` +
+    (actualizado ? ` · último cambio ${f}${por ? ' por ' + por : ''}` : ' · todavía no han cargado Costos.xlsx') +
+    (pend ? ' · falta subirlo, está solo en este equipo' : '')
+  );
+}
+const pintar = () => {
+  const x = $('c-lista');
+  if (x) x.textContent = resumen();
+};
 /* datos públicos (los mismos del sitio); el resto (dirección, correo…) lo escribe el jefe en Precios */
 const EMP = () => ({
   nombre: CH.MARCA.nombre,
@@ -33,21 +61,24 @@ export const emp = () => {
 export function iniciar(c) {
   ctx = c;
   permiso = true;
-  estado.precios = {};
+  ponerPropios({});
   estado.empresa = {};
   pend = false;
   actualizado = 0;
+  por = '';
   try {
     const l = JSON.parse(localStorage.getItem(CH.enEquipo(LSP)) || 'null');
     if (l) {
-      estado.precios = l.precios || {};
+      ponerPropios(l.precios || {});
       estado.empresa = l.empresa || {};
       pend = !!l.pend;
       actualizado = l.actualizado || 0;
+      por = l.por || '';
     }
   } catch (e) {
     /* copia dañada */
   }
+  pintar();
   const r = ctx.db.ref('taller-precios');
   const h = r.on(
     'value',
@@ -56,11 +87,13 @@ export function iniciar(c) {
       if (!v || (pend && actualizado >= (v.actualizado || 0))) return;
       try {
         const d = JSON.parse(v.datos);
-        estado.precios = d.precios || {};
+        ponerPropios(d.precios || {});
         estado.empresa = d.empresa || {};
         actualizado = v.actualizado || 0;
+        por = v.por || '';
         pend = false;
         aLS();
+        pintar();
         refrescar();
       } catch (e) {
         /* dañado */
@@ -80,7 +113,7 @@ export function iniciar(c) {
 }
 const aLS = () => {
   try {
-    localStorage.setItem(CH.enEquipo(LSP), JSON.stringify({ precios: estado.precios, empresa: estado.empresa, pend, actualizado }));
+    localStorage.setItem(CH.enEquipo(LSP), JSON.stringify({ precios: estado.propios, empresa: estado.empresa, pend, actualizado, por }));
   } catch (e) {
     /* sin espacio */
   }
@@ -89,13 +122,14 @@ async function subir() {
   const at = actualizado;
   try {
     await ctx.db.ref('taller-precios').set({
-      datos: JSON.stringify({ precios: estado.precios, empresa: estado.empresa }),
+      datos: JSON.stringify({ precios: estado.propios, empresa: estado.empresa }),
       actualizado: at,
       por: String(ctx.quien() || '').slice(0, 60),
     });
     if (at === actualizado) {
       pend = false;
       aLS();
+      pintar();
     }
     permiso = true;
     return true;
@@ -108,7 +142,9 @@ async function subir() {
 export function guardarPrecios() {
   actualizado = Date.now();
   pend = true;
+  por = String(ctx.quien() || '').slice(0, 60);
   aLS();
+  pintar();
   return subir();
 }
 export { ctx, permiso };

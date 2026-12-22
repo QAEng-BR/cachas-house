@@ -1,7 +1,7 @@
 /* Presupuesto de una cotización (Cachas Taller): convierte el despiece de la biblioteca en láminas, cantos, herrajes, luz LED y
    mano de obra, y les pone precio con la lista de precios del taller (la misma hoja "Base de datos precios" de Costos.xlsx).
-   Los precios NO viven en este archivo (el sitio es público): se cargan desde el Excel en la app y se guardan en Firebase
-   (taller-precios, solo jefes). Aquí solo están los nombres de cada partida.
+   Aquí solo están los nombres de cada partida: los precios de proveedor de arranque están en propuestas/precios-base.js y los que cargue
+   el jefe, con la mano de obra y los costos fijos, en Firebase (taller-precios, solo jefes).
 
    Fórmula (hoja "Calculador de costos" + reglas de Nicolás):
      subtotal = materiales + herrajes + iluminación + adicionales + trabajadores
