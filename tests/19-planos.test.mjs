@@ -30,6 +30,16 @@ describe('Planos por módulo', () => {
       const c = V.cajonesDe(T.find(m => m.c === 'B1')); return { no, c, notas: T.find(m => m.c === 'B1').no.join(' ') }; });
     assert.deepEqual(r.no, []); assert.deepEqual(r.c.map(c => [c.cual, c.n, c.prof, c.alto, c.frente]), [['cajón', 2, 440, 200, 175], ['cubiertero', 1, 440, 95, 70]]); assert.match(r.notas, /No lleva fondo.*Gola.*riel oculto de 450/); assert.deepEqual(errores, []); await ctx.close();
   });
+  it('«Dónde va»: cada hoja muestra el espacio con su mueble en rojo, solo ese, también en cocinas en U y con isla', async () => {
+    const { page, ctx, errores } = await oper();
+    const r = await page.evaluate(() => { const c0 = CHCotizar.int.cotAbierta(), V = CHPlanos._vistas, mal = []; let n = 0;
+      const revisar = c => { const d = CHPlanos.datos(c); CHPlanos.todas(d).forEach((m, i) => { n++; const e = d.espacios[m.ei], q = V.encajar(V.vUbica, [e, new Set(m.cp)], 62, 37, 1), on = q.v.L.P.filter(p => p[2] === 'u-on'), it = e.paredes.flatMap(p => p.mods.filter(x => m.cp.includes('P' + p.n + '-' + x.c)));
+        if (it.length !== m.cs.length) mal.push(m.cp + ' marca ' + it.length); const caras = 2 * it.reduce((a, x) => a + 3 + x.it.length, 0); if (on.length !== caras) mal.push(m.cp + ' caras ' + on.length + ' de ' + caras); const u = q.v.L.P.slice(-on.length / 2); if (!u.every(p => p[2] === 'u-on')) mal.push(m.cp + ' queda tapado');
+        if (q.v.w * q.k > 62.1 || q.v.h * q.k > 37.1) mal.push(m.cp + ' no cabe'); if (!CHPlanos.hoja(d, i).includes('Dónde va')) mal.push(m.cp + ' sin dibujo'); }); };
+      revisar(c0); for (const id of ['c-u', 'c-isla', 'k-walk-u', 't-torres']) { const P = CHPresets.LISTA.find(x => x.id === id), e = { id, nombre: P.n, tipo: P.tipo, color: 'Taupe', techo: 2400, medido: true, notas: '', tramos: [], bloques: [], paredes: {} }; CHPresets.aplicar(e, id, CHCotizar.int.plantilla); revisar({ ...c0, espacios: [e] }); }
+      const d = CHPlanos.datos(c0); d.espacios.forEach(e => e.paredes.forEach(p => { delete p.g; })); return { mal, n, viejo: CHPlanos.hoja(d, 0).includes('Dónde va') }; });
+    assert.deepEqual(r.mal, []); assert.ok(r.n > 50); assert.equal(r.viejo, false, 'un plano guardado antes se abre igual, sin ese dibujo'); assert.deepEqual(errores, []); await ctx.close();
+  });
   it('Excel de cortes: el formato de la empresa de corte, con todas las piezas, y la app lo vuelve a leer igual', async () => {
     const { page, ctx, errores } = await oper(); await page.click('[data-opver=despiece]'); const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-opcortes]')]); assert.equal(dl.suggestedFilename(), 'Cortes Carolina Perez.xlsx');
     const b64 = (await readFile(await dl.path())).toString('base64');

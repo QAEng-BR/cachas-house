@@ -48,6 +48,7 @@ describe('Diseño listo en la pantalla', () => {
     const c = cotLista(); c.espacios = [{ id: 'eco', nombre: 'Cocina', tipo: 'cocina', color: '', color2: 'Nogal Europeo', tramos: [], bloques: [], paredes: {}, notas: '' }];
     const { page, ctx, errores } = await listo({ hash: 'q-cotprueba/eco', cot: c });
     assert.equal(await page.$$eval('#cz-pre option', e => e.length), 7, 'seis diseños de cocina en la lista');
+    assert.deepEqual(await page.evaluate(() => { const e = { tipo: 'cocina', techo: 2400, tramos: [], bloques: [], paredes: {} }; CHPresets.aplicar(e, 'c-isla', CHCotizar.int.plantilla); const Q = CHCotizar.int; return Q.paredes(e).map(p => Q.cocinaDe(e, p, Q.zonasDe(e, p.s)).bajos.some(m => m.tipo === 'torre')); }), [true, false], 'la isla no lleva torre');
     assert.deepEqual(await page.evaluate(async () => (await Promise.all(CHPresets.LISTA.map(p => { const i = new Image(); i.src = `img/presets/${p.id}.jpg`; return i.decode().then(() => null, () => p.id); }))).filter(Boolean)), [], 'todos tienen foto');
     await page.selectOption('#cz-pre', 'c-l'); assert.ok(await page.isVisible('.cz-pres img'), 'se ve la foto antes de usarlo');
     await page.click('[data-preset=c-l]'); await espera(page, 150);

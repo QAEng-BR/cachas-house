@@ -163,7 +163,7 @@ function reglasCocina(e, p, z, reglas) {
       mod.a = a;
       return Cotizar.cocinaDe(e, p, z);
     };
-  if (reglas.includes('torre')) {
+  if (reglas.includes('torre') && !p.t.isla) {
     const L = ver().bajos,
       i = L.findIndex(m => m.tipo === '_nevera'),
       c = [L[i + 1], L[i - 1], L[L.length - 1], L[0]].find(

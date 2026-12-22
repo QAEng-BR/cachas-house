@@ -2,11 +2,16 @@
 import { herrajes, piezas, todas } from './datos.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
 import { cajonesDe, vArmado, vCajon } from './armado.js';
+import { ubicable, vUbica } from './ubicacion.js';
 import { codigos, encajar, escenaEspacio, herr } from './hojas.js';
 import { corto, fmt } from './base.js';
 
 /* ─── PDF ─── hoja A4 acostada con cajetín, como las láminas de LayOut */
 const EST = {
+  'u-pared': [[205, 200, 194], 0.08, [250, 249, 247]],
+  'u-mod': [[150, 145, 140], 0.09, [255, 255, 255]],
+  'u-tv': [[150, 145, 140], 0.09, [225, 223, 220]],
+  'u-on': [[160, 28, 20], 0.16, [240, 128, 116]],
   top: [[90, 70, 50], 0.14, [247, 238, 225]],
   der: [[90, 70, 50], 0.14, [205, 181, 148]],
   fre: [[90, 70, 50], 0.14, [233, 216, 191]],
@@ -251,22 +256,30 @@ export async function pdf(d, avisar = () => {}) {
     doc.setDrawColor(190, 180, 168);
     doc.setLineWidth(0.2);
     doc.line(xT - 3, M, xT - 3, H - M - PIE);
-    /* arriba el armado con los nombres (y los cajones al lado); abajo frente, puertas y corte */
+    /* arriba el armado con los nombres y, al lado, dónde va y sus cajones; abajo frente, puertas y corte */
     const aw = xT - 3 - M,
       ah = 104,
       bh = H - 2 * M - PIE - ah,
       cj = cajonesDe(m).slice(0, 3),
-      cw = cj.length ? 66 : 0;
+      donde = ubicable(d, m),
+      uh = donde ? (cj.length > 1 ? 38 : 46) : 0,
+      cw = donde || cj.length ? 66 : 0;
     F('bold', 8.5);
     tx(`Armado, sin puertas · ${fmt(m.w)} × ${fmt(m.h)} × ${fmt(m.f)} mm${iguales}`, M + 4, M + 5.5);
     pintar(encajar(vArmado, [m], aw - cw - 8, ah - 12, 2.7), M + 4, M + 8, aw - cw - 8, ah - 12);
+    if (donde) {
+      F('bold', 7.6);
+      tx('Dónde va', xT - 3 - cw, M + 5.5);
+      pintar(encajar(vUbica, [q.e, new Set(m.cp)], cw - 4, uh - 9, 1), xT - 3 - cw, M + 7, cw - 4, uh - 9);
+    }
     cj.forEach((c, i) => {
-      const h = (ah - 8) / cj.length,
-        v = encajar(vCajon, [c], cw - 4, Math.min(h, 60) - 7, 2.1),
-        y = M + 5 + i * h;
+      const h = (ah - 6 - uh) / cj.length,
+        alto = Math.min(h, 60) - 7,
+        v = encajar(vCajon, [c], cw - 4, alto, 2.1),
+        y = M + 5 + uh + i * h;
       F('bold', 7.4);
-      tx(v.v.t, xT - 3 - cw, y + 3);
-      pintar(v, xT - 3 - cw, y + 4, cw - 4, Math.min(h, 60) - 7);
+      tx(v.v.t, xT - 3 - cw, y + 1);
+      pintar(v, xT - 3 - cw, y + 2, cw - 4, alto);
     });
     doc.setDrawColor(228, 221, 212);
     doc.line(M, M + ah, xT - 3, M + ah);

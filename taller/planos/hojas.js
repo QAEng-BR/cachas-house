@@ -2,6 +2,7 @@
 import { estado } from './estado.js';
 import { juntas, todas } from './datos.js';
 import { cajonesDe, vArmado, vCajon } from './armado.js';
+import { ubicable, vUbica } from './ubicacion.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
 import { corto, esc, fmt } from './base.js';
 
@@ -92,6 +93,11 @@ export function hoja(d, i, ancho = 340) {
     `${fmt(m.w)} ancho × ${fmt(m.h)} alto × ${fmt(m.f)} fondo` +
     (m.cs.length > 1 ? ` · <b>son ${m.cs.length} módulos iguales</b>` : '') +
     `</p></div></div> <div class="pl-vistas">` +
+    (ubicable(d, m)
+      ? `<figure class="pl-donde"><figcaption>Dónde va</figcaption>` +
+        aSvg(encajar(vUbica, [d.espacios[m.ei], new Set(m.cp)], Math.min(ancho, 340), 210, 8)) +
+        `</figure>`
+      : '') +
     VISTAS.map(f => encajar(f, [m], Math.min(ancho, 460), 420, 11.5))
       .concat(cajonesDe(m).map(c => encajar(vCajon, [c], Math.min(ancho, 460), 300, 11.5)))
       .filter(Boolean)
