@@ -576,6 +576,7 @@
     },
     "talleres": {
       "$taller": {
+        ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) && !newData.exists()",
         "info": {
           ".read": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com')) || (auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
           ".write": "(auth != null && auth.token.email_verified === true && (auth.token.email === 'cachashouse@gmail.com' || auth.token.email === 'brahianrinconsanchez01@gmail.com'))",
@@ -586,35 +587,38 @@
           "creado": {
             ".validate": "newData.isNumber()"
           },
+          "activo": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }
         },
         "cachas-projects": {
-          ".read": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+          ".read": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
           "$code": {
-            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
           }
         },
         "cachas-private": {
-          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
-          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
+          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
           "$code": {
-            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller) && newData.exists()",
+            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false) && newData.exists()",
             "phone": {
-              ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+              ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
             }
           }
         },
         "config": {
-          ".read": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
-          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+          ".read": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
+          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
         },
         "taller": {
-          ".read": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+          ".read": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
           "inventario": {
             "$id": {
-              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
               ".validate": "newData.hasChildren(['material', 'color', 'largo', 'ancho', 'cantidad'])",
               "material": {
                 ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
@@ -656,7 +660,7 @@
               "createdAt"
             ],
             "$id": {
-              ".write": "((auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller) && !data.exists() && newData.exists())",
+              ".write": "((auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false) && !data.exists() && newData.exists())",
               ".validate": "newData.hasChildren(['itemId', 'tipo', 'delta', 'authorUid', 'createdAt'])",
               "itemId": {
                 ".validate": "newData.isString() && newData.val().length <= 40"
@@ -701,7 +705,7 @@
           },
           "modulos": {
             "$code": {
-              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
               "$id": {
                 ".validate": "newData.hasChildren(['name', 'done'])",
                 "name": {
@@ -736,7 +740,7 @@
           },
           "comentarios": {
             "$code": {
-              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
               "$id": {
                 ".validate": "newData.hasChildren(['text', 'authorUid', 'createdAt'])",
                 "text": {
@@ -759,7 +763,7 @@
           },
           "avance": {
             "$code": {
-              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+              ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
               ".validate": "newData.hasChildren(['total'])",
               "total": {
                 ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 500"
@@ -792,7 +796,7 @@
           },
           "materiales": {
             "$code": {
-              ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+              ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
               "info": {
                 ".validate": "newData.hasChildren(['archivo', 'at', 'por'])",
                 "archivo": {
@@ -864,35 +868,35 @@
                   },
                   "recibido": {
                     ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "revisado": {
                     ".validate": "newData.isBoolean()",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "nota": {
                     ".validate": "newData.isString() && newData.val().length <= 300",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "por": {
                     ".validate": "newData.isString() && newData.val().length <= 60",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "at": {
                     ".validate": "newData.isNumber()",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "deSobrantes": {
                     ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "usoSobrante": {
                     ".validate": "newData.isString() && newData.val().length <= 120",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "aSobrantes": {
                     ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000",
-                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)"
+                    ".write": "(auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)"
                   },
                   "$other": {
                     ".validate": false
@@ -901,7 +905,7 @@
               },
               "log": {
                 "$id": {
-                  ".write": "((auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)) && !data.exists() && newData.exists()",
+                  ".write": "((auth != null && (root.child('users/' + auth.uid + '/role').val() === 'constructor' || root.child('users/' + auth.uid + '/role').val() === 'supervisor') && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)) && !data.exists() && newData.exists()",
                   ".validate": "newData.hasChildren(['texto', 'at', 'por'])",
                   "texto": {
                     ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300"
@@ -921,7 +925,7 @@
           },
           "planos": {
             "$code": {
-              ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+              ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
               ".validate": "newData.hasChildren(['datos', 'at', 'por'])",
               "datos": {
                 ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 600000"
@@ -939,8 +943,8 @@
           }
         },
         "taller-costos": {
-          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
-          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
+          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
           "$code": {
             "valor": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000"
@@ -1003,9 +1007,9 @@
           }
         },
         "taller-cotizaciones": {
-          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
           "$id": {
-            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
             ".validate": "$id.length <= 40 && newData.hasChildren(['datos', 'cliente', 'actualizado'])",
             "datos": {
               ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 200000"
@@ -1031,8 +1035,8 @@
           }
         },
         "taller-precios": {
-          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
-          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+          ".read": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
+          ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
           ".validate": "newData.hasChildren(['datos', 'actualizado'])",
           "datos": {
             ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 30000"
@@ -1050,7 +1054,7 @@
         "taller-ver": {
           "$clave": {
             ".read": "data.child('vence').val() > now",
-            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller)",
+            ".write": "(auth != null && root.child('users/' + auth.uid + '/role').val() === 'supervisor' && root.child('users/' + auth.uid + '/active').val() === true && root.child('users/' + auth.uid + '/taller').val() === $taller && root.child('talleres/' + $taller + '/info/activo').val() !== false)",
             ".validate": "$clave.length >= 20 && $clave.length <= 40 && newData.hasChildren(['datos', 'creado', 'vence'])",
             "datos": {
               ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 120000"

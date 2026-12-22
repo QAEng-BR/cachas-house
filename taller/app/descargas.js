@@ -9,7 +9,7 @@ import { avisarComentarios } from './comentarios.js';
 export function listen(ref, cb) {
   const h = ref.on(
     'value',
-    s => cb(s.val()),
+    s => estado.me && cb(s.val()),
     err => {
       console.warn(ref.toString(), err.code);
       if (err.code === 'PERMISSION_DENIED') toast('Sin permiso para leer datos del taller.');
@@ -28,7 +28,7 @@ export function escuchar(ruta, cb) {
   const ref = db.ref(ruta),
     h = ref.on(
       'value',
-      s => cb(s.val()),
+      s => estado.me && cb(s.val()),
       err => console.warn(ruta, err && err.code),
     );
   return () => ref.off('value', h);

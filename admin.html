@@ -511,6 +511,21 @@
             </table>
           </div>
         </div>
+
+        <div class="adm-team-sec" id="adm-talleres-sec" hidden>
+          <div class="trk-admin-top">
+            <div>
+              <span class="trk-admin-title">otros talleres</span><br>
+              <span class="adm-who">cada uno tiene su carpeta de datos aparte · desactivar: nadie entra y no se borra nada · borrar: se van las cuentas y toda la carpeta</span>
+            </div>
+          </div>
+          <div class="trk-table-wrap">
+            <table class="trk-table">
+              <thead><tr><th>taller</th><th>personas</th><th>estado</th><th></th></tr></thead>
+              <tbody id="adm-talleres"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </main>
@@ -814,10 +829,65 @@
     .sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
   const PORTAL_URL = CH.SITE_URL + '/constructores.html';
   /* talleres: Cachas House es el de siempre (sin campo "taller"); los demás viven aparte en talleres/{id} y nadie de un taller ve los datos de otro */
-  const nombresT = {};
+  const infoT = {};   // id → { nombre, activo }
   const talleresDe = () => [...new Set(constructors().map(([, u]) => u.taller).filter(Boolean))];
-  const nombreT = id => (id ? nombresT[id] || id : 'Cachas House');
-  function leerTalleres() { talleresDe().filter(id => !(id in nombresT)).forEach(id => { nombresT[id] = ''; db.ref('talleres/' + id + '/info/nombre').get().then(s => { nombresT[id] = s.val() || ''; renderUsers(); }).catch(e => console.warn('taller', id, e.code)); }); }
+  const nombreT = id => (id ? (infoT[id] && infoT[id].nombre) || id : 'Cachas House');
+  const genteDe = id => constructors().filter(([, u]) => u.taller === id);
+  function leerTalleres() {
+    talleresDe().filter(id => !(id in infoT)).forEach(id => {
+      infoT[id] = {};
+      db.ref('talleres/' + id + '/info').get().then(s => { infoT[id] = s.val() || {}; renderUsers(); }).catch(e => { delete infoT[id]; console.warn('taller', id, e.code); });
+    });
+  }
+  const talleresTbody = $('adm-talleres');
+  function renderTalleres() {
+    const ids = talleresDe().sort((a, b) => nombreT(a).localeCompare(nombreT(b)));
+    $('adm-talleres-sec').hidden = !ids.length;
+    talleresTbody.innerHTML = ids.map(id => {
+      const off = (infoT[id] || {}).activo === false;
+      return `<tr><td${off ? ' class="adm-off"' : ''}>${esc(nombreT(id))}</td><td>${genteDe(id).map(([, u]) => esc(u.name || u.username)).join(', ')}</td>
+        <td>${off ? '<span class="adm-off">desactivado</span>' : 'activo'}</td>
+        <td style="white-space:nowrap"><button class="trk-btn-logout" data-t-toggle="${esc(id)}">${off ? 'activar' : 'desactivar'}</button>
+          <button class="trk-btn-logout" data-t-del="${esc(id)}" style="color:#B4532A;border-color:rgba(180,83,42,.4)">borrar todo</button></td></tr>`;
+    }).join('');
+    labelize(talleresTbody);
+  }
+  /* borra las cuentas de acceso con el PIN guardado; devuelve los usuarios que no se pudieron borrar */
+  async function borrarAccesos(gente) {
+    const quedan = [];
+    for (const { username, pin } of gente) {
+      try {
+        if (!pin) throw new Error('sin PIN guardado');
+        const a = await secondaryAuth(), cred = await a.signInWithEmailAndPassword(teamEmail(username), pin);
+        await cred.user.delete();
+      } catch (err) { console.warn('borrar acceso', username, err.code || err.message); quedan.push(username); }
+    }
+    return quedan;
+  }
+  /* un taller completo: cuentas, PIN y su carpeta talleres/{id}, todo en una sola escritura. No se puede deshacer. */
+  async function borrarTaller(id) {
+    const nom = nombreT(id), gente = genteDe(id).map(([uid, u]) => ({ uid, username: u.username, pin: (team[uid] || {}).pin }));
+    const r = prompt('Vas a borrar ' + nom + ' para siempre:\n\n· ' + (gente.length === 1 ? 'La cuenta de ' : 'Las ' + gente.length + ' cuentas: ') + gente.map(g => g.username).join(', ') +
+      '\n· Todos sus proyectos, clientes, cotizaciones, inventario, costos y precios\n\nNo se puede deshacer. Escribe el nombre del taller para confirmar:', '');
+    if (r === null) return false;
+    if (r.trim().toLowerCase() !== nom.trim().toLowerCase()) { alert('El nombre no coincide. No se borró nada.'); return false; }
+    const up = { ['talleres/' + id]: null };
+    gente.forEach(g => { up['users/' + g.uid] = null; up['team-private/' + g.uid] = null; });
+    try { await db.ref().update(up); }
+    catch (err) { alert('No se pudo borrar (' + (err.code || err.message) + '). No se borró nada.'); return false; }
+    delete infoT[id];
+    const quedan = await borrarAccesos(gente);
+    alert(nom + ' y todos sus datos fueron borrados.' + (quedan.length ? '\n\nYa no pueden entrar, pero para volver a usar ' + quedan.join(', ') + ' como usuario, bórralo también en Firebase → Authentication.' : ''));
+    return true;
+  }
+  talleresTbody.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tDel) { b.disabled = true; if (!await borrarTaller(b.dataset.tDel)) b.disabled = false; return; }
+    const id = b.dataset.tToggle, activar = (infoT[id] || {}).activo === false;
+    if (!activar && !confirm('¿Desactivar ' + nombreT(id) + '? Nadie de ese taller podrá entrar hasta que lo actives. Sus datos se conservan.')) return;
+    try { await db.ref('talleres/' + id + '/info/activo').set(activar); infoT[id] = { ...infoT[id], activo: activar }; renderTalleres(); }
+    catch (err) { alert('No se pudo cambiar el estado (' + err.code + ').'); }
+  });
   const idTaller = nombre => nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '');
   const teamEmail = username => username + '@' + CH.TEAM_EMAIL_DOMAIN;
   const newPin = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);   // 6 dígitos al azar
@@ -831,7 +901,7 @@
   }
 
   function renderUsers() {
-    leerTalleres();
+    leerTalleres(); renderTalleres();
     const list = constructors();
     if (!list.length) {
       usersTbody.innerHTML = '<tr><td colspan="7" class="trk-empty">Aún no hay constructores. Crea el primero con "+ constructor".</td></tr>';
@@ -890,25 +960,21 @@
     }
     if (el.classList.contains('adm-user-toggle')) {               // activar / desactivar
       const activar = u.active === false;
-      if (!activar && !confirm('¿Desactivar a ' + (u.name || u.username) + '? Perderá el acceso al portal de inmediato.')) return;
+      if (!activar && !confirm('¿Desactivar a ' + (u.name || u.username) + '? Perderá el acceso de inmediato. No se borra nada.')) return;
       db.ref('users/' + uid + '/active').set(activar).catch(err => alert('No se pudo cambiar el estado (' + err.code + ').'));
       return;
     }
     if (el.classList.contains('adm-user-del')) {                  // borrar cuenta
       const nom = u.name || u.username;
-      if (!confirm('¿Borrar la cuenta de ' + nom + ' (usuario "' + u.username + '")? No podrá volver a entrar y no se puede deshacer. Lo que haya registrado en proyectos e inventario se conserva.')) return;
+      if (u.taller && genteDe(u.taller).length === 1) {               // es la última persona de su taller: sin ella nadie podría ver esos datos, así que se va todo
+        el.disabled = true; if (!await borrarTaller(u.taller)) el.disabled = false;
+        return;
+      }
+      if (!confirm('¿Borrar la cuenta de ' + nom + ' (usuario "' + u.username + '")? No podrá volver a entrar y no se puede deshacer. Los proyectos e inventario son de ' + nombreT(u.taller) + ' y se conservan.')) return;
       el.disabled = true;
-      let authBorrada = false;
-      try {
-        if (t.pin) {                                                 // con el PIN guardado se borra también la cuenta de acceso
-          const a = await secondaryAuth();
-          const cred = await a.signInWithEmailAndPassword(teamEmail(u.username), t.pin);
-          await cred.user.delete();
-          authBorrada = true;
-        }
-      } catch (err) { console.warn('borrar acceso', err); }
       try {
         await db.ref().update({ ['users/' + uid]: null, ['team-private/' + uid]: null });
+        const authBorrada = !(await borrarAccesos([{ username: u.username, pin: t.pin }])).length;
         alert(authBorrada ? nom + ' fue borrado.'
           : nom + ' fue borrado del equipo y ya no puede entrar. Para volver a usar el usuario "' + u.username + '", bórralo también en Firebase → Authentication.');
       } catch (err) {
@@ -956,7 +1022,7 @@
   function openUserModal() {
     ['user-name', 'user-username', 'user-phone'].forEach(id => { $(id).value = ''; });
     $('user-password').value = newPin(); $('user-taller-nombre').value = '';
-    $('user-taller').innerHTML = `<option value="">Cachas House</option>${talleresDe().map(id => `<option value="${esc(id)}">${esc(nombreT(id))}</option>`).join('')}<option value="+">+ Taller nuevo…</option>`; $('user-taller-nuevo').hidden = true;
+    $('user-taller').innerHTML = `<option value="?">Escoge…</option><option value="">Cachas House (ve los datos de Cachas House)</option>${talleresDe().map(id => `<option value="${esc(id)}">${esc(nombreT(id))}</option>`).join('')}<option value="+">+ Taller nuevo…</option>`; $('user-taller-nuevo').hidden = true;
     userErr.textContent = '';
     userOverlay.classList.add('open');
     setTimeout(() => $('user-name').focus(), 80);
@@ -984,6 +1050,7 @@
     if (!/^[a-z0-9._-]{3,20}$/.test(username)) { userErr.textContent = 'Usuario: 3 a 20 caracteres, solo minúsculas, números, punto o guion.'; return; }
     if (!pinOk(pin)) { userErr.textContent = 'El PIN debe tener entre 6 y 12 números.'; return; }
     const nuevoT = $('user-taller').value === '+', nomT = $('user-taller-nombre').value.trim(), tid = nuevoT ? idTaller(nomT) : $('user-taller').value;
+    if (tid === '?') { userErr.textContent = 'Escoge de qué taller es: con eso se decide qué datos puede ver.'; return; }
     if (nuevoT && (nomT.length < 2 || tid.length < 3)) { userErr.textContent = 'Escribe el nombre del taller (3 letras o más).'; return; }
     if (nuevoT && (tid === 'cachas' || tid === 'cachas-house' || talleresDe().includes(tid))) { userErr.textContent = 'Ese taller ya existe: escógelo en la lista.'; return; }
     const btn = $('user-confirm');
@@ -998,6 +1065,7 @@
         ...(nuevoT ? { ['talleres/' + tid + '/info']: { nombre: nomT, creado: firebase.database.ServerValue.TIMESTAMP } } : {}),
         ['team-private/' + uid]: phone ? { pin, phone } : { pin },
       });
+      if (nuevoT) delete infoT[tid];
       closeUserModal();
       $('user-username').dataset.touched = '';
       alert('Cuenta creada para ' + name + '.\n\nUsuario: ' + username + '\nPIN: ' + pin + '\n\nUsa el botón WhatsApp de la tabla para enviarle el acceso.');

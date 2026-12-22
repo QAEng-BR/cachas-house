@@ -119,6 +119,40 @@ function olvidarEquipo() {
     if ($(id)) $(id).innerHTML = '';
   });
 }
+/* cuenta borrada: de un taller aparte no queda nada en el equipo, ni lo que faltaba por subir */
+function borrarTallerDelEquipo(id) {
+  if (!id) return;
+  try {
+    Object.keys(localStorage)
+      .filter(k => k.endsWith(':' + id))
+      .forEach(k => localStorage.removeItem(k));
+  } catch (e) {
+    /* sin almacenamiento */
+  }
+}
+/* saca a quien ya no tiene permiso y le dice por qué */
+async function echar(motivo, borrar) {
+  const id = CH.taller;
+  await auth.signOut();
+  if (borrar) borrarTallerDelEquipo(id);
+  $('login-err').textContent = motivo;
+}
+const DESACTIVADA = 'Tu acceso está desactivado. Habla con el administrador.';
+const TALLER_CERRADO = 'Tu taller está desactivado. Habla con el administrador.';
+const BORRADA = 'Tu cuenta fue borrada.';
+/* con la app abierta: si el admin desactiva o borra la cuenta (o el taller), sale al instante */
+function vigilarAcceso(uid) {
+  const taller = CH.taller;
+  listen(db.ref('users/' + uid), v => {
+    if (!v) echar(BORRADA, true);
+    else if (v.active !== true) echar(DESACTIVADA);
+    else if ((v.taller || '') !== taller) location.reload();
+  });
+  if (taller)
+    listen(db.ref('info/activo'), v => {
+      if (v === false) echar(TALLER_CERRADO);
+    });
+}
 auth.onAuthStateChanged(async user => {
   estado.offs.forEach(f => f());
   estado.offs = [];
@@ -139,7 +173,13 @@ auth.onAuthStateChanged(async user => {
     const PERFIL = 'ch-perfil-' + user.uid;
     let sinRed = false;
     try {
-      let p;
+      let p,
+        antes = null;
+      try {
+        antes = JSON.parse(localStorage.getItem(PERFIL) || 'null');
+      } catch (x) {
+        /* copia dañada */
+      }
       try {
         p = (
           await Promise.race([db.ref('users/' + user.uid).get(), new Promise((_, no) => setTimeout(() => no(new Error('sin-red')), 8000))])
@@ -157,6 +197,15 @@ auth.onAuthStateChanged(async user => {
         } catch (x) {
           p = null;
         }
+      }
+      if (!p && antes) {
+        CH.entrarTaller(antes.taller);
+        await echar(BORRADA, true);
+        return;
+      }
+      if (p && p.active === false) {
+        await echar(DESACTIVADA);
+        return;
       }
       if (!p || p.active !== true || (p.role !== 'constructor' && p.role !== 'supervisor')) throw new Error('sin-perfil');
       CH.entrarTaller(p.taller);
@@ -177,6 +226,10 @@ auth.onAuthStateChanged(async user => {
           } catch (e) {
             info = null;
           }
+        if (info && info.activo === false) {
+          await echar(TALLER_CERRADO);
+          return;
+        }
         ponerMarca((info && info.nombre) || 'Mi taller');
       }
       estado.me = { uid: user.uid, name: p.name || p.username, username: p.username || '', role: p.role };
@@ -200,6 +253,7 @@ auth.onAuthStateChanged(async user => {
   $('m-proj-f').hidden = !hay('proyectos');
   $('v-login').classList.add('hidden');
   $('v-app').classList.remove('hidden');
+  if (estado.me.role !== 'admin') vigilarAcceso(user.uid);
   cargarVisto();
   estado.avisadoHasta = Date.now();
   listen(db.ref('cachas-projects'), v => {

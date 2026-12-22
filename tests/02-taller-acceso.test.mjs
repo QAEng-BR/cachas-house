@@ -23,7 +23,7 @@ describe('Taller · acceso', () => {
     const { page, ctx } = await abrir(env, '/taller/', { seed: conProyectos() });
     await page.fill('#login-user', 'inactivo'); await page.fill('#login-pin', PIN); await page.click('#login-btn');
     await espera(page, 300);
-    assert.match(await texto(page, '#login-err'), /no tiene acceso/);
+    assert.match(await texto(page, '#login-err'), /desactivado/);
     await ctx.close();
   });
 
