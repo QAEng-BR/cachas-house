@@ -44,6 +44,13 @@ export async function pdf(d, avisar = () => {}) {
       doc.setTextColor(...c);
     },
     tx = (t, x, y, o) => doc.text(Array.isArray(t) ? t : limpio(t), x, y, o);
+  /* un renglón completo: si es largo, baja la letra en vez de cortarlo */
+  const justo = (est, t, texto, x, y, ancho, c) => {
+    F(est, t, c);
+    const w = doc.getTextWidth(limpio(texto));
+    if (w > ancho) doc.setFontSize((t * ancho) / w);
+    tx(texto, x, y);
+  };
   const T = todas(d),
     hojas = [];
   d.espacios.forEach((e, ei) => {
@@ -61,14 +68,10 @@ export async function pdf(d, avisar = () => {}) {
     F('bold', cod.length > 12 ? 7 : cod.length > 4 ? 11 : 20);
     if (cod.length > 16) cod = cod.split(' · ')[0] + ' +' + (cod.split(' · ').length - 1);
     tx(cod, M + 15, H - M - PIE / 2 + 2.6, { align: 'center' });
-    F('bold', 10);
-    tx(doc.splitTextToSize(limpio(tit), 60)[0], M + 33, H - M - 10);
-    F('normal', 7.5, [110, 104, 98]);
-    tx(sub, M + 33, H - M - 4.8);
-    F('bold', 8.5);
-    tx(doc.splitTextToSize(limpio(d.cliente), 72)[0], 131, H - M - 10.5);
-    F('normal', 7.5, [110, 104, 98]);
-    tx(doc.splitTextToSize(limpio(d.lugar), 72)[0] || '', 131, H - M - 5);
+    justo('bold', 10, tit, M + 33, H - M - 10, 83);
+    justo('normal', 7.5, sub, M + 33, H - M - 4.8, 83, [110, 104, 98]);
+    justo('bold', 8.5, d.cliente || '', 131, H - M - 10.5, 71);
+    justo('normal', 7.5, d.lugar || '', 131, H - M - 5, 71, [110, 104, 98]);
     F('normal', 7.5, [110, 104, 98]);
     tx('Medidas en milímetros', 207, H - M - 10.5);
     tx(new Date(d.fecha).toLocaleDateString('es-CO'), 207, H - M - 5);
@@ -123,74 +126,108 @@ export async function pdf(d, avisar = () => {}) {
       }
     }
   };
-  const tablaPdf = (pz, hj, notas, x, y0, ancho, seguir) => {
+  /* Piezas, herrajes y notas. `e` = tamaño de la letra; `par` = herrajes y notas uno al lado del otro;
+     sin `pinta` solo mide. Con `seguir` pasa a otra hoja si no cabe (solo las piezas sueltas del espacio). */
+  const TOPE = H - M - PIE - 3;
+  const tablaPdf = (pz, hj, notas, x, y0, ancho, { e = 1, par = false, pinta = true, seguir = null } = {}) => {
     let y = y0;
     const col = [x, x + ancho - 57, x + ancho - 46, x + ancho - 21, x + ancho - 13.5],
-      tope = H - M - PIE - 4;
+      t = (...a) => pinta && tx(...a),
+      raya = (yy, c, w) => {
+        if (!pinta) return;
+        doc.setDrawColor(...c);
+        doc.setLineWidth(w);
+        doc.line(x, yy, x + ancho, yy);
+      };
     const cab = () => {
-      F('bold', 7.2, [110, 104, 98]);
-      ['Pieza', 'Cant.', 'Largo × ancho', 'Gr.', 'Cantos'].forEach((t, i) => tx(t, col[i], y));
-      y += 1.4;
-      doc.setDrawColor(190, 180, 168);
-      doc.setLineWidth(0.2);
-      doc.line(x, y, x + ancho, y);
-      y += 3.6;
+      F('bold', 7.2 * e, [110, 104, 98]);
+      ['Pieza', 'Cant.', 'Largo × ancho', 'Gr.', 'Cantos'].forEach((c, i) => t(c, col[i], y));
+      y += 1.4 * e;
+      raya(y, [190, 180, 168], 0.2);
+      y += 3.6 * e;
     };
-    const cabe = h => {
-      if (y + h > tope) {
-        y = seguir();
-        cab();
-      }
-    };
-    F('bold', 10);
-    tx('Piezas', x, y);
-    y += 5;
+    F('bold', 10 * e);
+    t('Piezas', x, y);
+    y += 5 * e;
     cab();
     for (const p of pz) {
-      F('normal', 6.2);
+      F('normal', 6.2 * e);
       const det = p[6] ? doc.splitTextToSize(limpio(corto(p[6])), ancho - 60) : [];
-      F('bold', 7.6);
+      F('bold', 7.6 * e);
       const nom = doc.splitTextToSize(limpio(p[0]), ancho - 60),
-        h = nom.length * 3.3 + det.length * 2.6 + 1.6;
-      cabe(h);
-      tx(nom, x, y);
-      F('normal', 7.6);
-      tx(String(p[1]), col[1] + 6, y, { align: 'right' });
-      tx(`${fmt(p[2])} × ${fmt(p[3])}`, col[2], y);
-      tx(String(p[4]), col[3], y);
-      tx(p[5], col[4], y);
+        h = (nom.length * 3.3 + det.length * 2.6 + 1.6) * e;
+      if (seguir && y + h > TOPE) {
+        y = seguir();
+        cab();
+        F('bold', 7.6 * e);
+      }
+      t(nom, x, y);
+      F('normal', 7.6 * e);
+      t(String(p[1]), col[1] + 6, y, { align: 'right' });
+      t(`${fmt(p[2])} × ${fmt(p[3])}`, col[2], y);
+      t(String(p[4]), col[3], y);
+      t(p[5], col[4], y);
       if (det.length) {
-        F('normal', 6.2, [120, 112, 104]);
-        tx(det, x, y + nom.length * 3.3 - 0.4);
+        F('normal', 6.2 * e, [120, 112, 104]);
+        t(det, x, y + (nom.length * 3.3 - 0.4) * e);
       }
       y += h;
-      doc.setDrawColor(228, 221, 212);
-      doc.setLineWidth(0.1);
-      doc.line(x, y - 2.4, x + ancho, y - 2.4);
+      raya(y - 2.4 * e, [228, 221, 212], 0.1);
     }
-    const bloque = (tit, ls) => {
+    const bloque = (tit, ls, bx, bw) => {
       if (!ls.length) return;
-      y += 2.5;
-      if (y + 9 > tope) y = seguir();
-      F('bold', 8.6);
-      tx(tit, x, y);
-      y += 4.2;
-      ls.forEach(t => {
-        F('normal', 7.2);
-        const l = doc.splitTextToSize(limpio(t), ancho - 3);
-        if (y + l.length * 3.2 > tope) {
+      y += 2.5 * e;
+      if (seguir && y + 9 > TOPE) y = seguir();
+      F('bold', 8.6 * e);
+      t(tit, bx, y);
+      y += 4.2 * e;
+      ls.forEach(r => {
+        F('normal', 7.2 * e);
+        const l = doc.splitTextToSize(limpio(r), bw - 3);
+        if (seguir && y + l.length * 3.2 * e > TOPE) {
           y = seguir();
-          F('normal', 7.2);
+          F('normal', 7.2 * e);
         }
-        doc.setFillColor(150, 98, 58);
-        doc.circle(x + 0.7, y - 0.9, 0.5, 'F');
-        tx(l, x + 2.6, y);
-        y += l.length * 3.2 + 0.9;
+        if (pinta) {
+          doc.setFillColor(150, 98, 58);
+          doc.circle(bx + 0.7, y - 0.9 * e, 0.5 * e, 'F');
+        }
+        t(l, bx + 2.6, y);
+        y += (l.length * 3.2 + 0.9) * e;
       });
     };
-    bloque('Herrajes', hj.map(herr));
-    bloque('Para armar', notas);
-    return y;
+    const y1 = y,
+      w1 = par ? ancho * 0.46 : ancho;
+    bloque('Herrajes', hj.map(herr), x, w1);
+    const y2 = y;
+    if (par) y = y1;
+    bloque('Para armar', notas, par ? x + w1 + 3 : x, par ? ancho - w1 - 3 : ancho);
+    return Math.max(y, y2);
+  };
+  /* Cada módulo va completo en una sola hoja: si no cabe, primero la columna se hace más ancha y luego la letra más pequeña */
+  /** @type {[number, number, boolean][]} */
+  const ANCHOS = [
+    [201, 1, false],
+    [201, 0.93, false],
+    [180, 1, true],
+    [180, 0.93, true],
+    [168, 0.93, true],
+    [168, 0.86, true],
+    [168, 0.82, true],
+    [168, 0.78, true],
+    [168, 0.74, true],
+    [168, 0.7, true],
+    [168, 0.65, true],
+    [168, 0.6, true],
+    [168, 0.55, true],
+  ];
+  const acomodo = m => {
+    let r = null;
+    for (const [xT, e, par] of ANCHOS) {
+      r = { xT, e, par, aT: W - M - xT - 4 };
+      if (tablaPdf(m.pz, m.hj, m.no, xT, M + 6, r.aT, { e, par, pinta: false }) - 3 * e <= TOPE) break;
+    }
+    return r;
   };
   let primera = true,
     k = 0;
@@ -214,10 +251,14 @@ export async function pdf(d, avisar = () => {}) {
     }
     if (q.tipo === 'pared') {
       cajetin('P' + q.p.n, q.e.n, `Pared ${q.p.n}: dónde va cada módulo`);
-      pintar(encajar(vPared, [q.p, q.e.H], W - 2 * M - 8, H - 2 * M - PIE - 8, 2.9), M + 4, M + 4, W - 2 * M - 8, H - 2 * M - PIE - 8);
-      if (q.e.nota) {
+      F('normal', 7.5, [110, 104, 98]);
+      const nota = q.e.nota ? doc.splitTextToSize(limpio('Notas de la visita: ' + q.e.nota), W - 2 * M - 10) : [],
+        nh = nota.length * 3.3,
+        ph = H - 2 * M - PIE - 8 - Math.max(0, nh - 3.3);
+      pintar(encajar(vPared, [q.p, q.e.H], W - 2 * M - 8, ph, 2.9), M + 4, M + 4, W - 2 * M - 8, ph);
+      if (nh) {
         F('normal', 7.5, [110, 104, 98]);
-        tx(doc.splitTextToSize(limpio('Notas de la visita: ' + q.e.nota), W - 2 * M - 10)[0], M + 4, H - M - PIE - 2.5);
+        tx(nota, M + 4, H - M - PIE - 2.5 - nh + 3.3);
       }
       continue;
     }
@@ -243,12 +284,11 @@ export async function pdf(d, avisar = () => {}) {
           herrajes: o.hj.map(h => ({ nombre: h[0], cant: h[1], unidad: h[2] })),
         })),
       );
-      tablaPdf(piezas(J), herrajes(J), [], M + 5, y, W - 2 * M - 10, otra);
+      tablaPdf(piezas(J), herrajes(J), [], M + 5, y, W - 2 * M - 10, { seguir: otra });
       continue;
     }
     const m = q.h,
-      xT = 201,
-      aT = W - M - xT - 4,
+      { xT, aT, e, par } = acomodo(m),
       iguales = m.cs.length > 1 ? ` · SON ${m.cs.length} MÓDULOS IGUALES` : '',
       sub = `${q.e.n} · pared ${m.ps.join(' y ')} · ${m.co || 'color por definir'}`,
       pag = () => cajetin(codigos(m), m.n, sub);
@@ -260,13 +300,17 @@ export async function pdf(d, avisar = () => {}) {
     const aw = xT - 3 - M,
       ah = 104,
       bh = H - 2 * M - PIE - ah,
-      cj = cajonesDe(m).slice(0, 3),
+      cj = cajonesDe(m),
       donde = ubicable(d, m),
       uh = donde ? (cj.length > 1 ? 38 : 46) : 0,
       cw = donde || cj.length ? 66 : 0;
-    F('bold', 8.5);
-    tx(`Armado, sin puertas · ${fmt(m.w)} × ${fmt(m.h)} × ${fmt(m.f)} mm${iguales}`, M + 4, M + 5.5);
-    pintar(encajar(vArmado, [m], aw - cw - 8, ah - 12, 2.7), M + 4, M + 8, aw - cw - 8, ah - 12);
+    justo('bold', 8.5, `Armado, sin puertas · ${fmt(m.w)} × ${fmt(m.h)} × ${fmt(m.f)} mm${iguales}`, M + 4, M + 5.5, aw - cw - 8);
+    /* con muchos iguales, en la esquina no caben todos los códigos: van aquí completos */
+    F('normal', 7.5, [138, 60, 10]);
+    const cods = codigos(m).length > 16 ? doc.splitTextToSize(limpio(codigos(m)), aw - cw - 8) : [],
+      ch = cods.length * 3.4;
+    if (ch) tx(cods, M + 4, M + 9.2);
+    pintar(encajar(vArmado, [m], aw - cw - 8, ah - 12 - ch, 2.7), M + 4, M + 8 + ch, aw - cw - 8, ah - 12 - ch);
     if (donde) {
       F('bold', 7.6);
       tx('Dónde va', xT - 3 - cw, M + 5.5);
@@ -275,7 +319,7 @@ export async function pdf(d, avisar = () => {}) {
     cj.forEach((c, i) => {
       const h = (ah - 6 - uh) / cj.length,
         alto = Math.min(h, 60) - 7,
-        v = encajar(vCajon, [c], cw - 4, alto, 2.1),
+        v = encajar(vCajon, [c], cw - 4, alto, cj.length > 2 ? 1.2 : 2.1),
         y = M + 5 + uh + i * h;
       F('bold', 7.4);
       tx(v.v.t, xT - 3 - cw, y + 1);
@@ -290,11 +334,7 @@ export async function pdf(d, avisar = () => {}) {
       tx(v.v.t, M + i * bw + 4, M + ah + 5);
       pintar(v, M + i * bw + 2.5, M + ah + 7, bw - 5, bh - 11);
     });
-    tablaPdf(m.pz, m.hj, m.no, xT, M + 6, aT, () => {
-      doc.addPage('a4', 'landscape');
-      pag();
-      return M + 7;
-    });
+    tablaPdf(m.pz, m.hj, m.no, xT, M + 6, aT, { e, par });
   }
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {

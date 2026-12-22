@@ -57,6 +57,18 @@ describe('Planos por módulo', () => {
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('[data-planospdf]')]); assert.equal(dl.suggestedFilename(), 'Planos Carolina Perez.pdf');
     const f = await readFile(await dl.path()); assert.equal(f.subarray(0, 5).toString(), '%PDF-'); assert.ok((f.toString('latin1').match(/\/Type \/Page\b/g) || []).length >= 29); assert.deepEqual(errores, []); await ctx.close();
   });
+  it('PDF: cada módulo queda completo en una sola hoja, aunque tenga muchas piezas, notas largas o muchos iguales', async () => {
+    const { page, ctx, errores } = await oper();
+    const r = await page.evaluate(async () => { const c0 = CHCotizar.int.cotAbierta(), mal = []; CHTres.foto = async () => { throw new Error('sin 3D'); };
+      const espacios = ['c-l-luz', 'k-ventana', 'k-pareja', 't-torres'].map(id => { const P = CHPresets.LISTA.find(x => x.id === id), e = { id, nombre: P.n, tipo: P.tipo, color: 'Taupe', techo: 2400, medido: true, notas: 'Nota larga de la visita que no se puede cortar. '.repeat(8) + 'FINAL', tramos: [], bloques: [], paredes: {}, led: true }; CHPresets.aplicar(e, id, CHCotizar.int.plantilla); return e; });
+      const d = CHPlanos.datos({ ...c0, espacios }), k = d.espacios[1], m = k.hojas.find(h => /Cajonera/.test(h.n)); m.no = m.no.concat(Array.from({ length: 14 }, (_, i) => `Nota ${i + 1}: revisar el nivel del piso y la salida de luz antes de fijar.`)); k.hojas.push(...Array.from({ length: 6 }, (_, i) => ({ ...structuredClone(m), c: 'C9' + i })));
+      const hacer = CHPdf.documento, H = []; CHPdf.documento = async o => { const doc = await hacer(o), t = doc.text.bind(doc); doc.text = (x, a, b, op) => { const n = doc.getCurrentPageInfo().pageNumber, ls = [].concat(x), alto = (doc.getFontSize() / 2.835) * 1.15; (H[n] ||= []).push(...ls); if (b + (ls.length - 1) * alto > 201.5 || b < 9 || a < 9 || a > 288) mal.push(`${n}: «${ls[0]}» se sale`); if (doc.getFontSize() < 3.4) mal.push(`${n}: «${ls[0]}» letra de ${doc.getFontSize()}`); return t(x, a, b, op); }; return doc; };
+      await CHPlanos.pdf(d); CHPdf.documento = hacer; const T = CHPlanos.todas(d), junto = n => H[n].join(' ').replace(/\s+/g, ' '), limpio = t => CHPdf.limpio(t).replace(/\s+/g, ' ');
+      let n = 0; d.espacios.forEach((e, ei) => { n++; e.paredes.forEach(() => { n++; if (!junto(n).includes('FINAL')) mal.push(e.n + ': nota de la visita cortada'); });
+        T.filter(h => h.ei === ei).forEach(h => { n++; const t = junto(n); for (const q of [...h.pz.map(p => p[0]), ...h.no, ...h.cs, h.n]) if (!t.includes(limpio(q))) mal.push(`${h.cp[0]}: falta «${q}» en su hoja`); }); if (e.otras.length) n++; });
+      return { mal, hojas: H.length - 1, n }; });
+    assert.deepEqual(r.mal, []); assert.equal(r.hojas, r.n, 'ni una hoja de más: ningún módulo se parte'); assert.deepEqual(errores, []); await ctx.close();
+  });
   it('al empezar el proyecto los ve el constructor; solo un jefe los cambia', async () => {
     const { page, ctx, errores } = await oper(); await page.click('[data-opasar]'); await page.click('[data-opsi]'); await espera(page, 900); const code = await page.evaluate(() => location.hash.slice(3)); const v = await db(page, 'taller/planos/' + code); assert.ok(v.datos.length > 1000);
     assert.match(await texto(page, '#d-planos-hint'), /25 módulos/); await page.click('#d-coti'); await espera(page); await page.click('[data-opver=planos]'); await page.click('[data-opplanos]'); await espera(page, 400); assert.ok((await db(page, 'taller/planos/' + code)).at >= v.at); assert.deepEqual(errores, []); await ctx.close();

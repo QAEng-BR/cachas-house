@@ -53,13 +53,17 @@ export function piezasDe(m) {
 }
 /* ─── una caja de cajón: medidas de sus piezas ─── */
 export function cajonesDe(m) {
-  const lados = m.pz.filter(p => /^Lateral de c/.test(p[0]));
-  return lados.map(l => {
+  const C = [];
+  for (const l of m.pz.filter(p => /^Lateral de c/.test(p[0]))) {
     const cual = l[0].slice(11),
       fr = m.pz.filter(p => p[0] === 'Frente y trasera interna de ' + cual),
-      f = fr.find(p => Math.abs(p[3] + 25 - l[3]) < 2) || fr[0];
-    return { cual, n: l[1] / 2, prof: l[2], alto: l[3], ancho: f[2], frente: f[3] };
-  });
+      f = fr.find(p => Math.abs(p[3] + 25 - l[3]) < 2) || fr[0],
+      c = { cual, n: l[1] / 2, prof: l[2], alto: l[3], ancho: f[2], frente: f[3] },
+      ya = C.find(q => ['cual', 'prof', 'alto', 'ancho', 'frente'].every(k => q[k] === c[k]));
+    if (ya) ya.n += c.n;
+    else C.push(c);
+  }
+  return C;
 }
 function piezasCajon(c) {
   const { ancho: a, prof: p, alto: h, frente: f } = c,

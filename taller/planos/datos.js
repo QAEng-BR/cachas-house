@@ -143,7 +143,8 @@ export const juntas = (e, ei = 0) => {
       u.cs.push(c);
       u.cp.push(`P${p}-${c}`);
       if (!u.ps.includes(p)) u.ps.push(p);
-    } else por.set(k, { ...h, cs: [c], cp: [`P${p}-${c}`], ps: [p], e: e.n, ei });
+      no.forEach(t => u.no.includes(t) || u.no.push(t));
+    } else por.set(k, { ...h, no: [...no], cs: [c], cp: [`P${p}-${c}`], ps: [p], e: e.n, ei });
   });
   /* cada pared vuelve a contar desde 1: si hay iguales en dos paredes, el código dice en cuál va cada uno */
   return [...por.values()].map(h => (h.ps.length > 1 ? { ...h, cs: h.cp } : h));
