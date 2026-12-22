@@ -346,7 +346,7 @@
       letter-spacing: .08em; text-transform: uppercase;
       color: var(--muted); margin-bottom: .35rem;
     }
-    .trk-modal-field input {
+    .trk-modal-field input, .trk-modal-field select {
       width: 100%; box-sizing: border-box;
       background: var(--bg); border: 1.5px solid var(--border);
       border-radius: 10px; padding: .65rem .9rem;
@@ -425,7 +425,7 @@
       .trk-table td > button { flex: 1; min-height: 44px; font-size: .8rem; }
       .trk-table td.trk-empty { display: block; }
       .trk-modal { padding: 1.5rem; }
-      .trk-modal-field input { font-size: 16px; }
+      .trk-modal-field input, .trk-modal-field select { font-size: 16px; }
       .footer { justify-content: center; text-align: center; }
     }
     .trk-table.adm-users { min-width: 760px; }
@@ -559,6 +559,14 @@
       <div class="trk-modal-field">
         <label>WhatsApp del constructor (opcional)</label>
         <input type="tel" id="user-phone" placeholder="+57 300 000 0000">
+      </div>
+      <div class="trk-modal-field">
+        <label>taller (solo verá los datos de su taller)</label>
+        <select id="user-taller"></select>
+      </div>
+      <div class="trk-modal-field" id="user-taller-nuevo" hidden>
+        <label>nombre del taller nuevo (esta persona queda como jefe)</label>
+        <input type="text" id="user-taller-nombre" placeholder="Ej. Maderas del Norte" maxlength="60" autocomplete="off">
       </div>
       <div class="trk-admin-err" id="user-err" style="text-align:left"></div>
       <div class="trk-modal-actions">
@@ -805,6 +813,12 @@
     .filter(([, u]) => u && (u.role === 'constructor' || u.role === 'supervisor'))
     .sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
   const PORTAL_URL = CH.SITE_URL + '/constructores.html';
+  /* talleres: Cachas House es el de siempre (sin campo "taller"); los demás viven aparte en talleres/{id} y nadie de un taller ve los datos de otro */
+  const nombresT = {};
+  const talleresDe = () => [...new Set(constructors().map(([, u]) => u.taller).filter(Boolean))];
+  const nombreT = id => (id ? nombresT[id] || id : 'Cachas House');
+  function leerTalleres() { talleresDe().filter(id => !(id in nombresT)).forEach(id => { nombresT[id] = ''; db.ref('talleres/' + id + '/info/nombre').get().then(s => { nombresT[id] = s.val() || ''; renderUsers(); }).catch(e => console.warn('taller', id, e.code)); }); }
+  const idTaller = nombre => nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '');
   const teamEmail = username => username + '@' + CH.TEAM_EMAIL_DOMAIN;
   const newPin = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);   // 6 dígitos al azar
   const pinOk = pin => /^[0-9]{6,12}$/.test(pin);   // solo números, 6 a 12
@@ -817,6 +831,7 @@
   }
 
   function renderUsers() {
+    leerTalleres();
     const list = constructors();
     if (!list.length) {
       usersTbody.innerHTML = '<tr><td colspan="7" class="trk-empty">Aún no hay constructores. Crea el primero con "+ constructor".</td></tr>';
@@ -828,7 +843,7 @@
       const off = u.active === false;
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td${off ? ' class="adm-off"' : ''}>${esc(u.name || '')}</td>
+        <td${off ? ' class="adm-off"' : ''}>${esc(u.name || '')}${u.taller ? `<br><small>${esc(nombreT(u.taller))}</small>` : ''}</td>
         <td><span class="trk-code-chip" style="cursor:default">${esc(u.username || '')}</span></td>
         <td><span class="trk-code-chip adm-pin" data-uid="${esc(uid)}" title="clic para ver">••••••</span></td>
         <td><button class="trk-btn-logout adm-user-role" data-uid="${esc(uid)}" title="cambiar rol">${u.role === 'supervisor' ? '★ jefe' : 'constructor'}</button></td>
@@ -861,7 +876,7 @@
         ? '¿Hacer jefe a ' + (u.name || u.username) + '? Podrá aprobar o devolver avances, ver el teléfono de los clientes y recibirá los avisos por WhatsApp.'
         : '¿Quitarle el rol de jefe a ' + (u.name || u.username) + '?')) return;
       const up = { ['users/' + uid + '/role']: toJefe ? 'supervisor' : 'constructor' };
-      if (toJefe) {
+      if (toJefe && !u.taller) {   // los avisos de avances son del portal de Cachas House
         let phone = t.phone || '';
         if (!phone) {
           phone = (prompt('WhatsApp de ' + (u.name || u.username) + ' para recibir los avisos de avances (con indicativo, ej. +57 300 000 0000):', '') || '').trim();
@@ -910,7 +925,7 @@
         phone = p.replace(/[^0-9]/g, '');
         db.ref('team-private/' + uid + '/phone').set(p.trim());
       }
-      const msg = 'Hola ' + (u.name || '').split(' ')[0] + ', este es tu acceso a la app del taller de Cachas House:\n\n' +
+      const msg = 'Hola ' + (u.name || '').split(' ')[0] + ', este es tu acceso a la app del taller de ' + nombreT(u.taller) + ':\n\n' +
         CH.SITE_URL + '/taller/\n\n*Usuario:* ' + u.username + '\n*PIN:* ' + (t.pin || '(pídelo al admin)') +
         '\n\nInstálala en el celular: en Android menú ⋮ → "Instalar app"; en iPhone (Safari) Compartir → "Agregar a inicio".';
       window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
@@ -940,13 +955,15 @@
   const userErr = $('user-err');
   function openUserModal() {
     ['user-name', 'user-username', 'user-phone'].forEach(id => { $(id).value = ''; });
-    $('user-password').value = newPin();
+    $('user-password').value = newPin(); $('user-taller-nombre').value = '';
+    $('user-taller').innerHTML = `<option value="">Cachas House</option>${talleresDe().map(id => `<option value="${esc(id)}">${esc(nombreT(id))}</option>`).join('')}<option value="+">+ Taller nuevo…</option>`; $('user-taller-nuevo').hidden = true;
     userErr.textContent = '';
     userOverlay.classList.add('open');
     setTimeout(() => $('user-name').focus(), 80);
   }
   function closeUserModal() { userOverlay.classList.remove('open'); }
   $('adm-add-user').addEventListener('click', openUserModal);
+  $('user-taller').addEventListener('change', () => { $('user-taller-nuevo').hidden = $('user-taller').value !== '+'; });
   $('user-cancel').addEventListener('click', closeUserModal);
   userOverlay.addEventListener('click', e => { if (e.target === userOverlay) closeUserModal(); });
   $('user-name').addEventListener('input', () => {                // sugiere usuario desde el nombre
@@ -966,6 +983,9 @@
     if (!name) { userErr.textContent = 'Escribe el nombre.'; return; }
     if (!/^[a-z0-9._-]{3,20}$/.test(username)) { userErr.textContent = 'Usuario: 3 a 20 caracteres, solo minúsculas, números, punto o guion.'; return; }
     if (!pinOk(pin)) { userErr.textContent = 'El PIN debe tener entre 6 y 12 números.'; return; }
+    const nuevoT = $('user-taller').value === '+', nomT = $('user-taller-nombre').value.trim(), tid = nuevoT ? idTaller(nomT) : $('user-taller').value;
+    if (nuevoT && (nomT.length < 2 || tid.length < 3)) { userErr.textContent = 'Escribe el nombre del taller (3 letras o más).'; return; }
+    if (nuevoT && (tid === 'cachas' || tid === 'cachas-house' || talleresDe().includes(tid))) { userErr.textContent = 'Ese taller ya existe: escógelo en la lista.'; return; }
     const btn = $('user-confirm');
     btn.disabled = true; btn.textContent = 'creando…';
     try {
@@ -974,7 +994,8 @@
       const uid = cred.user.uid;
       await a.signOut();
       await db.ref().update({
-        ['users/' + uid]: { username, name, role: 'constructor', active: true, createdAt: firebase.database.ServerValue.TIMESTAMP },
+        ['users/' + uid]: { username, name, role: nuevoT ? 'supervisor' : 'constructor', active: true, createdAt: firebase.database.ServerValue.TIMESTAMP, ...(tid ? { taller: tid } : {}) },
+        ...(nuevoT ? { ['talleres/' + tid + '/info']: { nombre: nomT, creado: firebase.database.ServerValue.TIMESTAMP } } : {}),
         ['team-private/' + uid]: phone ? { pin, phone } : { pin },
       });
       closeUserModal();

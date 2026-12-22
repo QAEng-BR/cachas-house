@@ -20,7 +20,15 @@
      la función isAdmin de firebase/database.rules.json. */
   const ADMIN_EMAILS = ['cachashouse@gmail.com', 'brahianrinconsanchez01@gmail.com'];
 
+  /* Taller de quien entró. Cachas House es '' y usa los nodos de siempre; los demás viven en talleres/{id}/… (firebase/talleres.mjs) */
+  let taller = '';
   window.CH = {
+    get taller() { return taller; },
+    entrarTaller(id) { taller = /^[a-z0-9-]{3,30}$/.test(id || '') ? id : ''; },
+    /* base de datos vista desde el taller: las rutas se escriben igual para todos. "users" y ".info" son comunes */
+    baseDe: db => ({ ref: ruta => (!ruta ? (taller ? db.ref('talleres/' + taller) : db.ref()) : /^(\.info|users)(\/|$)/.test(ruta) ? db.ref(ruta) : db.ref((taller ? 'talleres/' + taller + '/' : '') + ruta)) }),
+    /* lo guardado en el equipo también va por taller: dos talleres en el mismo iPad no se mezclan */
+    enEquipo: clave => (taller ? clave + ':' + taller : clave),
     firebaseConfig,
     /* Partes de la app. Cada una sirve sola: con false desaparece su pestaña y las demás siguen funcionando.
          proyectos  → etapas, módulos, tiempos, comentarios y materiales por recibir

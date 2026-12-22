@@ -22,7 +22,7 @@
 (function () {
   const { STAGES, esc } = CH;
   const app = firebase.apps.find(x => x.name === 'taller') || firebase.initializeApp(CH.firebaseConfig, 'taller');
-  const db = app.database(), auth = app.auth();
+  const db = CH.baseDe(app.database()), auth = app.auth();   // solo ve los datos del taller de quien entró
   const TS = firebase.database.ServerValue.TIMESTAMP;
   const $ = id => document.getElementById(id);
 
@@ -201,13 +201,21 @@
     const n = window.CHCotizar && isJefe() ? CHCotizar.int.todas().filter(c => c.pend).length : 0;
     if (confirm('¿Salir de ' + CH.MARCA.app + '?' + (n ? `\n\n${plural(n, 'cotización sigue', 'cotizaciones siguen')} sin subir: ${n === 1 ? 'queda guardada' : 'quedan guardadas'} en este equipo hasta que un jefe vuelva a entrar con internet.` : ''))) auth.signOut();
   });
+  /* nombre y logo de lo que ve cada taller; sin nombre vuelve a Cachas House */
+  const MARCA0 = { ...CH.MARCA };
+  function ponerMarca(nombre) {
+    Object.assign(CH.MARCA, nombre ? { nombre, oficio: '', telefono: '', web: '', lema: '', logo: '', app: nombre } : MARCA0);
+    document.querySelectorAll('[data-logo]').forEach(i => { i.hidden = !CH.MARCA.logo; if (CH.MARCA.logo && i.getAttribute('src') !== CH.MARCA.logo) i.src = CH.MARCA.logo; i.alt = CH.MARCA.nombre; });
+  }
   /* al salir no quedan en el equipo ni clientes, ni teléfonos, ni precios (lo que falta por subir sí se conserva) */
   function olvidarEquipo() {
     try {
       Object.keys(localStorage).filter(k => k.startsWith('ch-perfil-')).forEach(k => localStorage.removeItem(k));
-      const cs = JSON.parse(localStorage.getItem('ch-cotizaciones-v1') || '{}') || {}, quedan = Object.fromEntries(Object.entries(cs).filter(([, c]) => c && c.pend));
-      if (Object.keys(quedan).length) localStorage.setItem('ch-cotizaciones-v1', JSON.stringify(quedan)); else localStorage.removeItem('ch-cotizaciones-v1');
-      const pr = JSON.parse(localStorage.getItem('ch-precios-v1') || 'null'); if (pr && !pr.pend) localStorage.removeItem('ch-precios-v1');
+      Object.keys(localStorage).filter(k => /^ch-cotizaciones-v1(:|$)/.test(k)).forEach(k => {
+        const quedan = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(k) || '{}') || {}).filter(([, c]) => c && c.pend));
+        if (Object.keys(quedan).length) localStorage.setItem(k, JSON.stringify(quedan)); else localStorage.removeItem(k);
+      });
+      Object.keys(localStorage).filter(k => /^ch-precios-v1(:|$)/.test(k)).forEach(k => { const pr = JSON.parse(localStorage.getItem(k) || 'null'); if (!pr || !pr.pend) localStorage.removeItem(k); });
     } catch (e) { /* sin almacenamiento */ }
     projects = {}; avance = {}; comentarios = {}; costos = {}; privados = {}; materiales = {}; inventario = {}; movs = {}; marcas = {}; loaded = {};
     ['p-list', 'p-recs', 'p-metrics', 'c-list', 'c-sum', 'g-list', 'g-sum', 't-cotizar'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
@@ -215,7 +223,7 @@
 
   auth.onAuthStateChanged(async user => {
     offs.forEach(f => f()); offs = []; soltarProyectos();
-    me = null;
+    me = null; CH.entrarTaller(''); ponerMarca(null);
     if (!user) { olvidarEquipo(); $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden'); return; }
     if (CH.isAdminUser(user)) {
       me = { uid: user.uid, name: user.displayName || 'Admin', username: '', role: 'admin' };
@@ -234,6 +242,14 @@
           try { p = JSON.parse(localStorage.getItem(PERFIL) || 'null'); } catch (x) { p = null; }
         }
         if (!p || p.active !== true || (p.role !== 'constructor' && p.role !== 'supervisor')) throw new Error('sin-perfil');
+        CH.entrarTaller(p.taller);
+        if (p.taller && !CH.taller) throw new Error('sin-perfil');
+        if (CH.taller) {   // otro taller: su nombre en lugar del de Cachas House
+          const K = 'ch-perfil-taller:' + CH.taller; let info = null;
+          try { info = sinRed ? null : (await db.ref('info').get()).val(); if (info) localStorage.setItem(K, JSON.stringify(info)); } catch (e) { console.warn('info del taller', e.code || e.message); }
+          if (!info) try { info = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { info = null; }
+          ponerMarca((info && info.nombre) || 'Mi taller');
+        }
         me = { uid: user.uid, name: p.name || p.username, username: p.username || '', role: p.role };
       } catch (e) {
         await auth.signOut();
@@ -342,7 +358,6 @@
     window.scrollTo(0, 0);
   }
 
-  document.querySelectorAll('[data-logo]').forEach(i => { i.src = CH.MARCA.logo; i.alt = CH.MARCA.nombre; });
 
   /* hojas */
   let costCode = null;
@@ -628,7 +643,7 @@
     const p = projects[code] || {}, nombre = String(p.client || '').trim().split(' ')[0];
     return (nombre ? 'Hola ' + nombre + ' 👋' : 'Hola 👋') + '\n\nActualización de tu proyecto *' + (p.project || code) + '*\n\n*Etapa actual:* ' + STAGES[status] +
       (status >= STAGES.length - 1 ? '\n\n¡Tu proyecto está entregado! Gracias por confiar en ' + CH.MARCA.nombre + '.' : '') +
-      '\n\nSigue tu proyecto aquí (código ' + code + '):\n' + CH.SITE_URL + '/seguimiento.html?code=' + code + '\n\n_' + CH.MARCA.nombre + ' - ' + CH.MARCA.oficio + '_';
+      (CH.taller ? '' : '\n\nSigue tu proyecto aquí (código ' + code + '):\n' + CH.SITE_URL + '/seguimiento.html?code=' + code) + '\n\n_' + [CH.MARCA.nombre, CH.MARCA.oficio].filter(Boolean).join(' - ') + '_';
   }
   function renderAvisoCliente() {
     const el = $('d-aviso-cliente');
@@ -1039,7 +1054,7 @@
       movsProyecto = Object.values(todos).filter(m => m.proyecto === code).sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
     } catch (e) { movsProyecto = Object.values(movs).filter(m => m.proyecto === code); }
     const L = [];
-    L.push(filaCSV(['CACHAS HOUSE · RESUMEN DEL PROYECTO']));
+    L.push(filaCSV([CH.MARCA.nombre.toUpperCase() + ' · RESUMEN DEL PROYECTO']));
     L.push(filaCSV(['Proyecto', p.project || code]));
     L.push(filaCSV(['Código', code]));
     if (p.client) L.push(filaCSV(['Cliente', p.client]));

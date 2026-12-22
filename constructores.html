@@ -351,10 +351,11 @@
     try {
       const p = (await db.ref('users/' + user.uid).get()).val();
       if (!p || p.active !== true || (p.role !== 'constructor' && p.role !== 'supervisor')) throw new Error('sin-perfil');
+      if (p.taller) throw new Error('otro-taller');   // este portal es solo de Cachas House; los demás talleres usan /taller/
       me = { uid: user.uid, ...p };
     } catch (e) {
       await auth.signOut();
-      $('login-err').textContent = 'Tu cuenta no tiene acceso al portal. Habla con el administrador.';
+      $('login-err').textContent = e.message === 'otro-taller' ? 'Tu taller usa la app: entra en cachashouse.com/taller' : 'Tu cuenta no tiene acceso al portal. Habla con el administrador.';
       return;
     }
     $('btn-logout').classList.remove('hidden');

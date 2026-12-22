@@ -23,6 +23,7 @@
     };
   }
   const cache = {};
+  if (!String.prototype.matches) Object.defineProperty(String.prototype, 'matches', { value(re) { return re.test(String(this)); } });   // texto.matches(/…/) de las reglas
   function evalRule(expr, ctx) {
     if (typeof expr === 'boolean') return expr;
     const names = Object.keys(ctx.vars);

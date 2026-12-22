@@ -26,7 +26,7 @@
     const d = await documento();
     const F = (est, t, col) => { d.setFont('Poppins', est); d.setFontSize(t); d.setTextColor(...(col || TINTA)); };
     const lineas = (t, w) => d.splitTextToSize(limpio(t), w), txt = (t, x, y, o) => d.text(typeof t === 'string' ? limpio(t) : t, x, y, o);
-    const e = D.empresa, logo = await imagen(CH.MARCA.logo), logo2 = logo || await imagen('logo-light.png'), sprite = await imagen('img/colores.jpg');
+    const e = D.empresa, logo2 = CH.MARCA.logo ? await imagen(CH.MARCA.logo) || await imagen('logo-light.png') : null, sprite = await imagen('img/colores.jpg');
     const hoy = new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
     d.setProperties({ title: limpio(`Cotización ${D.cliente}`), author: limpio(e.nombre), subject: limpio(D.items.map(i => i.nombre).join(', ')) });
     const papel = () => { d.setFillColor(...CREMA); d.rect(0, 0, W, H, 'F'); };
@@ -39,6 +39,7 @@
     const tonos = [[62, 54, 47], [104, 78, 58], [150, 98, 58]], hb = 42;
     for (let i = 0; i < 140; i++) { const t = i / 139 * 2, k = Math.min(1, Math.floor(t)), c = tonos[k].map((v, j) => Math.round(v + (tonos[k + 1][j] - v) * (t - k))); d.setFillColor(...c); d.rect(W * i / 140, 0, W / 140 + 0.4, hb, 'F'); }
     if (logo2) d.addImage(logo2, 'PNG', M, 12, 43, 43 * logo2.naturalHeight / logo2.naturalWidth);
+    else { F('bold', 17, [255, 255, 255]); txt(lineas(e.nombre, 90).slice(0, 2), M, 21); }
     F('bold', 22, [255, 255, 255]); txt('Cotización', X2, 20, { align: 'right' });
     F('normal', 9, [255, 255, 255]); txt(hoy, X2, 27, { align: 'right' }); txt(`Válida por ${D.cfg.validez} días`, X2, 32, { align: 'right' });
     y = 53;

@@ -72,16 +72,16 @@
   const nid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
   /* ─── guardar en el equipo y subir a Firebase ─── */
-  function leer() { try { cots = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { cots = {}; } }
+  function leer() { try { cots = JSON.parse(localStorage.getItem(CH.enEquipo(LS)) || '{}') || {}; } catch (e) { cots = {}; } }
   function escribirLS() {
-    try { localStorage.setItem(LS, JSON.stringify(cots)); }
+    try { localStorage.setItem(CH.enEquipo(LS), JSON.stringify(cots)); }
     catch (e) { ctx.toast('No queda espacio en este equipo para guardar.'); }
   }
   function guardar(c, { quieta } = {}) {   // quieta = no cuenta como cambio para los recordatorios
     c.actualizado = Date.now(); if (!quieta) c.movido = c.actualizado; else if (!c.movido) c.movido = (c.rec || {}).base || c.creado || c.actualizado; c.por = ctx.quien(); c.pend = true;
     cots[c.id] = c; escribirLS(); subirPronto(); pintarEstado(); if (ctx.alCambiar) ctx.alCambiar();
   }
-  let tSubir = null, subiendo = false;
+  let tSubir = null, subiendo = false, activa = false;   // activa: hay un jefe adentro; al salir no se sube nada más (el siguiente puede ser de otro taller)
   function subirPronto() { clearTimeout(tSubir); tSubir = setTimeout(subir, 500); }
   const paraNube = c => {
     const { pend, sub, ...d } = c;
@@ -89,10 +89,11 @@
       estado: c.estado || 'medicion', actualizado: c.actualizado, por: String(c.por || '').slice(0, 60) };
   };
   async function subir() {
-    if (!online || subiendo || !ctx) return;
+    if (!online || subiendo || !activa) return;
     subiendo = true;
     try {
       for (const c of Object.values(cots).filter(x => x.pend)) {
+        if (!activa) break;
         const ref = ctx.db.ref('taller-cotizaciones/' + c.id), at = c.actualizado;
         try {
           if (c.borrada) await ref.remove(); else await ref.set(paraNube(c));
@@ -186,7 +187,8 @@
 
   /* ─── API para app.js ─── */
   function iniciar(c) {
-    ctx = c; leer(); online = true; reglasOk = true;
+    ctx = c; leer(); online = true; reglasOk = true; activa = true; clearTimeout(tSubir);
+    ctx.alSalir(() => { activa = false; clearTimeout(tSubir); cots = {}; });
     if (window.CHPropuestas) CHPropuestas.iniciar(c); if (window.CHOperacion) CHOperacion.iniciar(c); if (window.CHCompartir) CHCompartir.iniciar(c); if (window.CHRecordatorios) CHRecordatorios.iniciar(c);
     const r = ctx.db.ref('taller-cotizaciones');
     const h = r.on('value', s => { reglasOk = true; mezclar(s.val() || {}); pintarEstado(); },

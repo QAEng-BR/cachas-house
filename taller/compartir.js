@@ -9,7 +9,7 @@
   let ctx = null;
   const clave = () => { const b = crypto.getRandomValues(new Uint8Array(22)); return [...b].map(x => L[x % L.length]).join(''); };
   const base = () => new URL('../ver/', location.href.split('#')[0]).href;
-  const link = c => (c && c.ver && c.ver.vence > Date.now() ? base() + '#' + c.ver.t : '');
+  const link = c => (c && c.ver && c.ver.vence > Date.now() ? base() + '#' + (CH.taller ? CH.taller + '~' : '') + c.ver.t : '');
   /* medidas enteras: el texto queda corto */
   const corto = o => JSON.parse(JSON.stringify(o, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
   async function crear(c) {
