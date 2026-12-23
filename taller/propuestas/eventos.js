@@ -1,7 +1,7 @@
 /* Toques, cambios y envíos de Propuestas. */
 import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
-import { ctx, deBase, guardarPrecios, ponerPropios, porConfirmar } from './precios.js';
+import { ctx, deBase, guardarPrecios, ponerPropios, porConfirmar, usarFacturas } from './precios.js';
 import { $, P, copia, ui } from './base.js';
 import { elegida } from './variantes.js';
 import { hayPrecios } from './calculo.js';
@@ -49,6 +49,13 @@ function clic(ev) {
     e = c && (c.espacios || []).find(x => x.id === (d.pe || d.p3d || d.pusar || d.pdet || d.ptex || d.ptauto));
   if (b.id === 'pz-volver') {
     history.length > 1 ? history.back() : (location.hash = 'cotizar');
+    return;
+  }
+  if (b.id === 'pz-fact') {
+    usarFacturas();
+    guardarPrecios().then(si =>
+      decir(si ? 'Listo: ya se cotiza con los precios de las facturas.' : 'Precios de las facturas en este equipo; falta subirlos.', !si),
+    );
     return;
   }
   if (b.id === 'pz-bajar') {

@@ -1,7 +1,7 @@
 /* Pantalla de la lista de precios. */
 import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
-import { emp, permiso, porConfirmar, resumen } from './precios.js';
+import { deFactura, emp, permiso, porConfirmar, resumen } from './precios.js';
 import { $, P, ui } from './base.js';
 
 /* ─── lista de precios ─── */
@@ -22,6 +22,10 @@ export function vistaPrecios() {
     `aquí abajo. Lo que cargues lo ven únicamente los jefes.<div class="pz-links"><button class="btn btn-sm" type="button"` +
     ` id="pz-bajar">Descargar Costos.xlsx</button> <label class="btn btn-ghost btn-sm pz-file">Cargar desde Excel<input` +
     ` type="file" id="pz-xlsx" accept=".xlsx"></label></div></div> ` +
+    (P().PARTIDAS.some(p => deFactura(p[0]))
+      ? `<div class="pz-aviso warn"><b>Tu lista no coincide con las facturas.</b> Hay precios distintos a los que de verdad se pagan ` +
+        `(con descuento e IVA).<button class="btn btn-sm" type="button" id="pz-fact">Usar los de las facturas</button></div>`
+      : '') +
     (permiso
       ? ''
       : '<div class="pz-aviso warn">Los precios quedaron en este equipo. Para compartirlos falta publicar las ' +
@@ -36,6 +40,7 @@ export function vistaPrecios() {
             .map(
               p =>
                 `<label class="${estado.precios[p[0]] == null ? 'pz-falta' : ''}"><span>${esc(p[1].trim())} <small>por ${p[3]}` +
+                (deFactura(p[0]) ? ` · en la última factura: ${P().cop(deFactura(p[0]))}` : '') +
                 (porConfirmar(p[0]) ? ` · por confirmar (${esc(porConfirmar(p[0]))})` : '') +
                 `</small></span><input class="cz-num" inputmode="numeric" data-pprecio="${p[0]}" value="` +
                 (estado.precios[p[0]] == null ? '' : estado.precios[p[0]].toLocaleString('es-CO')) +

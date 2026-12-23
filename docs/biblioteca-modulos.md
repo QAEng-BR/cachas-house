@@ -116,6 +116,13 @@ Fuente: 7 proyectos ya hechos (Excel de corte, cotizaciones y láminas de armado
 | Condimentero | En módulos de hasta 250 mm |
 | Días | 1,5 días de carpintero y ayudante por lámina; costos fijos y administrativos, el 70 % de esos días; acarreo 1,2 viajes |
 
+## Costos comprobados con facturas (abr–dic 2026)
+
+- `Costos.xlsx` traía precios de lista; se paga con 19–25 % de descuento en tableros y herrajes, 45–50 % en cantos y 30 % en el pegado. En la app van con descuento e IVA.
+- Se compra 9 % más canto del que se pega. El corte sale a unos 2.950 por lámina.
+- Se cobran aparte la ranura del fondo (por pieza), el chaflán (por pieza) y el reengruese (por tablero pegado).
+- El desperdicio de 15 % con redondeo a media lámina dio exactamente las láminas facturadas en el proyecto 3. Con las mismas cantidades, la lista queda entre 3 y 9 % por encima de las facturas.
+
 ## Pendiente de confirmar con Nicolás
 
 1. **Esquinero**: en los dos proyectos con esquina mágica el módulo midió 1100 y 1135 mm, con puerta de 476. La app usa 1000. ¿Se pasa a 1100?

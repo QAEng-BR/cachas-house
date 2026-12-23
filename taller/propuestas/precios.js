@@ -1,7 +1,7 @@
 /* Lista de precios y datos de la empresa: en el equipo y en Firebase (taller-precios, solo jefes). */
 import { estado } from './estado.js';
 import { $, LSP, P, refrescar } from './base.js';
-import { BASE, REF } from './precios-base.js';
+import { BASE, FACTURA, REF } from './precios-base.js';
 
 let ctx = null,
   pend = false,
@@ -13,6 +13,12 @@ const base = () => (CH.taller ? {} : { ...BASE, ...Object.fromEntries(Object.ent
 export const deBase = k => base()[k];
 /* de dónde salió un precio de referencia que nadie ha confirmado todavía */
 export const porConfirmar = k => (!CH.taller && REF[k] && !(k in estado.propios) ? REF[k][1] : '');
+/* lo que dice la última factura, si la lista del jefe tiene otro precio (más de 5 % de diferencia) */
+export const deFactura = k => {
+  const v = estado.precios[k];
+  return !CH.taller && FACTURA.includes(k) && v != null && Math.abs(v - BASE[k]) > BASE[k] * 0.05 ? BASE[k] : null;
+};
+export const usarFacturas = () => ponerPropios({ ...estado.propios, ...Object.fromEntries(FACTURA.map(k => [k, BASE[k]])) });
 export function ponerPropios(p) {
   estado.propios = p;
   estado.precios = Object.fromEntries(Object.entries({ ...base(), ...p }).filter(([, v]) => typeof v === 'number'));

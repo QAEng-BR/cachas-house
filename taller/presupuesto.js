@@ -24,13 +24,16 @@
     ['mel-blanca', 'Melamina blanca', 'madera', 'lámina'],
     ['mel-36', 'Lamina de 36 mm', 'madera', 'lámina'],
     ['fondo6', 'fondo de 6 mm', 'madera', 'lámina'],
-    ['corte', 'Servicio de corte', 'madera', 'corte'],
+    ['corte', 'Servicio de corte', 'madera', 'lámina'],
     ['cflex-blanco', 'canto flexible blanco', 'madera', 'm'],
     ['crig-blanco', 'canto rigido blanco', 'madera', 'm'],
     ['cflex-color', 'canto flexible color', 'madera', 'm'],
     ['crig-color', 'canto rigido color', 'madera', 'm'],
     ['pegado-flex', 'Servicio pegado de canto flexible', 'madera', 'm'],
     ['pegado-rig', 'Servicio pegado de canto rigido', 'madera', 'm'],
+    ['ranura', 'Servicio de ranura para el fondo', 'madera', 'pieza'],
+    ['chaflan', 'Servicio de chaflán', 'madera', 'pieza'],
+    ['sanduche', 'Servicio de reengruese (pegar dos tableros)', 'madera', 'und'],
     ['pegante', 'pegantes boxer 750 ml', 'madera', 'und'],
     ['bisagra', 'Bisagras cierre lento click on', 'herrajes', 'und'],
     ['bisagra-inox', 'Bisagras cierre lento click on inox', 'herrajes', 'und'],
@@ -41,6 +44,7 @@
     ['riel-30', 'Rieles de cajon cierre lento Montaje bajo 30cm', 'herrajes', 'par'],
     ['brazo', 'Brazos neumaticos cierre lento', 'herrajes', 'und'],
     ['tubo', 'Tubo ovalado negro', 'herrajes', 'und'],
+    ['tubo-sop', 'Soporte de tubo', 'herrajes', 'und'],
     ['platera', 'Platera', 'herrajes', 'und'],
     ['patas', 'Patas', 'herrajes', 'und'],
     ['doblej-sis', 'Sistema doble j', 'herrajes', 'und'],
@@ -84,6 +88,7 @@
     ['meson', 'Mesón en piedra (precio al cliente, va aparte)'],
   ];
   const CFG = { imprev: 5, herr: 2, util: 25, desperdicio: 15, anticipo: 60, validez: 30, acarreo: true, descuento: 0, inox: false };
+  const CANTO_MAS = 1.09; // en las facturas se compra 9 % más canto del que se pega: puntas y sobrantes de rollo
   const VIAJES = 1.2; // acarreo: así se cobra en las cotizaciones del taller
 
   /* ─── lista de precios desde Costos.xlsx (CHXlsxLeer.leer) ─── */
@@ -151,10 +156,14 @@
           if (v === 1) flex += lados[i];
           if (v === 2) rig += lados[i];
         });
-        sum(blanco ? 'cflex-blanco' : 'cflex-color', (p.cant * flex) / 1000);
-        sum(blanco ? 'crig-blanco' : 'crig-color', (p.cant * rig) / 1000);
+        sum(blanco ? 'cflex-blanco' : 'cflex-color', (p.cant * flex * CANTO_MAS) / 1000);
+        sum(blanco ? 'crig-blanco' : 'crig-color', (p.cant * rig * CANTO_MAS) / 1000);
         sum('pegado-flex', (p.cant * flex) / 1000);
         sum('pegado-rig', (p.cant * rig) / 1000);
+        const det = String(p.detalle || '');
+        if (/^ranura fondo/.test(det)) sum('ranura', p.cant);
+        if (/chaflán/.test(det)) sum('chaflan', p.cant);
+        if (/^reengruese/.test(det)) sum('sanduche', 1); // se pega un tablero sobre otro y de ahí se cortan las piezas iguales
       }
       sum(blanco ? 'mel-blanca' : 'mel-color', mediaLamina(area15, cfg.desperdicio));
       sum('mel-36', mediaLamina(area36, cfg.desperdicio));
@@ -167,6 +176,7 @@
           sum({ 450: 'riel-45', 400: 'riel-40', 350: 'riel-35', 300: 'riel-30' }[m[1]] || 'riel', c);
         else if (/^Pistón|^Compás/.test(n)) sum('brazo', c);
         else if (/^Tubo colgador/.test(n)) sum('tubo', c);
+        else if (/^Soporte de tubo/.test(n)) sum('tubo-sop', c);
         else if (/^Escurridor/.test(n)) sum('platera', c);
         else if (/^Pata niveladora/.test(n)) sum('patas', c);
         else if (/^Riel corredizo inferior/.test(n)) sum('doblej-riel', c);
@@ -181,11 +191,11 @@
         else if (/^Pasacables/.test(n)) sum('pasacables', c);
         else if (/^Cinta LED/.test(n)) sum('led', c);
         else if ((m = /^Puerta de vidrio .*\((\d+) × (\d+)\)/.exec(n))) for (let i = 0; i < c; i++) vidrios.push([+m[1], +m[2]]);
-        // soporte de tubo, riel guía superior y campana (la compra el cliente): sin costo aparte
+        // riel guía superior y campana (la compra el cliente): sin costo aparte
       }
     }
     sum('fondo6', mediaLamina(area6, cfg.desperdicio));
-    sum('corte', Math.ceil(nPiezas * 1.5));
+    sum('corte', (q['mel-color'] || 0) + (q['mel-blanca'] || 0) + (q['mel-36'] || 0));
     for (const [w, h] of vidrios) {
       sum('vid-perfil', Math.ceil((2 * (w + h)) / 3000));
       sum('vid-platina', 4);
