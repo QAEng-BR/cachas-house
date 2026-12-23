@@ -3,6 +3,7 @@ import { herrajes, piezas, todas } from './datos.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
 import { cajonesDe, vArmado, vCajon } from './armado.js';
 import { ubicable, vUbica } from './ubicacion.js';
+import { filasGola, pasosGola, vFila, vFrenteGola, vRebaje } from './gola.js';
 import { codigos, encajar, escenaEspacio, herr } from './hojas.js';
 import { corto, fmt } from './base.js';
 
@@ -12,6 +13,7 @@ const EST = {
   'u-mod': [[150, 145, 140], 0.09, [255, 255, 255]],
   'u-tv': [[150, 145, 140], 0.09, [225, 223, 220]],
   'u-on': [[160, 28, 20], 0.16, [240, 128, 116]],
+  on: [[160, 28, 20], 0.16, [240, 128, 116]],
   top: [[90, 70, 50], 0.14, [247, 238, 225]],
   der: [[90, 70, 50], 0.14, [205, 181, 148]],
   fre: [[90, 70, 50], 0.14, [233, 216, 191]],
@@ -56,7 +58,10 @@ export async function pdf(d, avisar = () => {}) {
     hojas = [];
   d.espacios.forEach((e, ei) => {
     if (e.paredes.length && e.paredes[0].g) hojas.push({ tipo: 'vista', e });
-    e.paredes.forEach(p => hojas.push({ tipo: 'pared', e, p }));
+    e.paredes.forEach(p => {
+      hojas.push({ tipo: 'pared', e, p });
+      filasGola(e, p).forEach(f => hojas.push({ tipo: 'gola', e, p, f }));
+    });
     T.filter(h => h.ei === ei).forEach(h => hojas.push({ tipo: 'mod', e, h }));
     if (e.otras.length) hojas.push({ tipo: 'otras', e });
   });
@@ -261,6 +266,37 @@ export async function pdf(d, avisar = () => {}) {
         F('normal', 7.5, [110, 104, 98]);
         tx(nota, M + 4, H - M - PIE - 2.5 - nh + 3.3);
       }
+      continue;
+    }
+    if (q.tipo === 'gola') {
+      const { f } = q,
+        aw = W - 2 * M,
+        ah = 92,
+        y2 = M + ah,
+        bh = H - M - PIE - y2,
+        c = [M + 4, M + 122, M + 200];
+      cajetin('GOLA', q.e.n, `Pared ${q.p.n} · gola corrida y rebajes · ${f.mods.map(m => m.c).join(', ')}`);
+      const caja = (v, x, y, w, h) => {
+        F('bold', 8.2);
+        tx(v.v.t, x, y + 5);
+        pintar(v, x, y + 7, w, h - 9);
+      };
+      caja(encajar(vFila, [f], aw - 8, ah - 10, 2.7), M + 4, M, aw - 8, ah);
+      doc.setDrawColor(228, 221, 212);
+      doc.line(M, y2, W - M, y2);
+      caja(encajar(vFrenteGola, [f], 112, bh - 10, 2.3), c[0], y2, 112, bh);
+      caja(encajar(vRebaje, [], 70, bh - 10, 2.8), c[1], y2, 70, bh);
+      F('bold', 8.6);
+      tx('Para armar', c[2], y2 + 5);
+      let y = y2 + 10.5;
+      pasosGola(f).forEach(t => {
+        F('normal', 7.4);
+        const l = doc.splitTextToSize(limpio(t), W - M - c[2] - 6);
+        doc.setFillColor(150, 98, 58);
+        doc.circle(c[2] + 0.7, y - 0.9, 0.5, 'F');
+        tx(l, c[2] + 2.6, y);
+        y += l.length * 3.3 + 1.2;
+      });
       continue;
     }
     if (q.tipo === 'otras') {

@@ -3,6 +3,7 @@ import { estado } from './estado.js';
 import { juntas, todas } from './datos.js';
 import { cajonesDe, vArmado, vCajon } from './armado.js';
 import { ubicable, vUbica } from './ubicacion.js';
+import { filasGola, pasosGola, vFila, vRebaje } from './gola.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
 import { corto, esc, fmt } from './base.js';
 
@@ -76,7 +77,17 @@ export function lista(d) {
             p =>
               `<figure class="pl-pared">` +
               aSvg(encajar(vPared, [p, e.H], Math.max(640, p.l / 6), 460, 11)) +
-              `<figcaption>Pared ${p.n} · ${fmt(p.l)} mm</figcaption></figure>`,
+              `<figcaption>Pared ${p.n} · ${fmt(p.l)} mm</figcaption></figure>` +
+              filasGola(e, p)
+                .map(
+                  f =>
+                    `<div class="pl-gola"><h4>Gola corrida · pared ${p.n}</h4><figure class="pl-pared">${aSvg(encajar(vFila, [f], 680, 380, 11))}` +
+                    `</figure><figure class="pl-reb">${aSvg(encajar(vRebaje, [], 260, 230, 11))}<figcaption>Rebaje, visto de lado</figcaption>` +
+                    `</figure><ul class="pl-notas">${pasosGola(f)
+                      .map(t => `<li>${esc(t)}</li>`)
+                      .join('')}</ul></div>`,
+                )
+                .join(''),
           )
           .join('') +
         `</div>`,

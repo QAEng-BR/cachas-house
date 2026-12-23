@@ -154,7 +154,7 @@ describe('Presupuesto y lista de precios', () => {
     assert.deepEqual([q.bisagra, q['riel-45'], q.led, q['led-perfil'], q.carpintero, q.ayudante, q.fijos, q.pegante, q.acarreo], [3, 2, 1.5, 1.5, 2, 1, 1.5, 1, 1.2]);   // costos fijos: 70 % de los días; acarreo: 1,2 viajes
     assert.equal(r.b['mel-blanca'], 1); assert.equal(r.b['mel-color'], undefined); assert.equal(r.b['cflex-blanco'], 4.36); assert.deepEqual([r.c.ranura, r.c.chaflan, r.c.sanduche, r.c['tubo-sop']], [2, 1, 2, 2], 'servicios como los cobra Madecentro: ranura y chaflán por pieza, reengruese por tablero');
     const sub = r.a.lineas.reduce((a, l) => a + l.sub, 0); assert.equal(Math.round(r.a.sub), Math.round(sub));
-    assert.equal(Math.round(r.a.total), Math.round(sub * 1.07 / 0.75), '5 % imprevistos + 2 % herramientas, ganancia 25 % del precio'); assert.equal(r.a.final, Math.round(sub * 1.07 / 0.75 / 10000) * 10000);
+    assert.equal(Math.round(r.a.total), Math.round(sub * 1.07 / 0.8), '5 % imprevistos + 2 % herramientas, ganancia 20 % del precio'); assert.equal(r.a.final, Math.round(sub * 1.07 / 0.8 / 10000) * 10000);
     assert.deepEqual(errores, []); await ctx.close();
   });
   it('precios de arranque: los de proveedor ya vienen, los de internet salen «por confirmar» y la mano de obra no está en el código', async () => {
@@ -198,7 +198,7 @@ describe('Presupuesto y lista de precios', () => {
     const d = JSON.parse((await db(page, 'taller-precios')).datos); assert.equal(d.precios.canasta, 9500); assert.equal(d.empresa.direccion, 'Calle de prueba 1');
     await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await espera(page, 300);
     assert.ok(pesos(await texto(page, '.pz-total b')) > 100000); const t0 = pesos(await texto(page, '.pz-total b'));
-    await page.fill('[data-pcfg=util]', '30'); await page.press('[data-pcfg=util]', 'Tab'); await espera(page, 200); assert.ok(pesos(await texto(page, '.pz-total b')) > t0, 'más ganancia, más precio');
+    assert.equal(await page.inputValue('[data-pcfg=util]'), '20', 'sale en 20 % y se puede cambiar'); await page.fill('[data-pcfg=util]', '30'); await page.press('[data-pcfg=util]', 'Tab'); await espera(page, 200); assert.ok(pesos(await texto(page, '.pz-total b')) > t0, 'más ganancia, más precio');
     assert.deepEqual(errores, []); await ctx.close();
   });
 });

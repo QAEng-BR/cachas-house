@@ -24,7 +24,8 @@ function comoSeArma(x, m, R, led) {
     o.push(
       `Rebaje en L arriba, adelante, en ${g.i && g.d ? 'los dos laterales' : 'el lateral ' + (g.i ? 'izquierdo' : 'derecho')}: ` +
         `${ra} mm hacia adentro y ${rb} mm hacia abajo.` +
-        (g.i && g.d ? '' : ' El otro va completo: es la punta y tapa la gola.'),
+        (g.i && g.d ? '' : ' El otro va completo: es la punta y tapa la gola.') +
+        ' Se corta en el taller y queda sin canto.',
     );
     o.push('La gola de arriba no va en este módulo: es una sola pieza para toda la fila y se pone con los muebles ya unidos.');
   }

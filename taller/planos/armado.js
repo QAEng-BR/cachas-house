@@ -108,7 +108,8 @@ const dentro = (pt, pol) => {
   }
   return true;
 };
-function pintarCajas(L, P, F, u, marcas = []) {
+/* marcas = puntos señalados a mano; solo = qué piezas llevan nombre (todas si no se dice) */
+export function pintarCajas(L, P, F, u, marcas = [], solo = null) {
   const pr = (x, y, z) => [x + (F - z) * KX, y + (F - z) * KY],
     caras = [];
   ordenar(P).forEach(b => {
@@ -130,6 +131,7 @@ function pintarCajas(L, P, F, u, marcas = []) {
   /* un punto a la vista de cada pieza, para señalarla */
   const pts = {};
   caras.forEach((c, i) => {
+    if (solo && !solo.test(c.n)) return;
     const [a, b, , d] = c.pol,
       area = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]));
     for (const s of [0.72, 0.5, 0.88, 0.28, 0.12])
@@ -196,7 +198,7 @@ export function vCajon(c, u) {
   return marco(nom, L, W, c.alto, c.prof, u, et);
 }
 /* recuadro: lo que crece con la letra (ex, ey) y lo que crece con el mueble (mw, mh) */
-function marco(t, L, W, H, F, u, et) {
+export function marco(t, L, W, H, F, u, et) {
   const mw = W + F * KX,
     mh = H + F * KY,
     ex = 3.4 + et / u + 0.6,

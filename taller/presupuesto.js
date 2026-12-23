@@ -6,7 +6,7 @@
    Fórmula (hoja "Calculador de costos" + reglas de Nicolás):
      subtotal = materiales + herrajes + iluminación + adicionales + trabajadores
      total    = (subtotal + imprevistos % + herramientas %) / (1 − ganancia %)        → ganancia sobre el precio de venta
-   Por defecto imprevistos 5 %, herramientas 2 %, ganancia 25 % (cuestionario de Nicolás, 91); se cambian en cada cotización.
+   Por defecto imprevistos 5 %, herramientas 2 %, ganancia 20 % (Brahian, 2026-12-23; el cuestionario decía 25); se cambian en cada cotización.
    Láminas: área de piezas / (lámina × (1 − desperdicio 15 %)), redondeado a media lámina, por cada color. */
 (function () {
   const B = () => window.CHBiblio;
@@ -87,7 +87,7 @@
     ['trabajadores', 'Trabajadores'],
     ['meson', 'Mesón en piedra (precio al cliente, va aparte)'],
   ];
-  const CFG = { imprev: 5, herr: 2, util: 25, desperdicio: 15, anticipo: 60, validez: 30, acarreo: true, descuento: 0, inox: false };
+  const CFG = { imprev: 5, herr: 2, util: 20, desperdicio: 15, anticipo: 60, validez: 30, acarreo: true, descuento: 0, inox: false };
   const CANTO_MAS = 1.09; // en las facturas se compra 9 % más canto del que se pega: puntas y sobrantes de rollo
   const VIAJES = 1.2; // acarreo: así se cobra en las cotizaciones del taller
 

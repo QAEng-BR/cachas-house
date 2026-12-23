@@ -467,7 +467,7 @@ body.c3-on { overflow: hidden; }
 .pl-pared { margin: .9rem 0 0; overflow-x: auto; background: white; border: 1px solid var(--border); border-radius: 14px; padding: .5rem; } .pl-pared figcaption { font-size: .82rem; font-weight: 600; color: var(--muted); position: sticky; left: 0; }
 .pl-det summary { cursor: pointer; font-weight: 700; padding: .5rem 0; color: var(--accentdk); }
 .pl-u-pared { fill: #FAF9F7; stroke: #CDC8C2; } .pl-u-mod { fill: white; stroke: #969189; } .pl-u-tv { fill: #E1DFDC; stroke: #969189; } .pl-u-on { fill: #F08074; stroke: #A01C14; stroke-width: 1.6px; vector-effect: non-scaling-stroke; }
-.pl-costura { stroke: #CDB594; stroke-width: 6; } .pl-top { fill: #F7EEE1; stroke: #5A4632; } .pl-der { fill: #CDB594; stroke: #5A4632; } .pl-fre { fill: #E9D8BF; stroke: #5A4632; } .pl-t.pieza { fill: #2B2622; }
+.pl-on { fill: #F08074; stroke: #A01C14; } .pl-costura { stroke: #CDB594; stroke-width: 6; } .pl-top { fill: #F7EEE1; stroke: #5A4632; } .pl-der { fill: #CDB594; stroke: #5A4632; } .pl-fre { fill: #E9D8BF; stroke: #5A4632; } .pl-t.pieza { fill: #2B2622; }
 .pl-svg { display: block; max-width: none; font-family: var(--sans); }
 .pl-tabla { fill: #ECDECB; stroke: #5A4632; } .pl-frente { fill: #FAF4EB; stroke: #785A3C; } .pl-caja, .pl-fondo { fill: white; stroke: #3C3630; } .pl-fondo6 { fill: #D6C4AC; stroke: #5A4632; } .pl-vidrio { fill: #E4F0F5; stroke: #5A8296; } .pl-equipo { fill: #F0F0F0; stroke: #828282; }
 .pl-metal { fill: #CDD2D6; stroke: #6E7378; } .pl-luz { fill: #FFD65A; } .pl-negro { fill: #3C3C3C; } .pl-cota { stroke: #1F4E79; } .pl-guia { stroke: #96AFC8; } .pl-guion { stroke: #A08C78; stroke-dasharray: 14 10; }
