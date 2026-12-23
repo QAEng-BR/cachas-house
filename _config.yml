@@ -5,5 +5,5 @@ exclude:
   - tests/
   - docs/
   - firebase/
-  - Costos.xlsx
+  - Costos*.xlsx
   - costos.md

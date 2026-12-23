@@ -6,6 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { codigo, leer as leerCostos, PRIVADAS, publico } from './herramientas/costos.mjs';
 
 const RAIZ = fileURLToPath(new URL('../taller/', import.meta.url));
 const archivos = async () => (await readdir(RAIZ, { recursive: true })).map(f => f.split(path.sep).join('/')).filter(f => f.endsWith('.js') && !f.startsWith('vendor/'));
@@ -35,6 +36,12 @@ describe('Código del taller', () => {
     const t = await leer('sw.js'), SHELL = new Function(t.slice(t.indexOf('const SHELL'), t.indexOf('const STATIC_HOSTS')) + 'return SHELL;')();
     const hay = (await archivos()).filter(f => f !== 'sw.js').map(f => './' + f).sort(); assert.deepEqual(SHELL.filter(f => f.endsWith('.js') && !f.startsWith('./vendor/')).sort(), hay); assert.equal(new Set(SHELL).size, SHELL.length);
     for (const f of SHELL.filter(x => x !== './')) await readFile(RAIZ + f);
+  });
+  it('costos.md del repo es público: sin mano de obra ni costos fijos, y con los mismos precios que trae la app', async () => {
+    const md = await readFile(new URL('../costos.md', import.meta.url), 'utf8'), d = leerCostos(md);
+    assert.deepEqual(d.filas.filter(f => PRIVADAS.includes(f.clave)), []); assert.doesNotMatch(md, /Carpintero|Ayudante|administrativos|costo fijos/i);
+    assert.equal(codigo(d), await leer('propuestas/precios-base.js')); assert.equal(publico(md), md);
+    const priv = md + '\n## Privado: mano de obra y costos fijos\n\n| Clave | Producto | Precio | Unidad | Origen |\n|---|---|---:|---|---|\n| carpintero | Carpintero | 1.000 | día | Privado |\n'; assert.equal(publico(priv), md);
   });
   it('los tipos no tienen errores (npm run tipos)', async () => {
     const [cod, sale] = await new Promise(ok => execFile(process.execPath, [fileURLToPath(new URL('./node_modules/typescript/bin/tsc', import.meta.url)), '-p', fileURLToPath(new URL('./tsconfig.json', import.meta.url))], { maxBuffer: 1e7 }, (e, out) => ok([e ? e.code : 0, out])));

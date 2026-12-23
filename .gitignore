@@ -2,8 +2,8 @@
 .vscode/
 node_modules/
 *.log
-Costos.xlsx
-costos.md
+Costos*.xlsx
+costos-*.md
 _build_*.py
 Claude outputs/
 test-results/
