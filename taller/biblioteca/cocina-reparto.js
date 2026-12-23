@@ -21,13 +21,21 @@ export function distribuirCocina(L, H, bl, cfg = {}, esq = {}) {
     fueraA = [];
   for (const b of bl) {
     if (b.t === 'nevera') {
-      const a = cl(b.d - R.nevera.holgura - G, 0, L),
-        z = cl(b.d + b.w + R.nevera.holgura + G, 0, L);
+      /* donde la cocina sigue al lado va una tabla de piso a techo y de ahí arrancan los muebles; contra la pared no lleva nada */
+      const h0 = cl(b.d - R.nevera.holgura, 0, L),
+        h1 = cl(b.d + b.w + R.nevera.holgura, 0, L),
+        sigue = (p, q) => p >= ini && q <= fin && !bl.some(o => /^(puerta|columna)$/.test(o.t) && o.d < q && o.d + o.w > p),
+        izq = sigue(h0 - G - R.bajo.anchoMin, h0),
+        der = sigue(h1, h1 + G + R.bajo.anchoMin),
+        a = izq ? h0 - G : h0,
+        z = der ? h1 + G : h1;
       fuera.push([a, z]);
       const hn = H - ((b.alto || 1800) + 50);
-      if (hn >= 250) fijosA.push({ x: a, w: z - a, tipo: 'sobre-nevera', fijo: 'nevera', y0: H - hn, h: hn });
-      else fueraA.push([a, z]); // (57) mueble encima de la nevera
-      fijosB.push({ x: a, w: z - a, tipo: '_nevera', nevera: b });
+      if (hn >= 250) fijosA.push({ x: h0, w: h1 - h0, tipo: 'sobre-nevera', fijo: 'nevera', y0: H - hn, h: hn });
+      else fueraA.push([h0, h1]); // (57) mueble encima de la nevera
+      if (izq) fueraA.push([a, h0]);
+      if (der) fueraA.push([h1, z]);
+      fijosB.push({ x: a, w: z - a, tipo: '_nevera', nevera: b, tablas: (izq ? [a] : []).concat(der ? [h1] : []) });
     } else if (b.t === 'lavaplatos' || b.t === 'estufa' || b.t === 'horno') {
       const W = Math.max(b.w, b.t === 'lavaplatos' ? R.bajo.fregadero : 600),
         c = b.d + b.w / 2;
@@ -82,7 +90,10 @@ export function distribuirCocina(L, H, bl, cfg = {}, esq = {}) {
   for (const [a, b] of libres) {
     const W = b - a;
     if (W < R.bajo.anchoMin) {
-      if (W > 0) rellenos.push({ x: a, w: W, zona: 'bajo' });
+      const suelta = fijosB.some(
+        m => m.nevera && ((Math.abs(m.x - b) < 1 && !m.tablas.includes(m.x)) || (Math.abs(m.x + m.w - a) < 1 && !m.tablas.includes(a - G))),
+      ); // entre la nevera y la pared no va relleno: es aire
+      if (W > 0 && !suelta) rellenos.push({ x: a, w: W, zona: 'bajo' });
       continue;
     }
     const auto = Math.max(1, Math.ceil(W / 900));
@@ -175,7 +186,18 @@ export function despieceCocina(lay, H) {
   for (const m of lay.bajos) {
     if (m.tipo === '_nevera') {
       ds.push({
-        piezas: [pz('Lateral de nevera (piso a techo)', 2, H - R.bajo.zocalo, 600, CANTO.frente, 'quedan a la vista')],
+        piezas: m.tablas.length
+          ? [
+              pz(
+                'Tabla de nevera, piso a techo',
+                m.tablas.length,
+                H,
+                R.nevera.fondo,
+                CANTO.frente,
+                'a la vista, entre la nevera y los muebles',
+              ),
+            ]
+          : [],
         herrajes: [],
       });
       continue;

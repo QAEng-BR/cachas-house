@@ -165,9 +165,8 @@ export function svgCocina(e, p, z, Y, u, H) {
   }
   for (const m of lay.bajos) {
     if (m.tipo === '_nevera') {
-      s +=
-        `<rect class="cz-mod" x="${m.x}" y="${Y(H)}" width="${RB.grosor}" height="${H - lay.Z}"/><rect class="cz-mod"` +
-        ` x="${m.x + m.w - RB.grosor}" y="${Y(H)}" width="${RB.grosor}" height="${H - lay.Z}"/>`;
+      for (const x of m.tablas)
+        s += `<rect class="cz-mod${estado.CER ? estado.MAD2 : ''}" x="${x}" y="${Y(H)}" width="${RB.grosor}" height="${H}"/>`;
       continue;
     }
     bi++;

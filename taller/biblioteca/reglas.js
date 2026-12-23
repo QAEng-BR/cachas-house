@@ -33,7 +33,7 @@ export const R = {
   /* gola: perfil en L con dos tiras de 70. Descuenta 40 a la puerta y 35 a cada frente de cajón */
   gola: { tira: 70, puerta: 40, cajon: 35, rebaje: [75, 80] }, // rebaje en L de los laterales para que pase la gola corrida: hacia adentro × hacia abajo
   maxCajonesBajo: 3, // (40–46) riel oculto, caja de cajón toda en 15 mm
-  nevera: { holgura: 50 }, // (56) 50 mm por lado
+  nevera: { holgura: 20, fondo: 600 }, // 20 mm por lado para que respire (Brahian, 2026-12-22; el cuestionario decía 50)
   relleno: 40, // (58) 30–50 mm contra pared o esquina
   bisagras: alto => (alto <= 900 ? 2 : alto <= 1600 ? 3 : 4), // (60) cazoleta 35 mm cierre lento (61)
   patas: ancho => (ancho > 800 ? 6 : 4), // (63)

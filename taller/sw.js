@@ -3,7 +3,7 @@
      con internet carga la última versión publicada; sin internet usa la copia guardada.
    · SDK de Firebase y fuentes (URLs con versión fija): primero la copia guardada.
    · Los datos (Firebase Realtime Database / Auth) nunca pasan por aquí: siempre en vivo. */
-const CACHE = 'cachas-taller-v13';
+const CACHE = 'cachas-taller-v14';
 const SHELL = ['./', './index.html', './cotizar.css', './manifest.webmanifest', './version.json', '../images/logo/logo-light.png'];
 SHELL.push(...['icon-180.png', 'icon-192.png', 'icon-512.png', 'colores.jpg'].map(f => './img/' + f));
 SHELL.push(...['three.min.js', 'jspdf.umd.min.js', 'poppins.js'].map(f => './vendor/' + f));

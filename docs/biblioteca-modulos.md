@@ -37,7 +37,7 @@ Todo en milímetros.
 - Cajones: riel oculto tipo Tandem/Blum (40) de 350 / 400 / 450 mm (41), holgura 10 mm (42), caja toda en 15 mm (43), máximo 3 cajones por bajo (46).
 - Módulo de 3 cajones: por fuera 2 cajones iguales; el de arriba tiene por dentro un cajón cubiertero (44).
 - Alacenas: fondo 330 mm (47), hasta el techo (48), a 600 mm del mesón (49). Bisagra normal o abatible con pistón según el diseño (50). Atornilladas por el amarre trasero (51). Campana: depende (52). Entrepaños según el alto, uno cada 300 mm aprox. (53).
-- Torres: depende del alto (54). Nevera: 50 mm de holgura por lado (56); alacena encima con laterales hasta el piso (57).
+- Torres: depende del alto (54). Nevera: **20 mm de aire por lado** (22 dic 2026; antes 50) con mueble encima; donde sigue la cocina va **una tabla de piso a techo del color de arriba** y de ahí arrancan los bajos. Contra la pared no lleva tabla.
 - Relleno de 30–50 mm contra pared o esquina (58). Remate contra el techo con cornisa / tapa superior (59).
 
 ## Herrajes

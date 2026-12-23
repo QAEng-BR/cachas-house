@@ -147,7 +147,7 @@ export function modulo(gr, m, esp, F, cache, movs, luces) {
         tipo: abat ? 'abatible' : 'puerta',
         obj: pv,
         eje: abat ? 'x' : 'y',
-        max: abat ? -1.35 : (izq ? -1 : 1) * 1.75,
+        max: abat ? -1.35 : (izq ? -1 : 1) * (Math.PI / 2), // a 90°: más abiertas se atraviesan con las de al lado
         t: 0,
         a: 0,
       };

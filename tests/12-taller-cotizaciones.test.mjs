@@ -228,7 +228,7 @@ describe('Cotizaciones · planta y frente', () => {
     assert.equal(await page.$eval(`[data-kb="${kb}"]`, e => e.value), 'cajones3');
     assert.ok(await page.$$eval('#cz-svgf .cz-vid', e => e.length) > 0, 'vitrina de vidrio');
     const desp = await despiece(page);
-    for (const t of [/Escurridor de platos/, /Organizador cubiertero/, /Riel oculto 450 mm/, /Amarre/, /Lateral de nevera/, /Puerta de vidrio con marco de aluminio/]) assert.match(desp, t);
+    for (const t of [/Escurridor de platos/, /Organizador cubiertero/, /Riel oculto 450 mm/, /Amarre/, /Tabla de nevera, piso a techo/, /Puerta de vidrio con marco de aluminio/]) assert.match(desp, t);
     await espera(page, 800);
     const pared = Object.values((await datos(page, id)).espacios.find(x => x.tipo === 'cocina').paredes)[0];
     assert.equal(pared.mod.b[kb], 'cajones3'); assert.equal(pared.mod.a[ka], 'vitrina');

@@ -24,7 +24,7 @@ export function escena(e) {
       meson = lay.meson;
       for (const m of lay.bajos) {
         if (m.tipo === '_nevera') {
-          for (const x of [m.x, m.x + m.w - G]) mods.push({ x, w: G, y: 0, h: H, f: 600, color: col[m.key] || base, solido: true, it: [] });
+          for (const x of m.tablas) mods.push({ x, w: G, y: 0, h: H, f: RB.nevera.fondo, color: arriba, solido: true, it: [] });
           continue;
         }
         const torre = /^torre/.test(m.tipo),
@@ -48,12 +48,11 @@ export function escena(e) {
       for (const m of lay.altos) {
         if (m.tipo === 'ninguna') continue;
         const h = m.h || lay.alac1 - lay.alac0,
-          en = m.fijo === 'nevera' ? G + 1 : 0,
-          w = m.w - 2 * en,
+          w = m.w,
           d = B().moduloCocina(m.tipo, 'alto', w, h, { campana: lay.campana, sinPanel: !!m.y0 });
         mods.push({
           k: m.key,
-          x: m.x + en,
+          x: m.x,
           w,
           y: m.y0 || lay.alac0,
           h,

@@ -31,13 +31,14 @@ export function partesPared(e, p) {
     let b = 0,
       a = 0;
     for (const m of lay.bajos)
-      m.tipo === '_nevera'
-        ? add('', '', 'bajos', 'Laterales de la nevera', base, D({ bajos: [m] }), { n: 0, m })
-        : add(m.key, 'B' + ++b, 'bajos', CHBiblio.BAJOS[m.tipo] || 'Mueble bajo', base, D({ bajos: [m] }), {
-            m,
-            torre: /^torre/.test(m.tipo),
-          });
+      if (m.tipo !== '_nevera')
+        add(m.key, 'B' + ++b, 'bajos', CHBiblio.BAJOS[m.tipo] || 'Mueble bajo', base, D({ bajos: [m] }), {
+          m,
+          torre: /^torre/.test(m.tipo),
+        });
     for (const g of lay.golas) add('', '', 'bajos', 'Gola superior corrida', base, g, { n: 0 });
+    for (const m of lay.bajos)
+      if (m.tipo === '_nevera' && m.tablas.length) add('', '', 'alacenas', 'Tabla de la nevera', arriba, D({ bajos: [m] }), { n: 0, m });
     for (const m of lay.altos) {
       a++;
       if (m.tipo !== 'ninguna') add(m.key, 'A' + a, 'alacenas', CHBiblio.ALTAS[m.tipo] || 'Alacena', arriba, D({ altos: [m] }), { m });

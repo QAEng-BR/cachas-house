@@ -54,4 +54,13 @@ describe('Despiece como lo hace el taller', () => {
     assert.equal(r.tres.m, '01 11 10', 'el del medio lleva rebaje en los dos; las puntas solo por dentro'); assert.equal(r.corte.m, '01 10 - - - 01 10', 'nevera y horno cortan la gola'); assert.deepEqual(r.corte.g, [[[2, 1170, 70]], [[2, 1270, 70]]]);
     assert.deepEqual(r.larga.g, [[[2, 1785, 70], [2, 1785, 70]]], 'más larga que la lámina: empalme en la unión de dos muebles'); assert.deepEqual(r.solo, [[2, 570]], 'un mueble solo lleva su gola'); assert.deepEqual(errores, []); await ctx.close();
   });
+  it('nevera: 2 cm de aire por lado y una tabla de piso a techo, del color de arriba, solo donde sigue la cocina; ahí arrancan los muebles', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() }); await page.waitForFunction(() => window.CHPropuestas);
+    const r = await page.evaluate(() => { const B = CHBiblio, H = 2400, f = (L, d, mas = []) => { const l = B.distribuirCocina(L, H, [{ t: 'nevera', d, w: 700, piso: 0, alto: 1800 }, ...mas], {}, {}), n = l.bajos.find(m => m.nevera), s = l.altos.find(m => m.tipo === 'sobre-nevera'); return { t: n.tablas, s: [s.x, s.w], izq: l.bajos.filter(m => m.x < n.x).map(m => m.x + m.w).pop(), der: (l.bajos.find(m => m.x > n.x) || {}).x, rel: l.rellenos.filter(q => q.zona === 'bajo').length, pz: B.despieceCocina(l, H).piezas.filter(p => /nevera/.test(p.nombre)).map(p => [p.cant, p.largo, p.ancho]) }; };
+      const Q = CHCotizar.int, e = { id: 'x', tipo: 'cocina', techo: H, color: 'Taupe', color2: 'Nogal Europeo', tramos: Q.plantilla('cocina', 'lineal'), bloques: [], paredes: {} }; e.bloques = [{ id: 'n', t: 'nevera', p: Q.paredes(e)[0].s.id, d: 20, w: 700, piso: 0, alto: 1800 }];
+      const parte = Q.partesPared(e, Q.paredes(e)[0]).find(x => /nevera/.test(x.nombre) && !x.k), sol = CHPropuestas.escena(e).marcos[0].mods.filter(m => m.solido && m.w === 15);
+      return { pared: f(3600, 20), medio: f(4000, 1500), fin: f(3600, 2880), puerta: f(3600, 20, [{ t: 'puerta', d: 760, w: 800, piso: 0, alto: 2000 }]), color: parte.color, sol: sol.map(m => [m.x, m.y, m.h, m.color]) }; });
+    assert.deepEqual(r.pared, { t: [740], s: [0, 740], der: 755, rel: 0, pz: [[1, 2400, 600]], izq: undefined }); assert.deepEqual([r.medio.t, r.medio.s, r.medio.izq, r.medio.der, r.medio.pz], [[1465, 2220], [1480, 740], 1465, 2235, [[2, 2400, 600]]]);
+    assert.deepEqual([r.fin.t, r.fin.s, r.fin.izq, r.fin.pz], [[2845], [2860, 740], 2845, [[1, 2400, 600]]]); assert.deepEqual(r.puerta.t, [], 'si al lado hay una puerta no hay cocina que separar'); assert.equal(r.color, 'Nogal Europeo'); assert.deepEqual(r.sol, [[740, 0, 2400, 'Nogal Europeo']]); assert.deepEqual(errores, []); await ctx.close();
+  });
 });
