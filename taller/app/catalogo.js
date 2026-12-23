@@ -49,10 +49,13 @@ export const UNIDADES = {
   cajas: 'caja',
   paquetes: 'paquete',
   metros: 'metro',
+  milímetros: 'milímetro',
+  pulgadas: 'pulgada',
   rollos: 'rollo',
   galones: 'galón',
   litros: 'litro',
   kilos: 'kilo',
+  gramos: 'gramo',
 };
 export const esMadera = it => !it || !it.material || String(it.material).split('|')[0] === MATERIAL;
 /* ID opcional de cada tabla: las reglas publicadas no tienen ese campo, así que va en material = 'Melamina|ID' */

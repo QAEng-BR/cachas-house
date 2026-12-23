@@ -1,7 +1,7 @@
 /* Inventario de melamina RH (agrupado por color) e historial de movimientos. */
 import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
-import { entorno, abrir, entrar, texto, espera, db } from './support/helpers.mjs';
+import { entorno, abrir, entrar, texto, espera, db, CEL } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
 
 let env;
@@ -461,6 +461,20 @@ describe('Taller · otros elementos del inventario (herrajes, cantos…)', () =>
     await ctx.close();
   });
 
+  it('gramos, milímetros y pulgadas: se agregan, se sacan, el historial lo dice en singular o plural y al editar conservan su unidad', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conInventario(), viewport: CEL }); await alOtros(page);
+    await nuevoOtro(page, { cat: 'Pegantes', nombre: 'Colbón en polvo', unidad: 'gramos', qty: '2500' });
+    await nuevoOtro(page, { nombre: 'Perfil aluminio', marca: 'Hettich', unidad: 'milímetros', qty: '25400' });
+    await nuevoOtro(page, { cat: 'Otros', nombre: 'Manguera', unidad: 'pulgadas', qty: '12' });
+    assert.deepEqual(await filas(page), ['Perfil aluminio | Hettich · milímetros = 25400', 'Colbón en polvo | gramos = 2500', 'Manguera | pulgadas = 12']);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe en el celular');
+    const inv = Object.entries(await db(page, 'taller/inventario')), id = c => inv.find(([, x]) => x.color === c)[0]; assert.equal(inv.find(([, x]) => x.color === 'Perfil aluminio')[1].material, 'Herrajes|milímetros');
+    for (const [c, n, dice] of [['Colbón en polvo', '500', /Salieron 500 gramos/], ['Perfil aluminio', '1200', /Salieron 1200 milímetros/], ['Manguera', '1', /1 pulgada\b/]]) {
+      await page.click(`[data-q=out][data-id="${id(c)}"]`); await espera(page, 300); await page.fill('#m-qty', n); await page.click('#m-save'); await espera(page, 350); assert.match(await texto(page, '#toast'), dice);
+    }
+    await page.click(`.item-main[data-open="${id('Perfil aluminio')}"]`); await espera(page, 300); await page.click('#m-edit'); await espera(page, 350); assert.equal(await page.inputValue('#ot-unidad'), 'milímetros'); assert.equal(await page.inputValue('#ot-qty'), '24200');
+    assert.deepEqual(errores, []); await ctx.close();
+  });
   it('sacar para un proyecto, no dejar sacar de más, y queda en el historial con su unidad', async () => {
     const s = conInventario();
     s.taller.inventario.h1 = { material: 'Herrajes|pares', marca: 'Hettich', color: 'Bisagra cierre lento', tipo: 'estandar', largo: 1, ancho: 1, cantidad: 10 };
