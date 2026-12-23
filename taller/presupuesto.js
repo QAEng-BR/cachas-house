@@ -1,5 +1,5 @@
 /* Presupuesto de una cotización (Cachas Taller): convierte el despiece de la biblioteca en láminas, cantos, herrajes, luz LED y
-   mano de obra, y les pone precio con la lista de precios del taller (la misma hoja "Base de datos precios" de Costos.xlsx).
+   mano de obra, y les pone precio con la lista de precios del taller (costos.md).
    Aquí solo están los nombres de cada partida: los precios de proveedor de arranque están en propuestas/precios-base.js y los que cargue
    el jefe, con la mano de obra y los costos fijos, en Firebase (taller-precios, solo jefes).
 
@@ -18,7 +18,7 @@
       .replace(/\s+/g, ' ')
       .trim();
 
-  /* partidas: [clave, nombre en Costos.xlsx (o nuestro si no está), categoría, unidad] */
+  /* partidas: [clave, nombre, categoría, unidad] */
   const PARTIDAS = [
     ['mel-color', 'Melamina de color', 'madera', 'lámina'],
     ['mel-blanca', 'Melamina blanca', 'madera', 'lámina'],
@@ -90,36 +90,6 @@
   const CFG = { imprev: 5, herr: 2, util: 20, desperdicio: 15, anticipo: 60, validez: 30, acarreo: true, descuento: 0, inox: false };
   const CANTO_MAS = 1.09; // en las facturas se compra 9 % más canto del que se pega: puntas y sobrantes de rollo
   const VIAJES = 1.2; // acarreo: así se cobra en las cotizaciones del taller
-
-  /* ─── lista de precios desde Costos.xlsx (CHXlsxLeer.leer) ─── */
-  function desdeExcel(libro) {
-    const hoja = libro.hojas.find(h => norm(h.nombre) === 'base de datos precios') || libro.hojas[0];
-    if (!hoja) throw new Error('El Excel no tiene la hoja "Base de datos precios".');
-    const porNombre = {};
-    hoja.filas.forEach(f => {
-      if (f && typeof f[1] === 'string' && typeof f[2] === 'number') porNombre[norm(f[1])] = f[2];
-    });
-    // costos fijos por día: si la celda es fórmula sin valor guardado, se suma la fila (arriendo, servicios, …) / 30
-    const ff = hoja.filas.find(f => f && norm(f[1]).startsWith('costo fijos'));
-    if (ff && typeof ff[2] !== 'number') {
-      const s = ff
-        .slice(4, 13)
-        .filter(v => typeof v === 'number')
-        .reduce((a, b) => a + b, 0);
-      if (s) porNombre[norm(ff[1])] = Math.round(s / 30);
-    }
-    const precios = {},
-      encontrados = [];
-    for (const p of PARTIDAS) {
-      const v = porNombre[norm(p[1])];
-      if (typeof v === 'number') {
-        precios[p[0]] = v;
-        encontrados.push(p[0]);
-      }
-    }
-    if (!encontrados.length) throw new Error('No encontré precios en el Excel: revisa que sea Costos.xlsx (hoja "Base de datos precios").');
-    return { precios, encontrados };
-  }
 
   /* ─── cantidades de una parte del despiece {color, d: {piezas, herrajes}} ─── */
   const esBlanco = c => norm(c) === 'blanco';
@@ -301,5 +271,5 @@
         }))
       : [];
   const cop = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
-  window.CHPresu = { PARTIDAS, DEF, CATS, CFG, desdeExcel, cantidades, espacio, cotizacion, diasSugeridos, mesones, cop, norm };
+  window.CHPresu = { PARTIDAS, DEF, CATS, CFG, cantidades, espacio, cotizacion, diasSugeridos, mesones, cop, norm };
 })();

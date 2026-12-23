@@ -6,3 +6,4 @@ exclude:
   - docs/
   - firebase/
   - Costos.xlsx
+  - costos.md

@@ -21,8 +21,8 @@ export function vPresu(c, r, ok) {
     (!ok
       ? `<div class="pz-aviso"><b>` +
         `Faltan precios para cotizar:</b> ${faltaBase().map(esc).join(', ')}. ` +
-        `Cárgalos una vez desde Costos.xlsx o escríbelos en la lista, y los totales salen solos.<button` +
-        ` class="btn btn-sm" type="button" data-ir="cotizar-precios">Cargar precios</button></div>`
+        `Escríbelos una sola vez y los totales salen solos.<button` +
+        ` class="btn btn-sm" type="button" data-ir="cotizar-precios">Escribir precios</button></div>`
       : '') +
     `<section class="pz-presu"><div class="h-sec"><h2>Presupuesto</h2><button class="cz-link" type="button"` +
     ` data-ir="cotizar-precios">Lista de precios</button></div> ` +

@@ -15,17 +15,18 @@ export async function entorno() {
 }
 
 /* Abre una página con datos iniciales propios. Devuelve { page, errores }. */
-export async function abrir(env, ruta, { seed = {}, viewport = CEL, google = null, sw = false, ctxOpts = {}, todo = false } = {}) {
+export async function abrir(env, ruta, { seed = {}, viewport = CEL, google = null, sw = false, ctxOpts = {}, todo = false, antes = null } = {}) {
   const ctx = await env.browser.newContext({ viewport, serviceWorkers: sw ? 'allow' : 'block', acceptDownloads: true, ...ctxOpts });
   await ctx.addInitScript(([s, g]) => { window.__CH_SEED__ = s; if (g) window.__CH_GOOGLE__ = g; }, [seed, google]);
   if (todo) await ctx.addInitScript(() => { try { if (!localStorage.getItem('ch-cz-todo')) localStorage.setItem('ch-cz-todo', '1'); } catch (x) { /* página sin almacenamiento */ } });   // cotizar: todas las tarjetas a la vista
   await ctx.route(/^https?:\/\/(?!localhost)/, r => r.abort());          // nada sale a internet (fuentes, etc.)
+  if (antes) await antes(ctx);
   const page = await ctx.newPage();
   const errores = [];
   page.on('pageerror', e => errores.push(e.message));
   page.on('dialog', d => d.accept());
   page.on('console', m => { if (m.text().startsWith('[reglas]')) errores.push(m.text()); });
-  await page.goto(env.srv.url + ruta);
+  await page.goto(ruta.startsWith('about:') ? ruta : env.srv.url + ruta);
   /* al cerrar, la prueba falla si la app intentó algo que las reglas reales de Firebase rechazan */
   const cerrar = ctx.close.bind(ctx);
   ctx.close = async () => {

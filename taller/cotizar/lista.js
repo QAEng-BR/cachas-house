@@ -15,15 +15,10 @@ function resumenEsp(c) {
     .map(([t, k]) => (k > 1 ? k + ' ' + (t === 'closet' ? 'closets' : TIPOS[t].n.toLowerCase() + 's') : TIPOS[t].n))
     .join(' · ');
 }
+const DM = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short' }); // uno solo: crear el formato en cada tarjeta es lo que más demora
 export function hace(t) {
   const m = Math.round((Date.now() - (t || 0)) / 60000);
-  return m < 1
-    ? 'ahora'
-    : m < 60
-      ? 'hace ' + m + ' min'
-      : m < 1440
-        ? 'hace ' + Math.round(m / 60) + ' h'
-        : new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  return m < 1 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : DM.format(new Date(t));
 }
 export function vLista() {
   return (

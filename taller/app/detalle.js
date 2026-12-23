@@ -1,7 +1,7 @@
 /* Un proyecto abierto. */
 import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
-import { $, STAGES, esc, hay, isJefe } from './nucleo.js';
+import { $, STAGES, esc, hay, isJefe, pinta } from './nucleo.js';
 import { cuando, dia, difTxt, fecha, pct, plural, stageOf, tiempos, waDigits } from './formato.js';
 import { terminadosHtml } from './avance.js';
 import { renderAvisoCliente } from './avisos.js';
@@ -49,16 +49,19 @@ export function renderDetail() {
     faltan = Math.max(0, total - hechos);
   $('d-av-hint').textContent = total ? pct(hechos, total) + '% listo' : '';
   const addBtn = isJefe() ? `<button class="av-add" type="button" id="av-add">+ Agregar módulo al proyecto</button>` : '';
-  $('d-avance').innerHTML = !total
-    ? `<div class="empty" style="padding:1rem">` +
-      (isJefe() ? 'Este proyecto todavía no tiene módulos.' : 'Nicolás todavía no ha puesto el número de módulos.') +
-      `</div>${addBtn}`
-    : `<div class="av-top"><div class="av-num">${hechos} <small>de ${total} hechos</small></div> <div` +
-      ` class="av-left ${faltan ? '' : 'ok'}">${faltan ? 'faltan ' + faltan : '¡todos listos!'}</div></div> <div` +
-      ` class="bar"><i style="width:${pct(hechos, total)}%"></i></div> <div class="av-btns"> <button class="av-minus"` +
-      ` type="button" id="av-minus" aria-label="Quitar un módulo hecho" ${hechos ? '' : 'disabled'}>−</button> <button` +
-      ` class="btn" type="button" id="av-plus" ${faltan ? '' : 'disabled'}>+ Terminamos un módulo</button> </div>` +
-      `${addBtn}${terminadosHtml(estado.current, a)}`;
+  pinta(
+    $('d-avance'),
+    !total
+      ? `<div class="empty" style="padding:1rem">` +
+          (isJefe() ? 'Este proyecto todavía no tiene módulos.' : 'Nicolás todavía no ha puesto el número de módulos.') +
+          `</div>${addBtn}`
+      : `<div class="av-top"><div class="av-num">${hechos} <small>de ${total} hechos</small></div> <div` +
+          ` class="av-left ${faltan ? '' : 'ok'}">${faltan ? 'faltan ' + faltan : '¡todos listos!'}</div></div> <div` +
+          ` class="bar"><i style="width:${pct(hechos, total)}%"></i></div> <div class="av-btns"> <button class="av-minus"` +
+          ` type="button" id="av-minus" aria-label="Quitar un módulo hecho" ${hechos ? '' : 'disabled'}>−</button> <button` +
+          ` class="btn" type="button" id="av-plus" ${faltan ? '' : 'disabled'}>+ Terminamos un módulo</button> </div>` +
+          `${addBtn}${terminadosHtml(estado.current, a)}`,
+  );
 
   /* tiempos */
   const t = tiempos(estado.current),
@@ -104,7 +107,7 @@ export function renderDetail() {
       ` <div class="trow"><span>${t.st === 'hecho' ? 'Tiempo real' : 'Llevan'}</span><b>` +
       `${plural(t.real, 'día', 'días')}</b><span></span></div> </div></div>`;
   }
-  $('d-time').innerHTML = html;
+  pinta($('d-time'), html);
 
   renderAvisoCliente();
   renderMateriales();
@@ -127,18 +130,21 @@ export function renderDetail() {
   $('d-cmt-count').textContent = cm.length
     ? plural(cm.length, 'comentario', 'comentarios') + (pend ? ' · ' + plural(pend, 'pendiente', 'pendientes') : ' · todo ok')
     : '';
-  $('d-cmts').innerHTML = cm.length
-    ? cm
-        .map(([id, c]) => ({ id, c, ok: resueltoDe(estado.current, id) }))
-        .map(
-          ({ id, c, ok }) =>
-            ` <div class="cmt ${ok ? 'resuelto' : ''}"><div class="cmt-top"><div class="cmt-meta">` +
-            `${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div> <button class="cmt-ok ${ok ? 'on' : ''}"` +
-            ` type="button" data-ok="${esc(id)}" aria-label="${ok ? 'Marcar como pendiente' : 'Marcar como solucionado'}">` +
-            `${ok ? '✓ Ok' : 'Ok'}</button></div> <div class="cmt-text">${esc(c.text)}</div> ` +
-            (ok ? `<div class="cmt-res">✓ Solucionado por ${esc(String(ok.por).split(' ')[0])} · ${esc(cuando(ok.at))}</div>` : '') +
-            `</div>`,
-        )
-        .join('')
-    : '<div class="empty" style="padding:1.2rem">Sin comentarios todavía.</div>';
+  pinta(
+    $('d-cmts'),
+    cm.length
+      ? cm
+          .map(([id, c]) => ({ id, c, ok: resueltoDe(estado.current, id) }))
+          .map(
+            ({ id, c, ok }) =>
+              ` <div class="cmt ${ok ? 'resuelto' : ''}"><div class="cmt-top"><div class="cmt-meta">` +
+              `${esc(c.authorName || '')} · ${esc(cuando(c.createdAt))}</div> <button class="cmt-ok ${ok ? 'on' : ''}"` +
+              ` type="button" data-ok="${esc(id)}" aria-label="${ok ? 'Marcar como pendiente' : 'Marcar como solucionado'}">` +
+              `${ok ? '✓ Ok' : 'Ok'}</button></div> <div class="cmt-text">${esc(c.text)}</div> ` +
+              (ok ? `<div class="cmt-res">✓ Solucionado por ${esc(String(ok.por).split(' ')[0])} · ${esc(cuando(ok.at))}</div>` : '') +
+              `</div>`,
+          )
+          .join('')
+      : '<div class="empty" style="padding:1.2rem">Sin comentarios todavía.</div>',
+  );
 }

@@ -1,7 +1,7 @@
 /* Toques, cambios y envíos de Propuestas. */
 import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
-import { ctx, deBase, guardarPrecios, ponerPropios, porConfirmar, usarFacturas } from './precios.js';
+import { ctx, deBase, guardarPrecios, sinFacturas } from './precios.js';
 import { $, P, copia, ui } from './base.js';
 import { elegida } from './variantes.js';
 import { hayPrecios } from './calculo.js';
@@ -52,9 +52,8 @@ function clic(ev) {
     return;
   }
   if (b.id === 'pz-fact') {
-    usarFacturas();
-    guardarPrecios().then(si =>
-      decir(si ? 'Listo: ya se cotiza con los precios de las facturas.' : 'Precios de las facturas en este equipo; falta subirlos.', !si),
+    guardarPrecios(sinFacturas()).then(si =>
+      decir(si ? 'Listo: ya se cotiza con los precios de las facturas.' : 'Precios cambiados en este equipo; falta subirlos.', !si),
     );
     return;
   }
@@ -108,31 +107,10 @@ function clic(ev) {
     Cotizar.render();
   }
 }
-/* un precio de referencia que nadie cambió no se guarda como propio: así sigue marcado «por confirmar» */
-const soloCambios = p =>
-  Object.fromEntries(Object.entries(p).filter(([k, v]) => (v == null ? deBase(k) != null : v !== deBase(k) || !porConfirmar(k))));
 async function cambio(ev) {
   const t = ev.target;
   if (!t.closest || !t.closest('.pz')) return;
   const d = t.dataset;
-  if (t.id === 'pz-xlsx') {
-    const f = t.files[0];
-    if (!f) return;
-    try {
-      const r = P().desdeExcel(await CHXlsxLeer.leer(await f.arrayBuffer()));
-      ponerPropios({ ...estado.propios, ...soloCambios(r.precios) });
-      const si = await guardarPrecios();
-      Cotizar.render();
-      const t = `${r.encontrados.length} precios cargados${si ? '' : ' en este equipo'}`;
-      decir(si ? `${t}. Ya se usan en todas las cotizaciones.` : `${t}, pero no se pudieron subir a Firebase.`, !si);
-      ctx.toast(t);
-    } catch (e) {
-      decir(e.message || 'No se pudo leer el Excel', true);
-      ctx.toast(e.message || 'No se pudo leer el Excel');
-      t.value = '';
-    }
-    return;
-  }
   if (d.pcfg) {
     const v = Cotizar.num(t.value);
     if (!(v >= 0 && v <= 90)) {
@@ -190,27 +168,31 @@ async function cambio(ev) {
 async function enviar(ev) {
   if (ev.target.id !== 'pz-fprecios') return;
   ev.preventDefault();
+  /* solo las casillas que se tocaron: mientras se escribía, otro jefe pudo cambiar las demás */
   const f = ev.target,
-    nuevo = {};
+    tocadas = q => [...f.querySelectorAll(q)].filter(i => i.value !== i.defaultValue),
+    nuevo = { ...estado.propios },
+    empresa = { ...estado.empresa };
   /** @type {any} */
   let mal = null;
-  f.querySelectorAll('[data-pprecio]').forEach(i => {
-    const v = aNum(i.value);
+  tocadas('[data-pprecio]').forEach(i => {
+    const v = aNum(i.value),
+      k = i.dataset.pprecio;
     if (Number.isNaN(v)) mal = mal || i;
-    else nuevo[i.dataset.pprecio] = v;
+    else if (v === (deBase(k) ?? null))
+      delete nuevo[k]; // igual al de fábrica: así, cuando cambie costos.md, cambia solo
+    else nuevo[k] = v;
   });
   if (mal) {
     ctx.toast('Revisa el precio: solo números');
     mal.focus();
     return;
   }
-  ponerPropios(soloCambios(nuevo));
-  estado.empresa = {};
-  f.querySelectorAll('[data-pemp]').forEach(i => {
-    estado.empresa[i.dataset.pemp] = i.value.trim();
+  tocadas('[data-pemp]').forEach(i => {
+    empresa[i.dataset.pemp] = i.value.trim();
   });
   if (document.activeElement) document.activeElement.blur();
-  const si = await guardarPrecios();
+  const si = await guardarPrecios(nuevo, empresa);
   Cotizar.render();
   ctx.toast(si ? 'Precios guardados' : 'Precios guardados en este equipo');
 }

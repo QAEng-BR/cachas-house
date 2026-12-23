@@ -3,11 +3,15 @@ import * as Cotizar from '../cotizar/publico.js';
 import { estado } from './estado.js';
 import { deFactura, emp, permiso, porConfirmar, resumen } from './precios.js';
 import { $, P, ui } from './base.js';
+import { PRIVADAS } from './precios-base.js';
+import { costosMd } from './costos-md.js';
 
 /* ─── lista de precios ─── */
 export function vistaPrecios() {
   const { esc } = Cotizar,
-    E = emp();
+    E = emp(),
+    falta = !CH.taller && PRIVADAS.slice(0, 4).some(k => estado.precios[k] == null),
+    CATS = falta ? [...P().CATS].sort((a, b) => +(b[0] === 'trabajadores') - +(a[0] === 'trabajadores')) : P().CATS; // lo que falta, de primero
   const c = (k, t, area) =>
     `<label>${t}` +
     (area
@@ -18,38 +22,38 @@ export function vistaPrecios() {
     `<div class="pz"><div class="cz-ehead"><button class="cz-back" type="button" id="pz-volver">← Volver</button>` +
     `</div> <div class="h-sec"><h2>Lista de precios</h2></div><p class="muted" id="pz-lista" role="status">${esc(resumen())}</p> ` +
     (ui.aviso ? `<p class="pz-aviso ${ui.aviso.mal ? 'warn pz-mal' : ''}" id="pz-carga" role="alert">${esc(ui.aviso.t)}</p> ` : '') +
-    `<div class="pz-aviso"><b>Costos.xlsx</b> Descárgala, cambia los valores en Excel y vuelve a cargarla, o escríbelos ` +
-    `aquí abajo. Lo que cargues lo ven únicamente los jefes.<div class="pz-links"><button class="btn btn-sm" type="button"` +
-    ` id="pz-bajar">Descargar Costos.xlsx</button> <label class="btn btn-ghost btn-sm pz-file">Cargar desde Excel<input` +
-    ` type="file" id="pz-xlsx" accept=".xlsx"></label></div></div> ` +
+    `<div class="pz-aviso">Los precios de proveedor ya vienen en la app. Cámbialos aquí abajo cuando suban; lo que escribas lo ven ` +
+    `únicamente los jefes.<div class="pz-links"><button class="btn btn-ghost btn-sm" type="button" id="pz-bajar">Descargar costos.md` +
+    `</button></div></div> ` +
+    (falta
+      ? `<div class="pz-aviso warn"><b>Falta la mano de obra.</b> Escríbela una sola vez: queda guardada para todos los jefes.</div>`
+      : '') +
     (P().PARTIDAS.some(p => deFactura(p[0]))
-      ? `<div class="pz-aviso warn"><b>Tu lista no coincide con las facturas.</b> Hay precios distintos a los que de verdad se pagan ` +
-        `(con descuento e IVA).<button class="btn btn-sm" type="button" id="pz-fact">Usar los de las facturas</button></div>`
+      ? `<div class="pz-aviso warn"><b>Hay precios cambiados a mano</b> que no coinciden con la última factura.` +
+        `<button class="btn btn-sm" type="button" id="pz-fact">Usar los de las facturas</button></div>`
       : '') +
     (permiso
       ? ''
       : '<div class="pz-aviso warn">Los precios quedaron en este equipo. Para compartirlos falta publicar las ' +
         'reglas nuevas de Firebase.</div>') +
     ` <form id="pz-fprecios">` +
-    P()
-      .CATS.map(
-        ([k, n]) =>
-          `<h3 class="cz-h3">${n}</h3><div class="pz-precios">` +
-          P()
-            .PARTIDAS.filter(p => p[2] === k)
-            .map(
-              p =>
-                `<label class="${estado.precios[p[0]] == null ? 'pz-falta' : ''}"><span>${esc(p[1].trim())} <small>por ${p[3]}` +
-                (deFactura(p[0]) ? ` · en la última factura: ${P().cop(deFactura(p[0]))}` : '') +
-                (porConfirmar(p[0]) ? ` · por confirmar (${esc(porConfirmar(p[0]))})` : '') +
-                `</small></span><input class="cz-num" inputmode="numeric" data-pprecio="${p[0]}" value="` +
-                (estado.precios[p[0]] == null ? '' : estado.precios[p[0]].toLocaleString('es-CO')) +
-                `" placeholder="sin precio" aria-label="${esc(p[1])}"></label>`,
-            )
-            .join('') +
-          `</div>`,
-      )
-      .join('') +
+    CATS.map(
+      ([k, n]) =>
+        `<h3 class="cz-h3">${n}</h3><div class="pz-precios">` +
+        P()
+          .PARTIDAS.filter(p => p[2] === k)
+          .map(
+            p =>
+              `<label class="${estado.precios[p[0]] == null ? 'pz-falta' : ''}"><span>${esc(p[1].trim())} <small>por ${p[3]}` +
+              (deFactura(p[0]) ? ` · en la última factura: ${P().cop(deFactura(p[0]))}` : '') +
+              (porConfirmar(p[0]) ? ` · por confirmar (${esc(porConfirmar(p[0]))})` : '') +
+              `</small></span><input class="cz-num" inputmode="numeric" data-pprecio="${p[0]}" value="` +
+              (estado.precios[p[0]] == null ? '' : estado.precios[p[0]].toLocaleString('es-CO')) +
+              `" placeholder="sin precio" aria-label="${esc(p[1])}"></label>`,
+          )
+          .join('') +
+        `</div>`,
+    ).join('') +
     ` <h3 class="cz-h3">Datos de la empresa para el PDF</h3><div class="pz-emp">` +
     c('direccion', 'Dirección') +
     c('telefono', 'Teléfono') +
@@ -67,23 +71,18 @@ export const aNum = t => {
   const n = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(',', '.'));
   return n >= 0 && isFinite(n) ? n : NaN;
 };
-/* la lista como Excel, con el formato que la app vuelve a leer */
+/* la lista como archivo de texto, para guardarla o pasársela a Claude cuando cambie algo */
 export function bajarPrecios() {
-  const cat = Object.fromEntries(P().CATS),
-    filas = [['Grupo', 'Producto servicio', 'Valor', 'Unidad', 'Nota']];
-  P().PARTIDAS.forEach(([k, n, c, u]) =>
-    filas.push([cat[c], n.trim(), estado.precios[k] ?? '', u, porConfirmar(k) ? 'Por confirmar. ' + porConfirmar(k) : '']),
-  );
-  const url = URL.createObjectURL(CHXlsx.libro([{ nombre: 'Base de datos precios', filas, anchos: [30, 46, 14, 12, 58] }])),
+  const url = URL.createObjectURL(new Blob([costosMd()], { type: 'text/markdown;charset=utf-8' })),
     a = document.createElement('a');
   a.href = url;
-  a.download = 'Costos.xlsx';
+  a.download = 'costos.md';
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-/* el resultado de cargar queda escrito en la pantalla, no solo en el aviso que se va */
+/* el resultado de guardar queda escrito en la pantalla, no solo en el aviso que se va */
 export const decir = (t, mal) => {
   ui.aviso = { t, mal: !!mal };
   Cotizar.render();

@@ -7,6 +7,13 @@ export const db = CH.baseDe(app.database()),
   auth = app.auth(); // solo ve los datos del taller de quien entró
 export const TS = firebase.database.ServerValue.TIMESTAMP;
 export const $ = id => document.getElementById(id);
+/* pinta solo si cambió: si otra persona mueve algo, el botón que se está tocando no se reemplaza a mitad del toque */
+const pintado = new WeakMap();
+export const pinta = (el, html) => {
+  if (pintado.get(el) === html && el.innerHTML) return;
+  pintado.set(el, html);
+  el.innerHTML = html;
+};
 export const POCAS = 2; // "con 2 o menos" = alerta de pocas tablas
 /* Costos: reparto del valor cobrado. Mano de obra va a su propio presupuesto; el resto de gastos, a materiales. */
 export const REPARTO = { ganancia: 0.2, mano: 0.2, materiales: 0.6 };

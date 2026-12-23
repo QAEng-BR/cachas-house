@@ -33,8 +33,19 @@ export function escuchar(ruta, cb) {
     );
   return () => ref.off('value', h);
 }
+/* los comentarios llegan proyecto por proyecto: se espera un momento y la lista se dibuja una sola vez para todos */
+let tLista = 0;
+const listaPronto = () => {
+  if (tLista) return;
+  tLista = setTimeout(() => {
+    tLista = 0;
+    if (!estado.me) return;
+    avisarComentarios();
+    renderProjects();
+  }, 40);
+};
 const alDia = code => {
-  renderProjects();
+  listaPronto();
   if (estado.current === code) renderDetail();
 };
 export function seguirProyectos() {
@@ -55,7 +66,6 @@ export function seguirProyectos() {
       seguidos[c] = [
         escuchar('taller/comentarios/' + c, v => {
           estado.comentarios[c] = v || {};
-          avisarComentarios();
           alDia(c);
         }),
         escuchar('taller/modulos/term_' + c, v => {

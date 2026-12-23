@@ -1,13 +1,14 @@
 /* Lista de precios y datos de la empresa: en el equipo y en Firebase (taller-precios, solo jefes). */
 import { estado } from './estado.js';
 import { $, LSP, P, refrescar } from './base.js';
-import { BASE, FACTURA, REF } from './precios-base.js';
+import { BASE, FACTURA, FECHA, PRIVADAS, REF } from './precios-base.js';
 
 let ctx = null,
   pend = false,
   actualizado = 0,
   por = '',
-  permiso = true;
+  permiso = true,
+  cambios = null; // lo que falta por subir: { precios: {clave: valor | undefined}, empresa }
 /* precios de arranque: solo para Cachas House; otro taller pone los suyos */
 const base = () => (CH.taller ? {} : { ...BASE, ...Object.fromEntries(Object.entries(REF).map(([k, v]) => [k, v[0]])) });
 export const deBase = k => base()[k];
@@ -18,11 +19,27 @@ export const deFactura = k => {
   const v = estado.precios[k];
   return !CH.taller && FACTURA.includes(k) && v != null && Math.abs(v - BASE[k]) > BASE[k] * 0.05 ? BASE[k] : null;
 };
-export const usarFacturas = () => ponerPropios({ ...estado.propios, ...Object.fromEntries(FACTURA.map(k => [k, BASE[k]])) });
+export const sinFacturas = () => Object.fromEntries(Object.entries(estado.propios).filter(([k]) => !FACTURA.includes(k)));
 export function ponerPropios(p) {
   estado.propios = p;
   estado.precios = Object.fromEntries(Object.entries({ ...base(), ...p }).filter(([, v]) => typeof v === 'number'));
 }
+/* lo que se guardó antes de costos.md venía de Costos.xlsx (precios de lista): de ahí solo se conserva lo que no está en la base, como la mano
+   de obra. Lo que se guarda desde entonces trae la fecha de la base y se respeta completo */
+const deGuardado = d => {
+  const p = d.precios || {};
+  return d.base || CH.taller ? p : Object.fromEntries(Object.entries(p).filter(([k]) => PRIVADAS.includes(k) || base()[k] == null));
+};
+const DE_BASE = 'base'; // volver al precio de costos.md
+const mezclar = (precios, mios) => {
+  const o = { ...precios };
+  Object.entries(mios).forEach(([k, x]) => {
+    if (x === DE_BASE) delete o[k];
+    else o[k] = x;
+  });
+  return o;
+};
+const guardado = () => ({ precios: estado.propios, empresa: estado.empresa, base: FECHA });
 /* una frase con el estado de la lista: se ve en Costos y en la misma lista */
 export function resumen() {
   const T = P().PARTIDAS,
@@ -32,7 +49,11 @@ export function resumen() {
       : '';
   return (
     `${n} de ${T.length} con precio` +
-    (actualizado ? ` · último cambio ${f}${por ? ' por ' + por : ''}` : ' · todavía no han cargado Costos.xlsx') +
+    (actualizado
+      ? ` · último cambio ${f}${por ? ' por ' + por : ''}`
+      : CH.taller
+        ? ''
+        : ` · precios de costos.md del ${FECHA.split('-').reverse().join('/')}`) +
     (pend ? ' · falta subirlo, está solo en este equipo' : '')
   );
 }
@@ -72,12 +93,14 @@ export function iniciar(c) {
   pend = false;
   actualizado = 0;
   por = '';
+  cambios = null;
   try {
     const l = JSON.parse(localStorage.getItem(CH.enEquipo(LSP)) || 'null');
     if (l) {
-      ponerPropios(l.precios || {});
+      ponerPropios(deGuardado(l));
       estado.empresa = l.empresa || {};
       pend = !!l.pend;
+      cambios = l.cambios || (pend ? { precios: { ...estado.propios }, empresa: { ...estado.empresa } } : null);
       actualizado = l.actualizado || 0;
       por = l.por || '';
     }
@@ -90,14 +113,16 @@ export function iniciar(c) {
     'value',
     s => {
       const v = s.val();
-      if (!v || (pend && actualizado >= (v.actualizado || 0))) return;
+      if (!v) return;
       try {
         const d = JSON.parse(v.datos);
-        ponerPropios(d.precios || {});
-        estado.empresa = d.empresa || {};
-        actualizado = v.actualizado || 0;
-        por = v.por || '';
-        pend = false;
+        /* lo que este equipo tiene sin subir se conserva encima de lo que llegó */
+        ponerPropios(pend && cambios ? mezclar(deGuardado(d), cambios.precios) : deGuardado(d));
+        estado.empresa = { ...d.empresa, ...(pend && cambios ? cambios.empresa : {}) };
+        if (!pend) {
+          actualizado = v.actualizado || 0;
+          por = v.por || '';
+        }
         aLS();
         pintar();
         refrescar();
@@ -119,7 +144,7 @@ export function iniciar(c) {
 }
 const aLS = () => {
   try {
-    localStorage.setItem(CH.enEquipo(LSP), JSON.stringify({ precios: estado.propios, empresa: estado.empresa, pend, actualizado, por }));
+    localStorage.setItem(CH.enEquipo(LSP), JSON.stringify({ ...guardado(), pend, actualizado, por, cambios }));
   } catch (e) {
     /* sin espacio */
   }
@@ -127,13 +152,30 @@ const aLS = () => {
 async function subir() {
   const at = actualizado;
   try {
-    await ctx.db.ref('taller-precios').set({
-      datos: JSON.stringify({ precios: estado.propios, empresa: estado.empresa }),
-      actualizado: at,
-      por: String(ctx.quien() || '').slice(0, 60),
+    /* se mezcla con lo que haya en ese momento: si otro jefe cambió otro precio, quedan los dos */
+    const mios = cambios || { precios: {}, empresa: {} };
+    const r = await ctx.db.ref('taller-precios').transaction(v => {
+      let d = { precios: {}, empresa: {} };
+      try {
+        if (v) d = JSON.parse(v.datos);
+      } catch (e) {
+        /* dañado: queda lo de este equipo */
+      }
+      const precios = mezclar(deGuardado(d), mios.precios);
+      return {
+        datos: JSON.stringify({ precios, empresa: { ...d.empresa, ...mios.empresa }, base: FECHA }),
+        actualizado: Math.max(at, ((v && v.actualizado) || 0) + 1),
+        por: String(ctx.quien() || '').slice(0, 60),
+      };
     });
     if (at === actualizado) {
+      const v = r.snapshot.val(),
+        d = JSON.parse(v.datos);
+      ponerPropios(d.precios || {});
+      estado.empresa = d.empresa || {};
+      actualizado = v.actualizado;
       pend = false;
+      cambios = null;
       aLS();
       pintar();
     }
@@ -145,7 +187,19 @@ async function subir() {
     return false;
   }
 }
-export function guardarPrecios() {
+/* guarda la lista nueva: anota qué cambió frente a lo que se estaba viendo */
+export function guardarPrecios(precios, empresa = estado.empresa) {
+  const antes = estado.propios,
+    c = cambios || { precios: {}, empresa: {} };
+  new Set([...Object.keys(antes), ...Object.keys(precios)]).forEach(k => {
+    if (precios[k] !== antes[k]) c.precios[k] = k in precios ? precios[k] : DE_BASE;
+  });
+  Object.keys(empresa).forEach(k => {
+    if (empresa[k] !== estado.empresa[k]) c.empresa[k] = empresa[k];
+  });
+  cambios = c;
+  ponerPropios(precios);
+  estado.empresa = empresa;
   actualizado = Date.now();
   pend = true;
   por = String(ctx.quien() || '').slice(0, 60);

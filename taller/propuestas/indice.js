@@ -3,7 +3,7 @@
    Rutas: #q-{id}/propuestas (variantes, 3D, presupuesto) y #cotizar-precios (lista de precios del taller).
    En la cotización se guarda: espacio.var ('A' | 'B' | 'C') y presu = { util, imprev, herr, descuento, acarreo,
    dias: {idEspacio: {carpintero, ayudante}}, textos: {idEspacio: {desc, vinetas, nota}} }.
-   Los precios de proveedor de arranque están en precios-base.js (público); los que cargue el jefe, la mano de obra y los costos fijos viven
+   Los precios de proveedor están en precios-base.js (público, sale de costos.md); los que cargue el jefe, la mano de obra y los costos fijos viven
    solo en Firebase (taller-precios, solo jefes), con copia en el equipo para trabajar sin internet. */
 /* Une las propuestas y publica window.CHPropuestas. */
 import { emp, iniciar } from './precios.js';

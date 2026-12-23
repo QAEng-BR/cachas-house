@@ -9,16 +9,20 @@ export const norm = s =>
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .trim();
-export const fecha = d => (d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '');
-export const dia = ts => new Date(ts).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
-export const hora = ts => new Date(ts).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+/* un formato para todos: crearlo en cada fila es lo que más demora con listas largas */
+const DM = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short' }),
+  HM = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit' }),
+  NUM = new Intl.NumberFormat('es-CO');
+export const fecha = d => (d ? DM.format(new Date(d + 'T12:00:00')) : '');
+export const dia = ts => DM.format(new Date(ts));
+export const hora = ts => HM.format(new Date(ts));
 export const cuando = ts => dia(ts) + ' · ' + hora(ts);
 export const stageOf = p => Math.max(0, Math.min(STAGES.length - 1, parseInt(p && p.status, 10) || 0));
 export const projName = code => (estado.projects[code] && estado.projects[code].project) || code;
 /* El taller solo muestra los proyectos creados en la app (los que tienen taller/avance).
    Los proyectos viejos de cachas-projects siguen existiendo para el seguimiento del cliente. */
 export const delTaller = () => Object.entries(estado.projects).filter(([c]) => estado.avance[c]);
-export const pesos = n => (n < 0 ? '−' : '') + '$' + Math.round(Math.abs(n || 0)).toLocaleString('es-CO');
+export const pesos = n => (n < 0 ? '−' : '') + '$' + NUM.format(Math.round(Math.abs(n || 0)));
 export const soloNum = s => parseInt(String(s || '').replace(/[^0-9]/g, ''), 10) || 0;
 export const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 export const hoyISO = () => {
@@ -33,13 +37,10 @@ function habiles(a, b) {
     end = new Date(b);
   d.setHours(12, 0, 0, 0);
   end.setHours(12, 0, 0, 0);
-  let n = 0,
-    guard = 0;
-  while (d <= end && guard++ < 4000) {
-    if (d.getDay() !== 0) n++;
-    d.setDate(d.getDate() + 1);
-  }
-  return Math.max(1, n);
+  if (d > end) return 1;
+  const total = Math.round((end.getTime() - d.getTime()) / 864e5) + 1, // Colombia no cambia de hora; el redondeo cubre los que sí
+    domingos = Math.floor((total + ((d.getDay() + 6) % 7)) / 7);
+  return Math.max(1, total - domingos);
 }
 /* tiempos de un proyecto: estimado de Nico, estimado del equipo y tiempo real */
 /** @param {string} code @returns {Tiempos} */

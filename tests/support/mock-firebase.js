@@ -45,7 +45,30 @@
   const denegado = (donde) => { const e = new Error('PERMISSION_DENIED: Permission denied (' + donde + ')'); e.code = 'PERMISSION_DENIED'; return e; };
   const authDe = getAuth => { const u = getAuth && getAuth(); return u ? { uid: u.uid, token: { email: u.email || null, email_verified: !!u.emailVerified } } : null; };
   window.__mockDB_rechazos = [];
+  /* base compartida (support/compartida.mjs): la escritura se ve aquí de una vez y la decide el servidor; si la rechaza, se devuelve */
+  const COMP = !!window.__CH_COMPARTIDA__;
+  const relacion = (a, b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/') || !a || !b;
+  const avisarA = rutas => setTimeout(() => listeners.slice().forEach(l => { if (rutas.some(p => relacion(parts(p).join('/'), parts(l.path).join('/')))) l.cb(snap(l.path, l.q)); }), 0);
+  const listo = COMP ? window.__base({ tipo: 'todo' }).then(d => { data = d || {}; }) : null;
+  async function remota(cambios, getAuth) {
+    const antes = Object.fromEntries(Object.keys(cambios).map(p => [p, clone(getAt(p))]));
+    for (const p in cambios) setAt(p, clone(cambios[p])); avisarA(Object.keys(cambios));
+    const r = await window.__base({ tipo: 'escribir', cambios: clone(cambios), auth: authDe(getAuth) });
+    if (r.mal) { for (const p in antes) setAt(p, antes[p]); avisarA(Object.keys(antes)); window.__mockDB_rechazos.push(r.mal); console.warn('[reglas] rechazado:', r.mal); throw denegado(r.mal); }
+  }
+  async function transaccion(path, fn, getAuth) {
+    let cur = clone(getAt(path));
+    for (let i = 0; i < 25; i++) {   // Firebase también se rinde a los 25 intentos
+      const nv = fn(clone(cur)); if (nv === undefined) return { committed: false, snapshot: snap(path) };
+      const r = await window.__base({ tipo: 'cas', path, antes: cur, cambios: { [path]: clone(nv) }, auth: authDe(getAuth) });
+      if (r.choca) { cur = r.cur; continue; }
+      if (r.mal) { window.__mockDB_rechazos.push(r.mal); console.warn('[reglas] rechazado:', r.mal); throw denegado(r.mal); }
+      const v = resolve(clone(nv)); return { committed: true, snapshot: { val: () => clone(v), exists: () => v !== null, key: parts(path).pop() } };
+    }
+    throw new Error('maxretry');
+  }
   function escribir(cambios, getAuth) {
+    if (COMP) return remota(cambios, getAuth);
     let nuevo = clone(data) || {};
     for (const p in cambios) nuevo = aplicar(nuevo, p, cambios[p]);
     if (RULES && R) {
@@ -71,7 +94,8 @@
   }
   const fire = () => setTimeout(() => listeners.slice().forEach(l => l.cb(snap(l.path, l.q))), 0);
   let pushN = 0;
-  const pushKey = () => '-T' + Date.now().toString(36) + String(pushN++).padStart(4, '0');
+  const SUF = COMP ? Math.random().toString(36).slice(2, 7) : '';
+  const pushKey = () => '-T' + Date.now().toString(36) + String(pushN++).padStart(4, '0') + SUF;
   const unir = (a, b) => (a ? a + '/' : '') + b;
   function ref(path = '', q, getAuth) {
     const leerONo = () => { if (!puedeLeer(path, getAuth)) throw denegado('read ' + path); };
@@ -83,21 +107,23 @@
       equalTo: val => ref(path, { ...(q || {}), equalTo: val }, getAuth),
       limitToLast: limit => ref(path, { ...(q || {}), limit }, getAuth),
       on(ev, cb, errCb) {
+        if (listo && !r.lista) { r.lista = true; listo.then(() => r.on(ev, cb, errCb)); return cb; }
         if (!puedeLeer(path, getAuth)) { setTimeout(() => errCb && errCb(denegado('read ' + path)), 20); return cb; }
         const l = { path, q, cb }; listeners.push(l); setTimeout(() => cb(snap(path, q)), 20); return cb;
       },
       off(ev, cb) { const i = listeners.findIndex(l => l.cb === cb); if (i >= 0) listeners.splice(i, 1); },
-      once: async () => { leerONo(); return snap(path, q); },
-      get: async () => { if (sinRed) throw new Error('Error: Client is offline.'); leerONo(); return snap(path, q); },
-      set: async v => { escribir({ [path]: v }, getAuth); },
-      update: async o => { const c = {}; for (const k in o) c[unir(path, k)] = o[k]; escribir(c, getAuth); },
-      remove: async () => { escribir({ [path]: null }, getAuth); },
+      once: async () => { await listo; leerONo(); return snap(path, q); },
+      get: async () => { if (sinRed) throw new Error('Error: Client is offline.'); await listo; leerONo(); return snap(path, q); },
+      set: async v => { await escribir({ [path]: v }, getAuth); },
+      update: async o => { const c = {}; for (const k in o) c[unir(path, k)] = o[k]; await escribir(c, getAuth); },
+      remove: async () => { await escribir({ [path]: null }, getAuth); },
       push(v) {
         const c = ref(unir(path, pushKey()), undefined, getAuth);
         if (v !== undefined) { const p = c.set(v); c.then = p.then.bind(p); c.catch = p.catch.bind(p); }
         return c;
       },
       async transaction(fn) {
+        if (COMP) return transaccion(path, fn, getAuth);
         const nv = fn(clone(getAt(path)));
         if (nv === undefined) return { committed: false, snapshot: snap(path) };
         escribir({ [path]: nv }, getAuth);
@@ -157,6 +183,7 @@
     auth: Object.assign(app => (app || defApp()).auth(), { GoogleAuthProvider, Auth: { Persistence: { NONE: 'none', LOCAL: 'local', SESSION: 'session' } } }),
   };
   window.__mockDB = {
+    remoto: c => { for (const p in c) setAt(p, c[p]); avisarA(Object.keys(c)); },   // llegó un cambio de otra persona (o el propio, ya confirmado)
     get: p => clone(getAt(p)),
     set: (p, v) => { setAt(p, v); fire(); },
     push: (p, v) => { const k = pushKey(); setAt(p + '/' + k, v); fire(); return k; },

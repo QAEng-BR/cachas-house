@@ -19,6 +19,6 @@ export async function conCotizacion(ctx, { precios = PRECIOS, cot = cotLista() }
   await ctx.addInitScript(([c, p]) => {
     if (localStorage.getItem('__cot')) return; localStorage.setItem('__cot', '1');
     localStorage.setItem('ch-cotizaciones-v1', JSON.stringify({ [c.id]: c }));
-    if (p) localStorage.setItem('ch-precios-v1', JSON.stringify({ precios: p, empresa: {}, pend: true, actualizado: 5 }));
+    if (p) localStorage.setItem('ch-precios-v1', JSON.stringify({ precios: p, empresa: {}, base: 'prueba', pend: true, actualizado: 5 }));
   }, [cot, precios]);
 }

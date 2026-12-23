@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { entorno, abrir, entrar, texto, espera, db, pesos } from './support/helpers.mjs';
 import { conProyectos } from './support/seed.mjs';
 import { conCotizacion, cotLista, PRECIOS } from './support/cotizacion.mjs';
+import { codigo as codigoCostos, leer as leerCostos } from './herramientas/costos.mjs';
 
 let env;
 before(async () => { env = await entorno(); });
@@ -157,48 +158,46 @@ describe('Presupuesto y lista de precios', () => {
     assert.equal(Math.round(r.a.total), Math.round(sub * 1.07 / 0.8), '5 % imprevistos + 2 % herramientas, ganancia 20 % del precio'); assert.equal(r.a.final, Math.round(sub * 1.07 / 0.8 / 10000) * 10000);
     assert.deepEqual(errores, []); await ctx.close();
   });
-  it('precios de arranque: los de proveedor ya vienen, los de internet salen «por confirmar» y la mano de obra no está en el código', async () => {
-    const { page, ctx, errores } = await listo({ precios: null, hash: 'cotizar-precios' });
-    assert.match(await texto(page, '#pz-lista'), /48 de 56 con precio.*todavía no han cargado/); assert.match(await texto(page, '#pz-fprecios'), /Esquinero magic corner por und · por confirmar \(Madecentro/);
+  it('los precios de proveedor ya vienen en la app; solo falta la mano de obra, que se escribe una vez y no está en el código', async () => {
+    const { page, ctx, errores } = await listo({ precios: null, hash: 'c-cotprueba' }); await page.click('[data-opver=costos]');
+    assert.match(await texto(page, '.pz-aviso'), /Faltan precios para cotizar: Carpintero, Ayudante, costo fijos.*costos administrativos/); assert.ok(await page.isDisabled('#pz-pdf')); await page.click('.pz-aviso [data-ir=cotizar-precios]'); await espera(page, 200);
+    assert.match(await texto(page, '#pz-lista'), /48 de 56 con precio · precios de costos\.md del \d\d\/\d\d\/\d{4}/); assert.match(await texto(page, '#pz-fprecios h3'), /Trabajadores/, 'lo que falta va de primero'); assert.match(await texto(page, '#pz-fprecios'), /Esquinero magic corner por und · por confirmar \(Madecentro/); assert.equal(await page.$('input[type=file]#pz-xlsx'), null, 'ya no se sube ningún archivo');
     for (const k of ['carpintero', 'ayudante', 'fijos', 'admin', 'vid-mo']) assert.equal(await page.inputValue(`[data-pprecio=${k}]`), '', k + ' no va en el código');
-    const baja = async () => { const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#pz-bajar')]); assert.equal(dl.suggestedFilename(), 'Costos.xlsx'); return readFile(await dl.path()); };
-    for (const k of ['carpintero', 'ayudante', 'fijos', 'admin']) await page.fill(`[data-pprecio=${k}]`, '10.000'); await page.fill('[data-pprecio=patas]', '3.000'); await page.fill('[data-pprecio=platera]', '');
+    for (const k of ['carpintero', 'ayudante', 'fijos', 'admin']) await page.fill(`[data-pprecio=${k}]`, '10.000'); await page.fill('[data-pprecio=patas]', '3.000'); await page.fill('[data-pprecio=platera]', ''); await page.fill('[data-pemp=direccion]', 'Calle de prueba 1');
     await page.click('#pz-fprecios [type=submit]'); await espera(page, 400);
-    const d = JSON.parse((await db(page, 'taller-precios')).datos).precios; assert.equal(d.patas, 3000); assert.equal(d.platera, null, 'sin precio a propósito: no vuelve el de arranque'); assert.equal(d.magic, undefined, 'lo de internet no se guarda como propio si nadie lo cambió');
-    assert.match(await texto(page, '#pz-lista'), /51 de 56.*último cambio .* por /); assert.equal(await page.inputValue('[data-pprecio=platera]'), '');
-    const f = await baja(); await page.fill('[data-pprecio=patas]', '9.999'); await page.click('#pz-fprecios [type=submit]'); await espera(page, 300);
-    await page.setInputFiles('#pz-xlsx', { name: 'Costos.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: f }); await espera(page, 500);
-    assert.match(await texto(page, '#pz-carga'), /51 precios cargados.*Ya se usan/); assert.equal(await page.inputValue('[data-pprecio=patas]'), '3.000', 'lo descargado se vuelve a cargar igual'); assert.match(await texto(page, '#pz-fprecios'), /magic corner por und · por confirmar/);
-    await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await espera(page, 300); await page.click('[data-opver=costos]'); assert.match(await texto(page, '.pz'), /Por confirmar con el proveedor:.*magic corner/); assert.ok(!(await page.isDisabled('#pz-pdf')));
-    await page.click('[data-tab=costos]'); await espera(page, 200); assert.match(await texto(page, '#c-lista'), /51 de 56 con precio/); assert.deepEqual(errores, []); await ctx.close();
+    const d = JSON.parse((await db(page, 'taller-precios')).datos); assert.deepEqual(d.precios, { carpintero: 10000, ayudante: 10000, fijos: 10000, admin: 10000, patas: 3000, platera: null }, 'solo se guarda lo que se cambió'); assert.equal(d.empresa.direccion, 'Calle de prueba 1'); assert.ok(d.base);
+    assert.match(await texto(page, '#pz-lista'), /51 de 56.*último cambio .* por /); assert.equal(await page.inputValue('[data-pprecio=platera]'), '', 'sin precio a propósito: no vuelve el de fábrica');
+    await page.fill('[data-pprecio=patas]', 'x'); await page.click('#pz-fprecios [type=submit]'); await espera(page, 200); assert.match(await texto(page, '#toast'), /solo números/); await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await espera(page, 300);
+    const t0 = pesos(await texto(page, '.pz-total b')); assert.ok(t0 > 100000); assert.equal(await page.inputValue('[data-pcfg=util]'), '20', 'sale en 20 % y se puede cambiar'); await page.fill('[data-pcfg=util]', '30'); await page.press('[data-pcfg=util]', 'Tab'); await espera(page, 200); assert.ok(pesos(await texto(page, '.pz-total b')) > t0, 'más ganancia, más precio');
+    assert.match(await texto(page, '.pz'), /Por confirmar con el proveedor:.*magic corner/); assert.ok(!(await page.isDisabled('#pz-pdf'))); await page.click('[data-tab=costos]'); await espera(page, 200); assert.match(await texto(page, '#c-lista'), /51 de 56 con precio/); assert.deepEqual(errores, []); await ctx.close();
   });
-  it('si la lista tiene precios distintos a los de las facturas lo dice y los cambia con un toque, sin tocar la mano de obra', async () => {
+  it('costos.md: se descarga con todo lo que se está usando y con él se vuelven a escribir los precios de fábrica, sin la mano de obra', async () => {
+    const { page, ctx, errores } = await listo({ precios: { carpintero: 1000, ayudante: 1000, fijos: 1000, admin: 1000, platera: 91000 }, hash: 'cotizar-precios' });
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#pz-bajar')]); assert.equal(dl.suggestedFilename(), 'costos.md'); const md = await readFile(await dl.path(), 'utf8'), { filas, fecha } = leerCostos(md), f = k => filas.find(x => x.clave === k);
+    assert.equal(filas.length, 56); assert.match(fecha, /^\d{4}-\d\d-\d\d$/); assert.deepEqual([f('platera').precio, f('platera').origen], [91000, 'Cambiado en la app']); assert.deepEqual([f('carpintero').precio, f('carpintero').origen], [1000, 'Privado']);
+    const cod = codigoCostos({ filas, fecha }), base = await import('../taller/propuestas/precios-base.js'), nuevo = await import('data:text/javascript,' + encodeURIComponent(cod));
+    assert.deepEqual({ ...nuevo.BASE, platera: 0 }, { ...base.BASE, platera: 0 }, 'ida y vuelta: queda igual'); assert.equal(nuevo.BASE.platera, 91000); assert.deepEqual(nuevo.REF, base.REF); assert.deepEqual([...nuevo.FACTURA].sort(), [...base.FACTURA].sort()); for (const k of base.PRIVADAS) assert.ok(!(k in nuevo.BASE) && !(k in base.BASE), k + ' es privado');
+    assert.throws(() => leerCostos(md.replace('| 91.000 |', '| noventa |')), /no se entiende/); assert.throws(() => leerCostos(md + '\n| platera | Platera | 5 | und | x |'), /clave repetida platera/); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('la lista que se había subido con el Excel viejo no pisa los precios de costos.md; la mano de obra de ahí sí se conserva', async () => {
+    const seed = conProyectos(); seed['taller-precios'] = { datos: JSON.stringify({ precios: { 'mel-color': 580000, carpintero: 1000, ayudante: 1000, fijos: 1000, admin: 1000 }, empresa: { direccion: 'Calle 1' } }), actualizado: 5, por: 'Nicolás' };
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed }); await entrar(page, 'nicolas'); await page.evaluate(() => { location.hash = 'cotizar-precios'; }); await espera(page, 400);
+    assert.notEqual(await page.inputValue('[data-pprecio=mel-color]'), '580.000'); assert.equal(await page.inputValue('[data-pprecio=carpintero]'), '1.000'); assert.equal(await page.inputValue('[data-pemp=direccion]'), 'Calle 1'); assert.equal(await page.$('#pz-fact'), null); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('si se cambia a mano un precio que tiene factura lo dice y se devuelve con un toque, sin tocar la mano de obra', async () => {
     const { page, ctx, errores } = await listo({ precios: { 'mel-color': 580000, 'crig-color': 5200, carpintero: 1000, ayudante: 1000, fijos: 1000, admin: 1000, platera: 80000 }, hash: 'cotizar-precios' });
     assert.match(await texto(page, '#pz-fprecios'), /Melamina de color por lámina · en la última factura: \$\d/); await page.click('#pz-fact'); await espera(page, 400);
     assert.match(await texto(page, '#pz-carga'), /ya se cotiza con los precios de las facturas/); assert.equal(await page.$('#pz-fact'), null); assert.notEqual(await page.inputValue('[data-pprecio=mel-color]'), '580.000'); assert.equal(await page.inputValue('[data-pprecio=carpintero]'), '1.000');
-    const d = JSON.parse((await db(page, 'taller-precios')).datos).precios; assert.ok(d['mel-color'] < 580000 && d.carpintero === 1000); assert.deepEqual(errores, []); await ctx.close();
+    const d = JSON.parse((await db(page, 'taller-precios')).datos).precios; assert.ok(!('mel-color' in d) && d.carpintero === 1000); assert.deepEqual(errores, []); await ctx.close();
   });
-  it('la lista y su Excel piden usuario y PIN de jefe: sin entrar no se ven y el constructor tampoco', async () => {
+  it('dos jefes: lo que cambia uno sin señal se junta con lo que cambió el otro', async () => {
+    const { page, ctx, errores } = await listo({ hash: 'cotizar-precios' }); await espera(page, 600); await page.evaluate(() => { const f = document.querySelector('[data-pprecio=riel-45]'); f.focus(); f.value = '51.000'; });
+    await page.evaluate(() => { const v = window.__mockDB.get('taller-precios'), d = JSON.parse(v.datos); d.precios.tubo = 777; window.__mockDB.set('taller-precios', { ...v, datos: JSON.stringify(d), actualizado: Date.now() + 5, por: 'Ale' }); }); await espera(page, 200);
+    await page.click('#pz-fprecios [type=submit]'); await espera(page, 400); const d = JSON.parse((await db(page, 'taller-precios')).datos).precios; assert.equal(d['riel-45'], 51000); assert.equal(d.tubo, 777, 'el precio de Ale sigue'); assert.equal(await page.inputValue('[data-pprecio=tubo]'), '777'); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('la lista y costos.md piden usuario y PIN de jefe: sin entrar no se ven y el constructor tampoco', async () => {
     const r = await abrir(env, '/taller/#cotizar-precios', { seed: conProyectos() }); assert.ok(await r.page.isVisible('#v-login')); assert.equal(await r.page.$('#pz-bajar'), null);
     await entrar(r.page, 'nicolas'); await espera(r.page, 400); assert.ok(await r.page.isVisible('#pz-bajar'), 'el link directo abre la lista después de entrar'); await r.ctx.close();
     const t = await listo({ usuario: 'tomas', hash: 'cotizar-precios' }); assert.equal(await t.page.$('#pz-bajar'), null); await t.ctx.close();
-  });
-  it('sin precios avisa; el jefe los carga desde el Excel, quedan en Firebase y los totales salen', async () => {
-    const { page, ctx, errores } = await listo({ precios: null, hash: 'c-cotprueba' }); await page.click('[data-opver=costos]');
-    assert.match(await texto(page, '.pz-aviso'), /Faltan precios para cotizar: Carpintero, Ayudante, costo fijos.*costos administrativos/); assert.ok(await page.isDisabled('#pz-pdf'));
-    await page.click('.pz-aviso [data-ir=cotizar-precios]'); await espera(page, 200);
-    const b64 = await page.evaluate(async P => {
-      const filas = [[null, 'Producto servicio ', 'Valor']]; for (const p of CHPresu.PARTIDAS) if (!['canasta', 'fijos'].includes(p[0])) filas.push([null, p[1] + ' ', P[p[0]]]);
-      filas.push([null, 'costo fijos (arriendo, servicios)', '=N76/30', null, 60000, 90000]);
-      const u = new Uint8Array(await new Blob([CHXlsx.libro([{ nombre: 'Base de datos precios', filas }])]).arrayBuffer()); let s = ''; u.forEach(x => { s += String.fromCharCode(x); }); return btoa(s); }, PRECIOS);
-    await page.setInputFiles('#pz-xlsx', { name: 'Costos.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(b64, 'base64') }); await espera(page, 600);
-    const nube = JSON.parse((await db(page, 'taller-precios')).datos).precios; assert.equal(nube['mel-color'], 100000); assert.equal(nube.fijos, 5000, 'costos fijos por día = suma / 30'); assert.equal(nube.canasta, undefined);
-    assert.equal(await page.inputValue('[data-pprecio=mel-color]'), '100.000');
-    await page.fill('[data-pprecio=canasta]', '9.500'); await page.fill('[data-pemp=direccion]', 'Calle de prueba 1'); await page.click('#pz-fprecios [type=submit]'); await espera(page, 400);
-    const d = JSON.parse((await db(page, 'taller-precios')).datos); assert.equal(d.precios.canasta, 9500); assert.equal(d.empresa.direccion, 'Calle de prueba 1');
-    await page.evaluate(() => { location.hash = 'c-cotprueba'; }); await espera(page, 300);
-    assert.ok(pesos(await texto(page, '.pz-total b')) > 100000); const t0 = pesos(await texto(page, '.pz-total b'));
-    assert.equal(await page.inputValue('[data-pcfg=util]'), '20', 'sale en 20 % y se puede cambiar'); await page.fill('[data-pcfg=util]', '30'); await page.press('[data-pcfg=util]', 'Tab'); await espera(page, 200); assert.ok(pesos(await texto(page, '.pz-total b')) > t0, 'más ganancia, más precio');
-    assert.deepEqual(errores, []); await ctx.close();
   });
 });
