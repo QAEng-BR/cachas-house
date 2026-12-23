@@ -118,6 +118,18 @@ describe('Propuestas, 3D y PDF', () => {
     assert.equal(d.total, await page.evaluate(() => CHPropuestas.calcular(CHCotizar.int.cotAbierta()).final)); await espera(page, 800);
     assert.equal((await db(page, 'taller-cotizaciones')).cotprueba.estado, 'pendiente'); assert.deepEqual(errores, []); await ctx.close();
   });
+  it('PDF: imágenes sin fondo y recortadas, cada espacio completo en una hoja, hojas llenas y nada fuera de los bordes', async () => {
+    const { page, ctx, errores } = await listo();
+    const r = await page.evaluate(async () => { const c = CHCotizar.int.cotAbierta(), sc = CHPropuestas.escena(c.espacios[0]), im = await CHTres.foto(sc, { w: 900, h: 500, papel: [246, 241, 234], espera: 30 });
+      const i = new Image(); i.src = im.data; await i.decode(); const k = document.createElement('canvas'); k.width = i.width; k.height = i.height; const q = k.getContext('2d'); q.drawImage(i, 0, 0); const esq = [...q.getImageData(i.width - 3, 2, 1, 1).data].slice(0, 3);
+      const caso = async n => { const items = Array.from({ length: n }, (_, j) => { const e = c.espacios[j % 3]; return { nombre: 'Espacio ' + (j + 1), desc: 'Fabricación e instalación de mueble a la medida en melamina RH.', vinetas: Array.from({ length: 5 + (j % 3) }, (_, v) => 'Detalle número ' + (v + 1) + ' de lo que lleva').join('\n'), nota: j % 2 ? '' : 'No incluye electrodomésticos.', precio: 1e7, final: 1e7, imgs: [{ ...im, pie: 'Vista general' }, { ...im, pie: 'Por dentro' }], planos: CHPdf.planos(CHPropuestas.escena(e)), colores: ['Taupe', 'Rovere'].slice(0, 1 + (j % 2)) }; });
+        const hacer = CHPdf.documento, H = [], mal = [], fondo = []; CHPdf.documento = async o => { const d = await hacer(o), t = d.text.bind(d); d.text = (x, a, b, op) => { const p = d.getCurrentPageInfo().pageNumber; [].concat(x).forEach(l => (H[p] ||= []).push(l)); if (b < 8 || b > 291 || a < 8 || a > 202) mal.push(p + ': ' + x); if (b < 283) fondo[p] = Math.max(fondo[p] || 0, b); return t(x, a, b, op); }; return d; };
+        await CHPdf.generar({ cliente: 'Cliente', ubicacion: 'Lugar', telefono: '', items, precio: 1e7 * n, total: 1e7 * n, anticipo: 6e6 * n, mesones: [], cfg: { ...CHPresu.CFG }, empresa: CHPropuestas.empresa(), ver: '' }); CHPdf.documento = hacer;
+        items.forEach(it => { const p = H.findIndex(h => h && h.includes(it.nombre)); if (H[p].filter(x => /^Detalle/.test(x)).length < 5 || !H[p].includes('Medidas (mm)')) mal.push(it.nombre + ' partido'); }); return { mal, hojas: H.length - 1, fondo: fondo.slice(1).map(Math.round) }; };
+      return { esq, rec: [im.w, im.h], casos: [await caso(1), await caso(2), await caso(3), await caso(6)] }; });
+    r.esq.forEach((v, i) => assert.ok(Math.abs(v - [246, 241, 234][i]) <= 2, 'la esquina es del color de la hoja: ' + r.esq)); assert.ok(r.rec[0] < 900 || r.rec[1] < 500, 'recortada a lo que se ve');
+    r.casos.forEach(x => { assert.deepEqual(x.mal, []); x.fondo.slice(0, -1).forEach(f => assert.ok(f > 245, 'hoja llena: ' + x.fondo)); }); assert.deepEqual(r.casos.map(x => x.hojas).slice(0, 3), [2, 3, 3]); assert.deepEqual(errores, []); await ctx.close();
+  });
 });
 
 describe('Presupuesto y lista de precios', () => {

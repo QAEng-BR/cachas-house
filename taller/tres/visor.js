@@ -43,8 +43,8 @@ function verParedes(E, cam) {
     g.gr.visible = g.p.isla || v.dot(g.frente) > -0.05;
   }
 } // una pared vista por detrás no tapa el espacio
-const nuevoRender = (w, h, pr) => {
-  const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'default' });
+const nuevoRender = (w, h, pr, alpha = false) => {
+  const r = new T.WebGLRenderer({ antialias: true, alpha, preserveDrawingBuffer: true, powerPreference: 'default' });
   r.setPixelRatio(pr);
   r.setSize(w, h, false);
   r.shadowMap.enabled = true;
@@ -260,7 +260,41 @@ export async function montar(el, esc, opt = {}) {
   pedir();
   return ctl;
 }
-/* imagen para el PDF: puertas cerradas o abiertas, de día o de noche */
+/* el render sin fondo, puesto sobre el color de la hoja y recortado a lo que se ve */
+function sinFondo(cv, color) {
+  const w = cv.width,
+    h = cv.height,
+    k = document.createElement('canvas'),
+    c = k.getContext('2d', { willReadFrequently: true });
+  k.width = w;
+  k.height = h;
+  c.drawImage(cv, 0, 0);
+  const a = c.getImageData(0, 0, w, h).data;
+  let x0 = w,
+    y0 = h,
+    x1 = 0,
+    y1 = 0;
+  for (let y = 0; y < h; y += 2)
+    for (let x = 0; x < w; x += 2)
+      if (a[(y * w + x) * 4 + 3] > 10) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+  if (x1 <= x0 || y1 <= y0) [x0, y0, x1, y1] = [0, 0, w, h];
+  const m = 8;
+  [x0, y0, x1, y1] = [Math.max(0, x0 - m), Math.max(0, y0 - m), Math.min(w, x1 + m), Math.min(h, y1 + m)];
+  const s = document.createElement('canvas'),
+    q = s.getContext('2d');
+  s.width = x1 - x0;
+  s.height = y1 - y0;
+  q.fillStyle = `rgb(${color.join(',')})`;
+  q.fillRect(0, 0, s.width, s.height);
+  q.drawImage(cv, -x0, -y0);
+  return { data: s.toDataURL('image/jpeg', 0.92), w: s.width, h: s.height };
+}
+/* imagen para el PDF: puertas cerradas o abiertas, de día o de noche; o.papel = color de la hoja: sale sin fondo y recortada */
 export async function foto(esc, o = {}) {
   if (!hayWebGL()) throw new Error('Este equipo no puede generar el render 3D.');
   await cargar();
@@ -268,8 +302,14 @@ export async function foto(esc, o = {}) {
   const w = o.w || 1400,
     h = o.h || 900,
     E = construir(esc, img, () => {}),
-    R = nuevoRender(w, h, 1),
+    R = nuevoRender(w, h, 1, !!o.papel),
     K = camara(E, w / h);
+  if (o.papel) {
+    E.sc.background = null;
+    E.sc.traverse(q => {
+      if (q.userData.muro) q.visible = false;
+    });
+  }
   E.movs.forEach(m => {
     m.a = m.t = o.abierto && !m.solo && (m.tipo !== 'cajon' || !m.dentro) ? 1 : 0;
     if (o.abierto && m.tipo === 'cajon') m.a = m.dentro ? 0.35 : 0.55;
@@ -282,8 +322,8 @@ export async function foto(esc, o = {}) {
   verParedes(E, K.cam);
   await new Promise(ok => setTimeout(ok, o.espera != null ? o.espera : 900)); // deja llegar las fotos del catálogo si hay internet
   R.render(E.sc, K.cam);
-  const d = R.domElement.toDataURL('image/jpeg', 0.88);
+  const d = o.papel ? sinFondo(R.domElement, o.papel) : { data: R.domElement.toDataURL('image/jpeg', 0.88), w, h };
   R.dispose();
   R.forceContextLoss && R.forceContextLoss();
-  return { data: d, w, h };
+  return d;
 }

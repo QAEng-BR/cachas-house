@@ -471,7 +471,7 @@ describe('Biblioteca de módulos (reglas de Nicolás)', () => {
     assert.equal(h('Bisagra').cant, 8, 'puertas de más de 1600 mm: 4 bisagras');
     assert.equal(h('Riel oculto 450').cant, 4);
     assert.equal(p('Frente de cajón').cant, 4);
-    assert.match(p('Entrepaño (RG)').detalle, /reengruese/, 'más de 800 mm');
+    assert.equal(p('Entrepaño (RG)'), undefined); assert.equal(p('Entrepaño').grosor, 15, 'entrepaño sencillo de 15 aunque pase de 800 mm');
     assert.equal(h('Pata niveladora').cant, 6, 'más de 800 mm: 6 patas');
     const cocina = await page.evaluate(() => CHBiblio.despieceCocina(CHBiblio.distribuirCocina(2400, 2400, [], {}, {}), 2400));
     for (const x of d.herrajes.concat(cocina.herrajes)) assert.doesNotMatch(x.nombre, /minifix|tornillo/i, 'no se cuentan minifix, tornillos ni tapatornillos');

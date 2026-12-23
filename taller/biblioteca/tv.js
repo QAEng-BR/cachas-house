@@ -2,12 +2,14 @@
 import { G, R } from './reglas.js';
 import {
   CANTO,
+  RANURA,
   altoCajon,
   amarres,
   caja,
   cajaCajon,
   cajaVista,
   entrepanos,
+  fondo6,
   hj,
   juntar,
   led,
@@ -33,15 +35,15 @@ const tvPorDefecto = n =>
     : n === 2
       ? ['puertas', 'vacio']
       : Array.from({ length: n }, (_, i) => (i === Math.floor(n / 2) ? 'vacio' : i % 2 && n > 3 ? 'cajon' : 'puertas'));
-/* módulo del mueble bajo: sin techo (lo tapa la cubierta corrida) y sin fondo de 6; los abiertos llevan fondo de 15 a la vista */
+/* módulo del mueble bajo: sin techo (lo tapa la cubierta corrida); los cerrados sin fondo, los abiertos con fondo de 6 en ranura */
 function cajaTV(w, h, f, abierto) {
   const lat = h - 2 * G,
     ai = w - 2 * G;
   return [
-    pz('Lateral', 2, lat, f, CANTO.caja),
-    pz('Piso', 1, w, f, CANTO.caja),
+    pz('Lateral', 2, lat, f, CANTO.caja, abierto ? RANURA : ''),
+    pz('Piso', 1, w, f, CANTO.caja, abierto ? RANURA : ''),
     pz('Amarre superior', 2, ai, R.amarre, CANTO.tira, 'acostados, adelante y atrás, debajo de la cubierta'),
-    abierto ? pz('Fondo de 15 mm', 1, ai, lat, CANTO.tira, 'a ras atrás; ahí van los tomas') : amarres(ai, lat),
+    abierto ? fondo6(lat - G, ai) : amarres(ai, lat), // el fondo sube hasta el amarre de atrás
   ];
 }
 export function moduloTV(tipo, w, h, f) {
@@ -98,7 +100,7 @@ export const VERTICAL = {
 export function moduloVertical(tipo, w, h, f, apoyo = 'piso') {
   if (apoyo === true) apoyo = 'flotante';
   if (apoyo === false) apoyo = 'piso';
-  const abierto = tipo === 'abierto' || tipo === 'vitrina', // a la vista: lateral doble, fondo de 15 y entrepaños dobles
+  const abierto = tipo !== 'puertas', // lleva luz: fondo de 15 metido 15 y entrepaños dobles. El abierto, además, laterales dobles
     doble = tipo === 'abierto';
   const it = [],
     piezas = abierto ? cajaVista(w, h, f, doble) : caja(w, h, f),

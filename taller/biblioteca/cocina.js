@@ -7,7 +7,6 @@ import {
   amarres,
   caja,
   cajaCajon,
-  cajaVista,
   entrepanos,
   fondo6,
   hj,
@@ -44,6 +43,7 @@ export const ALTAS = {
   esquinera: 'Alacena esquinera',
   ninguna: 'Sin alacena',
 };
+const REBAJE = `rebaje en L arriba adelante: ${R.gola.rebaje[0]} mm hacia adentro × ${R.gola.rebaje[1]} hacia abajo, para la gola corrida`;
 /* un módulo de cocina: lo que se dibuja (items, y desde la base de la caja) + piezas + herrajes */
 export function moduloCocina(tipo, zona, w, h, opt = {}) {
   const it = [],
@@ -61,6 +61,7 @@ export function moduloCocina(tipo, zona, w, h, opt = {}) {
     tapa = alto && !opt.sinPanel && !/^(campana|sobre-nevera)$/.test(tipo) ? R.alacena.panelLuz : 0, // el panel del LED va por debajo y se corta corrido (panelLuz)
     GP = R.gola.puerta - R.luz, // lo que baja la puerta para meter los dedos en la gola
     GC = R.gola.cajon - R.luz;
+  const corrida = !alto && !torre && opt.gola; // va en una fila de muebles: la gola de arriba es una sola pieza y sale aparte
   const camp = opt.campana || { w: 600, h: 100 };
   /* caja */
   if (tipo === 'campana') {
@@ -76,11 +77,14 @@ export function moduloCocina(tipo, zona, w, h, opt = {}) {
     herrajes.push(hj('Campana empotrada ' + camp.w / 10 + ' × ' + camp.h / 10 + ' cm (la compra el cliente)', 1));
     it.push({ k: 'campanaEmp', y: 0, h: camp.h, w: Math.min(camp.w, w - 2 * G), nom: camp.w }, { k: 'entfijo', y: camp.h });
   } else if (alto || torre) {
-    piezas.push(...(tipo === 'nicho' || tipo === 'vitrina' ? cajaVista(w, hc - tapa, f) : caja(w, hc - tapa, f)));
+    piezas.push(...caja(w, hc - tapa, f));
   } else {
     const lat = hc - G;
     /* los bajos de cocina no llevan fondo: 2 amarres atrás y, adelante, gola (puertas) o amarre (cajones) */
-    piezas.push(pz('Lateral', 2, lat, f, CANTO.caja), pz('Piso', 1, w, f, CANTO.caja), amarres(ai, lat));
+    const nr = corrida ? corrida.i + corrida.d : 0; // laterales con rebaje: los que tienen otro mueble al lado
+    if (nr < 2) piezas.push(pz('Lateral', 2 - nr, lat, f, CANTO.caja));
+    if (nr) piezas.push(pz('Lateral', nr, lat, f, CANTO.caja, REBAJE));
+    piezas.push(pz('Piso', 1, w, f, CANTO.caja), amarres(ai, lat));
   }
   const ent = y => {
     it.push({ k: 'ent', y: y0 + y });
@@ -232,10 +236,15 @@ export function moduloCocina(tipo, zona, w, h, opt = {}) {
       break;
   }
   const n = nEnt();
-  if (n) piezas.push(entrepanos(n, ai, prof, tipo === 'nicho' || tipo === 'vitrina' || ai > R.reengrueseDesde));
+  if (n) piezas.push(entrepanos(n, ai, prof));
   if (!alto && !torre) {
-    if (frentes.length) piezas.push(pz('Amarre delantero', 1, ai, R.amarre, CANTO.tira, 'acostado, arriba'));
-    const ng = frentes.length ? golas.length - 1 : 1; // arriba de los cajones hace de gola el amarre delantero
+    if (frentes.length)
+      piezas.push(
+        corrida
+          ? pz('Amarre superior', 1, ai, R.amarre, CANTO.tira, 'acostado, arriba y atrás')
+          : pz('Amarre delantero', 1, ai, R.amarre, CANTO.tira, 'acostado, arriba'),
+      );
+    const ng = corrida || frentes.length ? golas.length - 1 : 1; // suelto y con cajones, arriba hace de gola el amarre delantero
     if (ng > 0) piezas.push(pz('Gola', 2 * ng, ai, R.gola.tira, CANTO.tira, 'dos tiras en L por gola'));
   } else if (torre && golas.length) piezas.push(pz('Gola', 2 * golas.length, ai, R.gola.tira, CANTO.tira, 'dos tiras en L por gola'));
   if (frentes.length) {
@@ -249,6 +258,54 @@ export function moduloCocina(tipo, zona, w, h, opt = {}) {
     herrajes.push(hj('Pata niveladora', R.patas(w)));
   }
   return { it, piezas, herrajes, f };
+}
+/* gola de arriba de los bajos: corre por toda la fila de muebles seguidos y se corta en cada nevera, torre u horno. A cada mueble le dice qué
+   laterales llevan rebaje (gola = {i, d}): los de las puntas de la fila van completos y tapan la gola */
+export function golasCorridas(bajos) {
+  const filas = [];
+  for (const m of bajos) {
+    delete m.gola;
+    if (/^(_nevera|torre|horno)/.test(m.tipo)) continue;
+    const u = filas[filas.length - 1],
+      a = u && u[u.length - 1];
+    if (a && Math.abs(a.x + a.w - m.x) < 5) u.push(m);
+    else filas.push([m]);
+  }
+  const out = [];
+  for (const f of filas) {
+    if (f.length < 2) continue; // un mueble solo lleva su gola entre los laterales
+    f.forEach((m, k) => (m.gola = { i: k ? 1 : 0, d: k < f.length - 1 ? 1 : 0 }));
+    const fin = f[f.length - 1].x + f[f.length - 1].w - G,
+      tramos = [];
+    let a = f[0].x + G;
+    f.forEach((m, k) => {
+      const hasta = k === f.length - 1 ? fin : m.x + m.w,
+        sig = k === f.length - 2 ? fin : k < f.length - 1 ? f[k + 1].x + f[k + 1].w : null;
+      if (sig == null || sig - a > R.lamina[0]) {
+        tramos.push([a, hasta]);
+        a = hasta;
+      }
+    });
+    out.push({
+      x: f[0].x + G,
+      w: fin - f[0].x - G,
+      tramos,
+      piezas: tramos.map(([p, q]) =>
+        pz(
+          'Gola superior corrida',
+          2,
+          q - p,
+          R.gola.tira,
+          CANTO.tira,
+          'dos tiras en L; ' +
+            (tramos.length > 1 ? `va en ${tramos.length} tramos, empalme en la unión de dos muebles` : 'una sola pieza') +
+            ` para ${f.length} muebles`,
+        ),
+      ),
+      herrajes: [],
+    });
+  }
+  return out;
 }
 /* panel corrido debajo de las alacenas seguidas: ahí se rutea la cinta LED. Largo del tramo × (fondo − 40), canto grueso por los 4 lados */
 export function panelLuz(altos) {

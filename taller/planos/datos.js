@@ -14,12 +14,23 @@ function comoSeArma(x, m, R, led) {
     det = re => x.d.piezas.find(q => re.test(q.detalle || '')),
     pza = re => x.d.piezas.find(q => re.test(q.nombre));
   if (tiene(x, 'Fondo')) o.push(`Lleva fondo de ${FONDO} mm en ranura de 8 mm, a ${BORDE} mm del borde de atrás.`);
-  else if (tiene(x, 'Fondo de 15 mm'))
-    o.push(tiene(x, 'Amarre superior') ? 'Fondo de 15 mm a ras atrás.' : `Fondo de 15 mm, metido ${BORDE} mm del borde de atrás.`);
+  else if (tiene(x, 'Fondo de 15 mm')) o.push(`Fondo de 15 mm, metido ${BORDE} mm del borde de atrás: por ese espacio va el cableado.`);
   else o.push('No lleva fondo.');
   if (det(/^dobles/)) o.push('Laterales dobles: van dos tableros pegados por lado.');
   if (det(/^reengruese/)) o.push('Entrepaños (RG): se pegan de a dos piezas.');
-  if (tiene(x, 'Gola')) o.push(`Gola: dos tiras de ${R.gola.tira} mm en L. La puerta queda ${R.gola.puerta} mm más abajo que el lateral.`);
+  const g = x.m && x.m.gola,
+    [ra, rb] = R.gola.rebaje;
+  if (g) {
+    o.push(
+      `Rebaje en L arriba, adelante, en ${g.i && g.d ? 'los dos laterales' : 'el lateral ' + (g.i ? 'izquierdo' : 'derecho')}: ` +
+        `${ra} mm hacia adentro y ${rb} mm hacia abajo.` +
+        (g.i && g.d ? '' : ' El otro va completo: es la punta y tapa la gola.'),
+    );
+    o.push('La gola de arriba no va en este módulo: es una sola pieza para toda la fila y se pone con los muebles ya unidos.');
+  }
+  if (tiene(x, 'Gola')) o.push(`Gola: dos tiras de ${R.gola.tira} mm en L.`);
+  if (m.it.some(q => q.k === 'gola') && m.it.some(q => q.k === 'puerta'))
+    o.push(`La puerta queda ${R.gola.puerta} mm más abajo que el lateral.`);
   if (det(/maní chaflán/)) o.push('Puertas con maní chaflán en un lado largo, para abrir sin manija.');
   const c = pza(/^Lateral de cajón$/);
   if (c) o.push(`Cajones: riel oculto de ${c.largo + R.cajon.riel} mm, 9 mm libres por lado y el piso a 10 mm del borde de abajo.`);
@@ -87,6 +98,7 @@ export function datos(c) {
             f: r1(m.f),
             y: r1(m.y),
             am: /^(bajos|bajo la ventana)$/.test(x.grupo) && !tiene(x, 'Techo') ? 1 : tiene(x, 'Amarre superior') ? 2 : 0, // sin techo: 1 bajo de cocina, 2 mueble de TV
+            ...(x.m && x.m.gola ? { gc: 1, ri: x.m.gola.i, rd: x.m.gola.d } : {}), // gola corrida y qué laterales llevan rebaje
             sp: m.piso === false ? 1 : 0,
             sf: tiene(x, 'Fondo') ? 0 : 1,
             f15: tiene(x, 'Fondo de 15 mm') ? 1 : 0,

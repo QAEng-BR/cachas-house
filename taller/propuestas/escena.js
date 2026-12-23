@@ -40,6 +40,7 @@ export function escena(e) {
           zoc: true,
           techo: torre,
           sinFondo: !torre,
+          gola: m.gola,
           it: B().moduloCocina(m.tipo, 'bajo', m.w, h).it,
         });
         if (!torre) extras.push({ x: m.x, w: m.w, y: lay.top0, h: lay.meson - lay.top0 + 10, d: 610, mat: 'meson' });

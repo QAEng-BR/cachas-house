@@ -30,7 +30,7 @@ export function cocinaDe(e, p, z) {
     esquinasDe(e, p),
   );
   if (!z.altos) lay.altos = [];
-  if (!z.bajos) lay.bajos = [];
+  if (!z.bajos) lay.bajos = lay.golas = [];
   return lay;
 }
 const NOMBRE_FIJO = {
@@ -73,8 +73,7 @@ export function grupoMod(m, zona, y0, h, mod, Y, u, conPuertas, num, attr = 'mod
       continue; // cerrado: no se ve el interior
     if (it.k === 'led') s += ledSvg(xi, wi, Y(yb + it.h), it.h, u);
     if (conPuertas && it.k === 'cubiertero') continue;
-    if (it.k === 'ent')
-      s += `<rect class="cz-ent ${wi > RB.reengrueseDesde ? 'rg' : ''}" x="${xi}" y="${Y(yb + Gr)}" width="${wi}" height="${Gr}"/>`;
+    if (it.k === 'ent') s += `<rect class="cz-ent" x="${xi}" y="${Y(yb + Gr)}" width="${wi}" height="${Gr}"/>`;
     if (it.k === 'cajon') {
       s +=
         `<rect class="cz-caj${estado.CER ? MAD : ''}" x="${x0 + 1.5}" y="${Y(yb + it.h - 1.5)}" width="${m.w - 3}"` +

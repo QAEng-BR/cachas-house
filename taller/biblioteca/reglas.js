@@ -15,7 +15,6 @@ export const R = {
   porProyecto: [{ nombre: 'Pegante', cant: 1, unidad: 'unidades' }], // no se cuentan minifix, tornillos ni tapatornillos
   lateralVisto: { fondo: 20, alto: 20 }, // (12) canto rígido por todo lado, 2 cm más grande de fondo y de alto
   cajaIndependiente: true, // (13) cada módulo es una caja con sus dos laterales
-  reengrueseDesde: 800, // (14 / 15) entrepaños de más de 800 mm llevan reengruese o soporte
   // (16) 1 = 0,45 mm · 2 = 2 mm; cuerpo: los 4 lados delgado, como en los Excel de corte (por la humedad, 20); amarres, golas
   // y cajones: los 2 largos; puertas: 4 lados grueso (18)
   canto: { delgado: 1, grueso: 2 },
@@ -25,12 +24,14 @@ export const R = {
   puertaMaxAlto: 1800, // (25 / 26)
   bajo: { alto: 800, zocalo: 100, fondo: 580, meson: 20, anchoMin: 200, anchoMax: 1000, fregadero: 800 }, // (29–36) mesón a 920
   alacena: { fondo: 330, sep: 600, hastaTecho: true, panelLuz: 15 }, // (47–49) por debajo lleva un panel corrido donde va el LED; la puerta lo tapa
-  torreAbierta: { entrepano: 300, retiro: 40 }, // torres y vitrinas a la vista: lateral doble, fondo de 15 y entrepaños dobles (RG) cada 30 cm, 4 cm más cortos
+  /* solo las torres iluminadas del mueble de TV: fondo de 15 metido 15 mm (por detrás va el cableado), entrepaños dobles (RG) y 3 cm menos de
+     profundos. Todo lo demás: fondo de 6 y entrepaños sencillos de 15; el otro RG es el que sostiene la campana (Brahian, 2026-12-22) */
+  torreAbierta: { entrepano: 300, retiro: 30 },
   rieles: [300, 350, 400, 450],
   /* caja de cajón: 18 mm menos que el hueco (9 por lado) y 10 menos que el riel; los laterales bajan 25 más que el frente y la trasera (15 del piso + 10 para el riel) */
   cajon: { holgura: 18, riel: 10, baja: 25 },
   /* gola: perfil en L con dos tiras de 70. Descuenta 40 a la puerta y 35 a cada frente de cajón */
-  gola: { tira: 70, puerta: 40, cajon: 35 },
+  gola: { tira: 70, puerta: 40, cajon: 35, rebaje: [75, 80] }, // rebaje en L de los laterales para que pase la gola corrida: hacia adentro × hacia abajo
   maxCajonesBajo: 3, // (40–46) riel oculto, caja de cajón toda en 15 mm
   nevera: { holgura: 50 }, // (56) 50 mm por lado
   relleno: 40, // (58) 30–50 mm contra pared o esquina

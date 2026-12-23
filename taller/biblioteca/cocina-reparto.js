@@ -1,7 +1,7 @@
 /* Cocina: reparte los módulos en una pared según sus medidas y bloques. */
 import { G, R } from './reglas.js';
 import { CANTO, juntar, pz } from './piezas.js';
-import { moduloCocina, panelLuz } from './cocina.js';
+import { golasCorridas, moduloCocina, panelLuz } from './cocina.js';
 
 /* reparte una pared de cocina: módulos fijos (fregadero, estufa, horno, nevera), esquinas y espacios libres.
    bl = elementos fijos de la pared {t, d, w, piso, alto}; esq = { ini, fin } si otra pared con muebles llega a esa punta */
@@ -154,6 +154,7 @@ export function distribuirCocina(L, H, bl, cfg = {}, esq = {}) {
       if (cfg.a && cfg.a[m.key]) m.tipo = cfg.a[m.key];
     });
   }
+  const golas = golasCorridas(bajos);
   return {
     Z,
     top0,
@@ -162,6 +163,7 @@ export function distribuirCocina(L, H, bl, cfg = {}, esq = {}) {
     alac1,
     bajos,
     altos,
+    golas,
     rellenos,
     libres: libres.filter(([a, b]) => b - a >= R.bajo.anchoMin),
     campana: cfg.campana || { w: 600, h: 100 },
@@ -179,10 +181,11 @@ export function despieceCocina(lay, H) {
       continue;
     }
     const h = /^torre/.test(m.tipo) ? H - lay.Z : R.bajo.alto;
-    ds.push(moduloCocina(m.tipo, 'bajo', m.w, h));
+    ds.push(moduloCocina(m.tipo, 'bajo', m.w, h, { gola: m.gola }));
   }
   for (const m of lay.altos)
     ds.push(moduloCocina(m.tipo, 'alto', m.w, m.h || lay.alac1 - lay.alac0, { campana: lay.campana, sinPanel: !!m.y0 }));
+  ds.push(...(lay.golas || []));
   const luz = lay.sinPanel ? null : panelLuz(lay.altos);
   if (luz) ds.push(luz);
   for (const r of lay.rellenos)

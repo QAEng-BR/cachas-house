@@ -20,13 +20,13 @@ describe('Planos por módulo', () => {
       const V = CHPlanos._vistas, mal = []; T.forEach(m => [V.vArmado, V.vFrente, V.vPuertas, V.vLado].forEach(f => { const q = V.encajar(f, [m], 340, 420, 11); if (!q) return; const nums = q.v.L.P.filter(p => p[0] === 't').map(p => p[3]); if (!nums.includes(Math.round(f === V.vArmado ? m.h - m.pl - (m.am === 2 ? 15 : 0) : m.h).toLocaleString('es-CO')) && f !== V.vFrente) mal.push(m.c + ' sin alto en ' + q.v.t); if (q.v.w * q.k > 341 || q.v.h * q.k > 421) mal.push(m.c + ' no cabe'); }));
       return { hojas, cot, mal, n: T.reduce((a, t) => a + t.cs.length, 0), hojasN: T.length, iguales: T.find(t => t.cs.length > 1).cs, cods: T.map(t => t.c).slice(0, 4), txt: JSON.stringify(d), puertas: T.find(t => t.c === 'C1').it.filter(i => i.k === 'puerta').length };
     });
-    assert.deepEqual(r.hojas, r.cot, 'mismas piezas, ni una más ni una menos'); assert.deepEqual(r.mal, []); assert.equal(r.n, 25); assert.equal(r.hojasN, 22, 'los iguales van en una sola hoja'); assert.ok(r.iguales.length >= 2); assert.deepEqual(r.cods, ['B1', 'B2', 'B3', 'B4']); assert.equal(r.puertas, 2);
+    assert.deepEqual(r.hojas, r.cot, 'mismas piezas, ni una más ni una menos'); assert.deepEqual(r.mal, []); assert.equal(r.n, 25); assert.equal(r.hojasN, 23, 'los iguales van en una sola hoja; dos bajos de la misma medida se separan si uno es la punta y el otro no'); assert.ok(r.iguales.length >= 2); assert.deepEqual(r.cods, ['B1', 'B2', 'B3', 'B4']); assert.equal(r.puertas, 2);
     assert.doesNotMatch(r.txt, /precio|valor|total|300 123/i); assert.ok(r.txt.length < 60000); assert.deepEqual(errores, []); await ctx.close();
   });
   it('el armado nombra las piezas de la caja que salen en la lista, y cada cajón se dibuja con sus medidas', async () => {
     const { page, ctx, errores } = await oper();
     const r = await page.evaluate(() => { const T = CHPlanos.todas(CHPlanos.datos(CHCotizar.int.cotAbierta())), V = CHPlanos._vistas, no = [];
-      T.forEach(m => { const nom = V.vArmado(m, 20).L.P.filter(p => p[0] === 't' && p[4].k === 'pieza').map(p => p[3]), pz = m.pz.map(p => p[0]); nom.forEach(n => { if (!pz.includes(n)) no.push(m.c + ' sobra ' + n); }); ['Lateral', 'Piso', 'Techo', 'Gola', 'Amarre trasero', 'Fondo de 15 mm'].forEach(n => { if (pz.includes(n) && !nom.includes(n)) no.push(m.c + ' falta ' + n); }); });
+      T.forEach(m => { const nom = V.vArmado(m, 20).L.P.filter(p => p[0] === 't' && p[4].k === 'pieza').map(p => p[3]), pz = m.pz.map(p => p[0]); nom.forEach(n => { if (!pz.includes(n) && !/^Rebaje/.test(n)) no.push(m.c + ' sobra ' + n); }); ['Lateral', 'Piso', 'Techo', 'Gola', 'Amarre trasero', 'Fondo de 15 mm'].forEach(n => { if (pz.includes(n) && !nom.includes(n)) no.push(m.c + ' falta ' + n); }); });
       const c = V.cajonesDe(T.find(m => m.c === 'B1')); return { no, c, notas: T.find(m => m.c === 'B1').no.join(' ') }; });
     assert.deepEqual(r.no, []); assert.deepEqual(r.c.map(c => [c.cual, c.n, c.prof, c.alto, c.frente]), [['cajón', 2, 440, 200, 175], ['cubiertero', 1, 440, 95, 70]]); assert.match(r.notas, /No lleva fondo.*Gola.*riel oculto de 450/); assert.deepEqual(errores, []); await ctx.close();
   });
@@ -52,10 +52,16 @@ describe('Planos por módulo', () => {
   });
   it('se pasa de una hoja a otra, se ve en 3D y se descarga el PDF', async () => {
     const { page, ctx, errores } = await oper(); await page.click('[data-opver=planos]'); await page.click('[data-plano="1"]'); await espera(page, 350);
-    assert.match(await texto(page, '#pl-cuerpo'), /B2.*Fregadero.*800 ancho × 800 alto × 580 fondo.*Frente por dentro.*Puertas y frentes.*Corte lateral.*Piezas.*Herrajes/); await page.click('.pl-nav [data-plano="0"]'); assert.match(await texto(page, '.pl-c'), /B1/); assert.ok(await page.isDisabled('.pl-nav [data-plano="-1"]'));
+    assert.match(await texto(page, '#pl-cuerpo'), /B2.*Fregadero.*800 ancho × 800 alto × 580 fondo.*Frente por dentro.*Puertas y frentes.*Corte: lateral con rebaje.*Piezas.*Herrajes/); await page.click('.pl-nav [data-plano="0"]'); assert.match(await texto(page, '.pl-c'), /B1/); assert.ok(await page.isDisabled('.pl-nav [data-plano="-1"]'));
     await page.click('[data-plano3d]'); await page.waitForFunction(() => document.querySelector('.c3-cv'), null, { timeout: 20000 }); await page.click('[data-c3=x]'); await page.click('#s-plano [data-close]'); await espera(page, 350);
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('[data-planospdf]')]); assert.equal(dl.suggestedFilename(), 'Planos Carolina Perez.pdf');
     const f = await readFile(await dl.path()); assert.equal(f.subarray(0, 5).toString(), '%PDF-'); assert.ok((f.toString('latin1').match(/\/Type \/Page\b/g) || []).length >= 29); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('el rebaje en L de la gola se ve en el armado, en el corte (75 × 80) y en las notas, solo en los laterales que lo llevan', async () => {
+    const { page, ctx, errores } = await oper();
+    const r = await page.evaluate(() => { const d = CHPlanos.datos(CHCotizar.int.cotAbierta()), V = CHPlanos._vistas; return CHPlanos.todas(d).filter(m => m.ei === 0 && /B/.test(m.cs[0])).map(m => { const P = V.piezasDe(m).filter(p => p.n === 'Lateral'), t = V.vLado(m, 20).L.P.filter(p => p[0] === 't').map(p => p[3]); return { ri: m.ri, rd: m.rd, cajas: P.map(p => [p.x > 0 ? 'd' : 'i', p.h, p.d]), t: t.includes('75') && t.includes('80'), nom: V.vArmado(m, 20).L.P.some(p => p[3] === 'Rebaje 75 × 80'), nota: m.no.find(n => /^Rebaje/.test(n)) || '' }; }); });
+    assert.ok(r.length >= 5); for (const m of r) { assert.ok(m.ri || m.rd); assert.ok(m.t && m.nom); assert.deepEqual(m.cajas, [...(m.ri ? [['i', 705, 580], ['i', 80, 505]] : [['i', 785, 580]]), ...(m.rd ? [['d', 705, 580], ['d', 80, 505]] : [['d', 785, 580]])]); assert.match(m.nota, m.ri && m.rd ? /los dos laterales: 75 mm hacia adentro y 80 mm hacia abajo/ : m.rd ? /lateral derecho.*El otro va completo/ : /lateral izquierdo.*El otro va completo/); }
+    assert.ok(r.some(m => m.ri && m.rd) && r.some(m => !m.ri) && r.some(m => !m.rd)); assert.deepEqual(errores, []); await ctx.close();
   });
   it('PDF: cada módulo queda completo en una sola hoja, aunque tenga muchas piezas, notas largas o muchos iguales', async () => {
     const { page, ctx, errores } = await oper();

@@ -46,8 +46,8 @@ export const amarres = (ancho, lat) =>
     CANTO.tira,
     lat > R.amarreMedioDesde ? 'arriba, en la mitad y abajo' : 'arriba y abajo',
   );
-/* entrepaños: de más de 800 mm, o a la vista, van dobles (RG = reengruese, dos piezas pegadas) */
-export const entrepanos = (n, ancho, prof, doble = ancho > R.reengrueseDesde, nombre = 'Entrepaño', nota = '') =>
+/* entrepaños: sencillos de 15; dobles (RG = reengruese, dos piezas pegadas) solo en torres iluminadas de TV y el soporte de la campana */
+export const entrepanos = (n, ancho, prof, doble = false, nombre = 'Entrepaño', nota = '') =>
   doble
     ? pz(nombre + ' (RG)', n * 2, ancho, prof, CANTO.caja, ['reengruese: 2 piezas pegadas por entrepaño', nota].filter(Boolean).join('; '))
     : pz(nombre, n, ancho, prof, CANTO.caja, nota);
@@ -68,7 +68,7 @@ export function caja(w, h, f) {
     fondo6(lat, ai),
   ];
 }
-/* caja a la vista (torres abiertas, vitrinas): fondo de 15 mm metido 15 mm; doble = otro lateral pegado por fuera */
+/* torre iluminada del mueble de TV: fondo de 15 mm metido 15 mm; doble = otro lateral pegado por fuera */
 export function cajaVista(w, h, f, doble) {
   const lat = h - 2 * G,
     ai = w - (doble ? 4 : 2) * G;
@@ -76,7 +76,7 @@ export function cajaVista(w, h, f, doble) {
     pz('Lateral', doble ? 4 : 2, lat, f, CANTO.caja, doble ? 'dobles: 2 piezas por lado' : ''),
     pz('Piso', 1, w, f, CANTO.caja),
     pz('Techo', 1, w, f, CANTO.caja),
-    pz('Fondo de 15 mm', 1, lat, ai, CANTO.nada, 'entre laterales, a 15 mm del borde de atrás'),
+    pz('Fondo de 15 mm', 1, lat, ai, CANTO.nada, 'entre laterales, a 15 mm del borde de atrás: por ahí va el cableado'),
   ];
 }
 /** @param {number} w @param {number} h @param {number} n @returns {Despiece} */

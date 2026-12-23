@@ -1,6 +1,6 @@
 /* Vista de armado: el módulo por fuera y por dentro, sin puertas, con el nombre de cada pieza y sus medidas (como las láminas que se hacían en LayOut).
    Cada pieza es una caja { n, x, y, z, w, h, d } en milímetros: x a la derecha, y hacia arriba, z hacia el frente. */
-import { BORDE, FONDO, G, fmt } from './base.js';
+import { BORDE, FONDO, G, REB, fmt } from './base.js';
 import { lienzo } from './dibujos.js';
 
 const KX = 0.42, // cuánto se corre lo de atrás a la derecha y hacia arriba
@@ -20,20 +20,28 @@ export function piezasDe(m) {
     zf = m.sf ? 0 : BORDE + FONDO,
     hay = n => m.pz.some(p => p[0] === n),
     pon = (n, x, y, z, w, h, d) => P.push({ n, x, y, z, w, h, d });
+  /* con rebaje en L arriba adelante: dos cajas que se dibujan como una sola pieza */
+  const lateral = (x, reb) => {
+    pon('Lateral', x, yl, 0, G, techo - yl - (reb ? REB[1] : 0), F);
+    if (!reb) return;
+    pon('Lateral', x, techo - REB[1], 0, G, REB[1], F - REB[0]);
+    P[P.length - 1].sobre = true;
+  };
   for (let i = 0; i < (m.dl ? 2 : 1); i++) {
-    pon('Lateral', i * G, yl, 0, G, techo - yl, F);
-    pon('Lateral', W - (i + 1) * G, yl, 0, G, techo - yl, F);
+    lateral(i * G, m.ri);
+    lateral(W - (i + 1) * G, m.rd);
   }
   if (!m.sp) pon('Piso', 0, b0, 0, W, G, F);
   if (!m.am) pon('Techo', 0, H - G, 0, W, G, F);
   const base = m.sp ? Math.max(0, ...m.it.filter(i => i.k === 'entfijo').map(i => i.y + 2 * G)) : yl;
-  if (!m.sf) pon('Fondo', t, base, BORDE, ai, techo - base, FONDO);
-  if (m.f15) pon('Fondo de 15 mm', t, yl, m.am ? 0 : BORDE, ai, techo - yl, G);
+  if (!m.sf) pon('Fondo', t, base, BORDE, ai, techo - base - (m.am === 2 ? G : 0), FONDO);
+  if (m.f15) pon('Fondo de 15 mm', t, yl, m.am ? 0 : BORDE, ai, techo - yl, G); // con amarre arriba: planos guardados antes
   const tr = m.pz.find(p => p[0] === 'Amarre trasero');
   if (tr) for (const k of tr[1] === 3 ? [0, 0.5, 1] : [0, 1]) pon('Amarre trasero', t, base + (techo - base - 100) * k, zf, ai, 100, G);
-  if (hay('Amarre superior')) for (const z of [0, F - 100]) pon('Amarre superior', t, techo - G, z + (z ? 0 : G), ai, G, 100);
+  if (hay('Amarre superior'))
+    for (const z of m.am === 1 ? [0] : [0, F - 100]) pon('Amarre superior', t, techo - G, z + (z ? 0 : G), ai, G, 100);
   if (hay('Amarre delantero')) pon('Amarre delantero', t, techo - G, F - 100, ai, G, 100);
-  const golas = hay('Gola') ? m.it.filter(i => i.k === 'gola' && !(hay('Amarre delantero') && i.y + i.h > H - 5)) : [];
+  const golas = hay('Gola') ? m.it.filter(i => i.k === 'gola' && !((m.gc || hay('Amarre delantero')) && i.y + i.h > H - 5)) : [];
   golas.forEach(i => {
     const y = i.y + i.h - 70;
     pon('Gola', t, y, F - 70, ai, 70, G);
@@ -100,7 +108,7 @@ const dentro = (pt, pol) => {
   }
   return true;
 };
-function pintarCajas(L, P, F, u, etiquetas = true) {
+function pintarCajas(L, P, F, u, marcas = []) {
   const pr = (x, y, z) => [x + (F - z) * KX, y + (F - z) * KY],
     caras = [];
   ordenar(P).forEach(b => {
@@ -114,8 +122,11 @@ function pintarCajas(L, P, F, u, etiquetas = true) {
       L.P.push(['p', pol, k]);
       caras.push({ n: b.n, pol });
     });
+    if (b.sobre) {
+      const [c, e] = [pr(x + w, y, z + d), pr(x + w, y, z)];
+      L.l(c[0], c[1], e[0], e[1], 'costura'); // es la misma tabla: tapa la raya de la unión
+    }
   });
-  if (!etiquetas) return 0;
   /* un punto a la vista de cada pieza, para señalarla */
   const pts = {};
   caras.forEach((c, i) => {
@@ -129,6 +140,7 @@ function pintarCajas(L, P, F, u, etiquetas = true) {
         return;
       }
   });
+  marcas.forEach(m => (pts[m.n] = { pt: pr(...m.en), area: 0 }));
   const xs = P.map(b => b.x + b.w),
     der = Math.max(...xs) + F * KX + u * 2.2,
     lista = Object.entries(pts).sort((a, b) => b[1].pt[1] - a[1].pt[1]),
@@ -161,7 +173,13 @@ export function vArmado(m, u) {
     W = m.w,
     H = m.h,
     F = m.f,
-    et = pintarCajas(L, piezasDe(m), F, u);
+    et = pintarCajas(
+      L,
+      piezasDe(m),
+      F,
+      u,
+      m.ri || m.rd ? [{ n: `Rebaje ${REB[0]} × ${REB[1]}`, en: [m.rd ? W : G, H - REB[1] / 2, F - REB[0]] }] : [],
+    );
   L.cotaX([0, W], -u * 1.8, 0);
   L.cotaY([m.pl || 0, m.am === 2 ? H - G : H], -u * 1.8, 0);
   cotaFondo(L, W, F, u, fmt(F));

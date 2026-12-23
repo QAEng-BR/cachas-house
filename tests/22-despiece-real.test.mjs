@@ -1,6 +1,6 @@
 /* El despiece de la app contra módulos que el taller ya cortó y armó (Excel de corte y láminas de armado de 2026).
    Cada caso: el módulo como lo hace la app y sus piezas: nombre → [cantidad, largo, ancho]. Iguales a las reales, salvo donde el taller varía de un
-   proyecto a otro: entrepaños de las torres (a veces 8 mm más hondos o uno más), frente de cajón de closet (200 en vez de 197) y 2 mm en algún fondo. */
+   proyecto a otro: entrepaños de las torres (se cortaron de 260 a 268 en fondos de 300; la regla que dio Brahian es fondo − 30), frente de cajón de closet (200 en vez de 197) y 2 mm en algún fondo. */
 import { describe, it, before, after } from './support/prueba.mjs';
 import assert from 'node:assert/strict';
 import { entorno, abrir } from './support/helpers.mjs';
@@ -21,8 +21,8 @@ const CASOS = [
   ['cuerpo de closet con cajonera entre laterales propios', B => B.MODULOS.closet.despiece({ w: 525, h: 1830, f: 550, dist: 'cajonera' }), { 'Frente de cajón': [4, 459, 197], 'Lateral de cajón': [8, 390, 125], 'Frente y trasera interna de cajón': [8, 417, 100], 'Piso de cajón': [4, 417, 390] }],
   ['maletero de 1570', B => B.despieceMaletero({ w: 1570, h: 425, f: 600, puertas: false }), { Lateral: [2, 395, 600], Piso: [1, 1570, 600], Techo: [1, 1570, 600], 'Amarre trasero': [2, 1540, 100] }],
   ['módulo de TV de 790', B => B.moduloTV('abatible', 790, 365, 380), { Lateral: [2, 335, 380], Piso: [1, 790, 380], 'Amarre superior': [2, 760, 100], 'Amarre trasero': [2, 760, 100] }],
-  ['torre iluminada de 400', B => B.moduloVertical('abierto', 400, 1715, 300, 'mueble'), { Lateral: [4, 1685, 300], Piso: [1, 400, 300], Techo: [1, 400, 300], 'Fondo de 15 mm': [1, 1685, 340], 'Entrepaño (RG)': [8, 340, 260] }],
-  ['torre iluminada de 380', B => B.moduloVertical('abierto', 380, 1400, 250, 'mueble'), { Lateral: [4, 1370, 250], 'Fondo de 15 mm': [1, 1370, 320], 'Entrepaño (RG)': [6, 320, 210] }],
+  ['torre iluminada de 400', B => B.moduloVertical('abierto', 400, 1715, 300, 'mueble'), { Lateral: [4, 1685, 300], Piso: [1, 400, 300], Techo: [1, 400, 300], 'Fondo de 15 mm': [1, 1685, 340], 'Entrepaño (RG)': [8, 340, 270] }],
+  ['torre iluminada de 380', B => B.moduloVertical('abierto', 380, 1400, 250, 'mueble'), { Lateral: [4, 1370, 250], 'Fondo de 15 mm': [1, 1370, 320], 'Entrepaño (RG)': [6, 320, 220] }],
 ];
 
 describe('Despiece como lo hace el taller', () => {
@@ -34,5 +34,24 @@ describe('Despiece como lo hace el taller', () => {
       assert.deepEqual(sale, quiero, nombre);
     }
     assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('fondos y entrepaños: 6 mm y sencillos en todo; 15 mm y dobles solo en torres iluminadas del TV, y dobles también en el soporte de la campana', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() }); await page.waitForFunction(() => window.CHBiblio);
+    const r = await page.evaluate(() => { const B = CHBiblio, L = [];
+      for (const t of Object.keys(B.BAJOS)) L.push(['bajo ' + t, B.moduloCocina(t, 'bajo', 950, /^torre/.test(t) ? 2200 : 800)]); for (const t of Object.keys(B.ALTAS)) L.push(['alto ' + t, B.moduloCocina(t, 'alto', 950, 800)]);
+      for (const t of Object.keys(B.DIST)) L.push(['closet ' + t, B.MODULOS.closet.despiece({ w: 1000, h: 2000, dist: t })]); for (const t of Object.keys(B.TVTIPOS)) L.push(['tv ' + t, B.moduloTV(t, 1000, 400, 400)]);
+      for (const t of Object.keys(B.VERTICAL)) L.push(['torre ' + t, B.moduloVertical(t, 400, 1600, 350, 'mueble')]);
+      return L.map(([n, d]) => [n, d.piezas.some(p => /\(RG\)/.test(p.nombre)), d.piezas.some(p => p.nombre === 'Fondo de 15 mm'), (d.piezas.find(p => p.nombre === 'Entrepaño (RG)') || {}).ancho]); });
+    assert.deepEqual(r.filter(x => x[1]).map(x => x[0]).sort(), ['alto campana', 'torre abierto', 'torre cajones', 'torre mixto', 'torre vitrina']); assert.deepEqual(r.filter(x => x[2]).map(x => x[0]).sort(), ['torre abierto', 'torre cajones', 'torre mixto', 'torre vitrina']);
+    r.filter(x => x[2]).forEach(x => assert.equal(x[3], 320, 'entrepaño 3 cm menos profundo que la torre')); assert.deepEqual(errores, []); await ctx.close();
+  });
+  it('gola corrida: una sola pieza por fila, rebaje solo entre muebles, y las puntas completas (como la barra de 1600: gola de 1570)', async () => {
+    const { page, ctx, errores } = await abrir(env, '/taller/', { seed: conProyectos() }); await page.waitForFunction(() => window.CHBiblio);
+    const r = await page.evaluate(() => { const B = CHBiblio, f = L => { let x = 0; const b = L.map(([tipo, w]) => { const m = { tipo, w, x }; x += w; return m; }), g = B.golasCorridas(b); return { g: g.map(q => q.piezas.map(p => [p.cant, p.largo, p.ancho])), m: b.map(m => (m.gola ? '' + m.gola.i + m.gola.d : '-')).join(' '), b }; };
+      const a = f([['puertas', 800], ['cajones2', 800]]), lat = a.b.map(m => B.moduloCocina(m.tipo, 'bajo', m.w, 800, { gola: m.gola }).piezas.filter(p => /^(Lateral|Gola|Amarre (superior|delantero))$/.test(p.nombre)).map(p => [p.nombre, p.cant, /rebaje/.test(p.detalle)]));
+      return { a: a.g, am: a.m, lat, tres: f([['puertas', 500], ['fregadero', 800], ['puertas', 500]]), corte: f([['puertas', 600], ['puertas', 600], ['_nevera', 800], ['puertas', 600], ['horno', 600], ['puertas', 600], ['cajones2', 700]]), larga: f([['puertas', 900], ['puertas', 900], ['puertas', 900], ['puertas', 900]]), solo: B.moduloCocina('puertas', 'bajo', 600, 800).piezas.filter(p => p.nombre === 'Gola').map(p => [p.cant, p.largo]) }; });
+    assert.deepEqual([r.a, r.am], [[[[2, 1570, 70]]], '01 10']); assert.deepEqual(r.lat, [[['Lateral', 1, false], ['Lateral', 1, true]], [['Lateral', 1, false], ['Lateral', 1, true], ['Amarre superior', 1, false], ['Gola', 2, false]]]);
+    assert.equal(r.tres.m, '01 11 10', 'el del medio lleva rebaje en los dos; las puntas solo por dentro'); assert.equal(r.corte.m, '01 10 - - - 01 10', 'nevera y horno cortan la gola'); assert.deepEqual(r.corte.g, [[[2, 1170, 70]], [[2, 1270, 70]]]);
+    assert.deepEqual(r.larga.g, [[[2, 1785, 70], [2, 1785, 70]]], 'más larga que la lámina: empalme en la unión de dos muebles'); assert.deepEqual(r.solo, [[2, 570]], 'un mueble solo lleva su gola'); assert.deepEqual(errores, []); await ctx.close();
   });
 });

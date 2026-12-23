@@ -29,6 +29,7 @@ const EST = {
   guia: [[150, 175, 200], 0.08],
   guion: [[160, 140, 120], 0.1],
   fino: [[80, 80, 80], 0.1],
+  costura: [[205, 181, 148], 0.3],
 };
 /** @param {(texto: string) => void} [avisar] */
 export async function pdf(d, avisar = () => {}) {

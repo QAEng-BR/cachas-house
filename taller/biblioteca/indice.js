@@ -26,7 +26,7 @@ import {
   moduloBajoVentana,
   planCloset,
 } from './closet.js';
-import { ALTAS, BAJOS, moduloCocina, panelLuz } from './cocina.js';
+import { ALTAS, BAJOS, golasCorridas, moduloCocina, panelLuz } from './cocina.js';
 import { despieceCocina, distribuirCocina } from './cocina-reparto.js';
 import { TVTIPOS, VERTICAL, despieceTV, distribuirTV, moduloTV, moduloVertical, tvMedidas } from './tv.js';
 import { SUELTOS, moduloSuelto } from './sueltos.js';
@@ -57,6 +57,7 @@ window.CHBiblio = {
   despieceCocina,
   moduloCocina,
   panelLuz,
+  golasCorridas,
   corredizas,
   distribuirTV,
   despieceTV,

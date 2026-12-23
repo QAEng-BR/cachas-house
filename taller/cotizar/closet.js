@@ -186,10 +186,7 @@ export function svgCloset(e, p, z, Y, u) {
     if (estado.CER && walk) s += `<rect class="cz-hueco" x="${xi}" y="${Y(lay.top - Gr)}" width="${wi}" height="${lay.alto - 2 * Gr}"/>`;
     for (const d of verInt ? CHBiblio.interior(c.dist, lay.alto - 2 * Gr, c.opt) : []) {
       // cerrado: no se ve el interior (en walking closet sí)
-      if (d.k === 'entrepano')
-        s +=
-          `<rect class="cz-ent ${wi > RB.reengrueseDesde ? 'rg' : ''}" x="${xi}" y="${Y(base + d.y + Gr)}" width="${wi}"` +
-          ` height="${Gr * (wi > RB.reengrueseDesde ? 2 : 1)}"/>`;
+      if (d.k === 'entrepano') s += `<rect class="cz-ent" x="${xi}" y="${Y(base + d.y + Gr)}" width="${wi}"` + ` height="${Gr}"/>`;
       if (d.k === 'tubo')
         s +=
           `<line class="cz-tubo" x1="${xi + 30}" y1="${Y(base + d.y)}" x2="${xi + wi - 30}" y2="${Y(base + d.y)}"` +

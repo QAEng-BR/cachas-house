@@ -26,7 +26,7 @@ export function partesPared(e, p) {
     out.push({ k, cod, grupo, nombre, def, color: (k && C[k]) || def, propio: !!(k && C[k]), d, n: 1, ...mas });
   if (e.tipo === 'cocina' && (z.bajos || z.altos)) {
     const lay = cocinaDe(e, p, z),
-      nada = { ...lay, bajos: [], altos: [], rellenos: [], sinPanel: true },
+      nada = { ...lay, bajos: [], altos: [], golas: [], rellenos: [], sinPanel: true },
       D = x => CHBiblio.despieceCocina({ ...nada, ...x }, H);
     let b = 0,
       a = 0;
@@ -37,6 +37,7 @@ export function partesPared(e, p) {
             m,
             torre: /^torre/.test(m.tipo),
           });
+    for (const g of lay.golas) add('', '', 'bajos', 'Gola superior corrida', base, g, { n: 0 });
     for (const m of lay.altos) {
       a++;
       if (m.tipo !== 'ninguna') add(m.key, 'A' + a, 'alacenas', CHBiblio.ALTAS[m.tipo] || 'Alacena', arriba, D({ altos: [m] }), { m });

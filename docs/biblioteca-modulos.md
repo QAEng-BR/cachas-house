@@ -12,7 +12,7 @@ Todo en milímetros.
 - Piso **debajo** de los laterales, con el ancho completo (8).
 - Bajos: dos amarres de 100 mm, adelante y atrás (9). Alacenas y torres: techo completo **encima** de los laterales (10).
 - Cada módulo es una caja independiente con sus dos laterales (13).
-- Entrepaños de más de 800 mm llevan reengruese o soporte (14, 15).
+- Entrepaños sencillos de 15 mm; el reengruese de más de 800 mm (14, 15) quedó sin uso (22 dic 2026).
 - Lateral visto: lateral con canto rígido por todo lado, 2 cm más grande que el normal (12): **+20 mm de fondo y de alto** (confirmado).
 
 ## Cantos
@@ -101,7 +101,7 @@ Fuente: 7 proyectos ya hechos (Excel de corte, cotizaciones y láminas de armado
 | Tema | Cómo se hace de verdad (y ya lo hace la app) |
 |---|---|
 | Bajos de cocina | **Sin fondo de 6 mm**: 2 amarres de 100 atrás. Adelante, gola (puertas) o amarre acostado (cajones) |
-| Gola | Dos tiras de 70 en L, del ancho interior. La puerta queda 40 mm más baja que el mueble; cada frente de cajón descuenta 35 |
+| Gola | Dos tiras de 70 en L. **La de arriba es una sola pieza para toda la fila de bajos** (total − 30; con empalme en la unión de dos muebles si pasa de 2440) y se corta en nevera, torre y horno. Los laterales entre dos muebles llevan **rebaje en L arriba adelante: 75 mm hacia adentro × 80 hacia abajo**; los de las puntas van completos. Las golas del medio (entre cajones) siguen dentro de cada módulo. La puerta queda 40 mm más baja que el mueble; cada frente de cajón descuenta 35 |
 | Amarres | También en alacenas, closets y maleteros, aunque lleven fondo: 2, o 3 si el lateral pasa de 1400 |
 | Cantos | Cuerpo: delgado por los 4 lados. Amarres, golas y piezas de cajón: los 2 lados largos. Puertas y vistas: grueso por los 4 |
 | Fondo de 6 mm | Hueco + 14 mm (7 por lado en ranura de 8) |
@@ -109,9 +109,9 @@ Fuente: 7 proyectos ya hechos (Excel de corte, cotizaciones y láminas de armado
 | Cajonera de closet | Entre dos laterales propios, metida 12 cm, para que los cajones no peguen en las puertas. Frentes de 20 cm |
 | Alacenas | Por debajo va un **panel corrido para el LED** (fondo − 40, canto grueso); la puerta lo tapa: mide 15 mm más que la caja |
 | Campana | Los laterales bajan a los lados; el entrepaño que la sostiene va doble (RG) |
-| Entrepaños dobles (RG) | Más de 800 mm, y siempre en torres abiertas y vitrinas |
-| Torre iluminada | Laterales dobles, fondo de 15 mm metido 15 mm, entrepaños RG cada 30 cm y 4 cm más cortos; LED en los laterales a 10 cm del frente |
-| Mueble de TV | Módulos sin techo ni fondo: 2 amarres arriba y 2 atrás, cubierta corrida y vistas en las puntas. Puertas con maní chaflán. Nicho abierto con fondo de 15 mm |
+| Entrepaños | **Sencillos de 15 mm siempre.** Dobles (RG) solo en el soporte de la campana y en las torres iluminadas del mueble de TV (Brahian, 22 dic 2026) |
+| Torre iluminada (TV) | Las únicas con **fondo de 15 mm**, metido 15 mm para que pase el cableado; por eso los entrepaños (RG, cada 30 cm) quedan 3 cm menos profundos. La abierta lleva laterales dobles; LED en los laterales a 10 cm del frente |
+| Mueble de TV | Módulos sin techo ni fondo: 2 amarres arriba y 2 atrás, cubierta corrida y vistas en las puntas. Puertas con maní chaflán. Nicho abierto con fondo de 6 mm en ranura |
 | Tabla del TV | Con marco separador de 70 mm por detrás, donde va la luz |
 | Condimentero | En módulos de hasta 250 mm |
 | Días | 1,5 días de carpintero y ayudante por lámina; costos fijos y administrativos, el 70 % de esos días; acarreo 1,2 viajes |

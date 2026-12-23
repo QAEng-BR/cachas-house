@@ -7,7 +7,7 @@
 import { estado } from './estado.js';
 import { datos, todas } from './datos.js';
 import { vUbica } from './ubicacion.js';
-import { cajonesDe, vArmado, vCajon } from './armado.js';
+import { cajonesDe, piezasDe, vArmado, vCajon } from './armado.js';
 import { vFrente, vLado, vPared, vPuertas } from './dibujos.js';
 import { encajar, escena, hoja, lista } from './hojas.js';
 import { pdf } from './pdf.js';
@@ -69,5 +69,5 @@ window.CHPlanos = {
   hoja,
   escena,
   pdf,
-  _vistas: { vUbica, vArmado, vCajon, cajonesDe, vFrente, vPuertas, vLado, vPared, encajar },
+  _vistas: { vUbica, vArmado, vCajon, cajonesDe, piezasDe, vFrente, vPuertas, vLado, vPared, encajar },
 };

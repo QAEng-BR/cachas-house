@@ -52,8 +52,16 @@ export function modulo(gr, m, esp, F, cache, movs, luces) {
     pon(g, W, H, D, 0, 0, 0, mat);
     return;
   }
-  pon(g, G, H, D, 0, 0, 0, mat);
-  pon(g, G, H, D, W - G, 0, 0, mat);
+  /* fila de bajos: los laterales del medio llevan rebaje y la gola pasa de largo */
+  const gl = m.gola,
+    ri = gl && (esp ? gl.d : gl.i),
+    rd = gl && (esp ? gl.i : gl.d);
+  const lateral = (x, reb) => {
+    pon(g, G, H - (reb ? 80 : 0), D, x, 0, 0, mat);
+    if (reb) pon(g, G, 80, D - 75, x, H - 80, 0, mat);
+  };
+  lateral(0, ri);
+  lateral(W - G, rd);
   if (m.piso !== false) pon(g, W - 2 * G, G, D, G, 0, 0, mat);
   if (m.techo !== false) pon(g, W - 2 * G, G, D, G, H - G, 0, mat);
   if (m.sinFondo)
@@ -81,8 +89,11 @@ export function modulo(gr, m, esp, F, cache, movs, luces) {
       pon(g, W - 2 * G - 120, 14, 24, G + 60, y + it.h - 70, D - 18, F.acero);
     } else if (it.k === 'campanaEmp') pon(g, it.w, it.h, D - 60, (W - it.w) / 2, y, 30, F.acero);
     else if (it.k === 'gola') {
-      pon(g, W - 2 * G, G, 70, G, y - 30, D - 70, mat);
-      pon(g, W - 2 * G, 70, G, G, y - 30, D - 70, mat);
+      const alta = gl && y + it.h > H - 5,
+        a = alta && ri ? 0 : G,
+        b = alta && rd ? 0 : G;
+      pon(g, W - a - b, G, 70, a, y - 30, D - 70, mat);
+      pon(g, W - a - b, 70, G, a, y - 30, D - 70, mat);
     } else if (it.k === 'escurridor') pon(g, W - 2 * G - 40, 60, D - 80, G + 20, y, 30, F.acero);
     else if (it.k === 'canasta')
       for (let k = 0; k < 3; k++) pon(g, W - 2 * G - 40, 90, D - 90, G + 20, y + 60 + (k * (it.h - 160)) / 3, 30, F.acero);

@@ -4,6 +4,8 @@ import { $, ui } from './base.js';
 import { elegida } from './variantes.js';
 import { calcular, cfgDe, hayPrecios, mesonesDe, textoDe } from './calculo.js';
 import { escena } from './escena.js';
+import { CREMA } from './pdf-espacio.js';
+import './pdf-cotizacion.js';
 
 /* ─── PDF ─── */
 export async function hacerPdf(c) {
@@ -31,9 +33,9 @@ export async function hacerPdf(c) {
         luz = r.info[e.id].partes.some(p => p.d.herrajes.some(h => /^Cinta LED/.test(h.nombre)));
       est(`Haciendo los renders de ${e.nombre}…`);
       try {
-        imgs.push({ ...(await CHTres.foto(sc, { w: 1800, h: 920 })), pie: 'Vista general' });
+        imgs.push({ ...(await CHTres.foto(sc, { w: 1800, h: 1000, papel: CREMA })), pie: 'Vista general' });
         imgs.push({
-          ...(await CHTres.foto(sc, { abierto: true, noche: luz, w: 1300, h: 800 })),
+          ...(await CHTres.foto(sc, { abierto: true, noche: luz, w: 1400, h: 850, papel: CREMA })),
           pie: luz ? 'Por dentro, con las luces encendidas' : 'Por dentro',
         });
       } catch (err) {

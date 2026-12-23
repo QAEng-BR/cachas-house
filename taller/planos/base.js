@@ -3,6 +3,7 @@
 export const G = 15,
   FONDO = 6,
   BORDE = 15,
+  REB = [75, 80], // rebaje en L de los laterales para la gola corrida: hacia adentro × hacia abajo
   esc = s => CH.esc(s == null ? '' : s),
   fmt = n => Math.round(n).toLocaleString('es-CO');
 /* en la hoja la ranura ya se explica en las notas */
